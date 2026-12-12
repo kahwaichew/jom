@@ -13,4 +13,5 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0006](0006-storage-and-auth-order.md) | In-memory storage first, Supabase with RLS next | Superseded by 0009 |
 | [0007](0007-no-scraping.md) | No scraping of RedNote or Instagram | Accepted |
 | [0008](0008-confirm-before-ai-spend.md) | Confirm before any AI spend, reserve then refund | Accepted |
-| [0009](0009-supabase-auth-guests-first.md) | Supabase Auth with guests first, email to keep trips | Accepted |
+| [0009](0009-supabase-auth-guests-first.md) | Supabase Auth with guests first, email to keep trips | Superseded by 0010 |
+| [0010](0010-sign-in-required-google-and-email.md) | Sign-in required: Google and email link, no guests | Accepted |
