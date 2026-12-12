@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { NewTripForm } from "@/components/form/NewTripForm";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { CURATED_CITIES } from "@/fixtures/cities";
+import { addDays } from "@/lib/planner/time";
+import { confirmCopy, getQuotaStore } from "@/lib/quota/quota";
+import { currentUserId } from "@/lib/session/user";
+
+export const metadata: Metadata = { title: "New trip" };
+
+export default function NewTripPage() {
+  return (
+    <>
+      <PageHeader eyebrow="Takes under a minute. Links are optional." title="Plan a trip" />
+      <Suspense fallback={<div className="mt-6 h-96 animate-pulse rounded-[18px] bg-line/60" />}>
+        <FormWithQuota />
+      </Suspense>
+    </>
+  );
+}
+
+async function FormWithQuota() {
+  const userId = await currentUserId();
+  const snapshot = await getQuotaStore().snapshot(userId ?? "anonymous-new");
+  const copy = confirmCopy("generate_plan", snapshot);
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <NewTripForm
+      confirm={copy}
+      defaultStartDate={addDays(today, 30)}
+      minDate={today}
+      sampleCities={CURATED_CITIES.map((c) => ({ city: c.city, country: c.country }))}
+    />
+  );
+}
