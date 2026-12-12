@@ -1,12 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isPublicPath } from "@/lib/auth/next-path";
+import { isPublicPath, signInUrl } from "@/lib/auth/next-path";
 
 const DEMO_COOKIE = "jom_demo_uid";
 
 /**
  * Runs before every page. It refreshes the Supabase session cookie, and sends
- * anyone who is not signed in to /sign-in (Jom has no guest mode, ADR 0010).
+ * anyone who is not signed in to the landing page, which is also the sign-in
+ * page (Jom has no guest mode, ADR 0010).
  * Postgres row-level security is still the real access check.
  */
 export async function proxy(request: NextRequest) {
@@ -37,11 +38,13 @@ export async function proxy(request: NextRequest) {
 
 function gate(request: NextRequest, signedIn: boolean, response: NextResponse) {
   const { pathname, search } = request.nextUrl;
-  if (pathname === "/sign-in" && signedIn) return redirectKeepingCookies(request, response, "/trips");
+  // Signed-in visitors skip the landing page. Old /sign-in links land on it too.
+  if (pathname === "/" && signedIn) return redirectKeepingCookies(request, response, "/trips");
+  if (pathname === "/sign-in") return redirectKeepingCookies(request, response, signedIn ? "/trips" : `/${search}`);
   if (signedIn || isPublicPath(pathname)) return response;
   // Server actions and other non-page requests get a plain 401 rather than an HTML redirect.
   if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse(null, { status: 401 });
-  return redirectKeepingCookies(request, response, `/sign-in?next=${encodeURIComponent(pathname + search)}`);
+  return redirectKeepingCookies(request, response, signInUrl(pathname + search));
 }
 
 function redirectKeepingCookies(request: NextRequest, from: NextResponse, to: string) {

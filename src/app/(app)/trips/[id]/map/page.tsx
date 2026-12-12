@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { PlanView } from "@/components/trip/PlanView";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { TripStatus } from "@/components/trip/TripStatus";
@@ -7,7 +8,7 @@ import { planViewModel } from "@/lib/trips/view-model";
 
 export default function TripMapPage({ params }: PageProps<"/trips/[id]/map">) {
   return (
-    <Suspense fallback={<div className="aspect-square animate-pulse rounded-[18px] bg-line/60" />}>
+    <Suspense fallback={<Skeleton className="aspect-square" />}>
       <TripMap params={params} />
     </Suspense>
   );

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { signInUrl } from "@/lib/auth/next-path";
 import { TripPreferences } from "@/lib/domain/schemas";
 import { enqueue } from "@/lib/jobs/queue";
 import { QuotaExceededError } from "@/lib/quota/quota";
@@ -42,7 +43,7 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
   }
 
   const userId = await currentUserId();
-  if (!userId) redirect("/sign-in?next=/trips/new");
+  if (!userId) redirect(signInUrl("/trips/new"));
   const tripId = crypto.randomUUID();
   const { trips, quota } = await requestStores();
   try {

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { BedDouble, ExternalLink } from "lucide-react";
 import { TripHeader } from "@/components/trip/TripHeader";
 import { hotelLinks, type AffiliateIds } from "@/lib/booking/links";
@@ -7,7 +8,7 @@ import { addDays } from "@/lib/planner/time";
 
 export default function StayPage({ params }: PageProps<"/trips/[id]/stay">) {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-[18px] bg-line/60" />}>
+    <Suspense fallback={<CardSkeleton className="h-96" />}>
       <Stay params={params} />
     </Suspense>
   );

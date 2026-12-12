@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AccountCard } from "@/components/account/AccountCard";
 import { emptySnapshot, remaining } from "@/lib/quota/quota";
@@ -12,7 +13,7 @@ export default function MePage() {
   return (
     <>
       <PageHeader title="Me" />
-      <Suspense fallback={<div className="mt-6 h-40 animate-pulse rounded-[18px] bg-line/60" />}>
+      <Suspense fallback={<CardSkeleton className="mt-6" media={false} />}>
         <Usage />
       </Suspense>
     </>

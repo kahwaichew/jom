@@ -1,5 +1,5 @@
 /**
- * Sign-in methods shown on /sign-in. To add Apple or GitHub later: turn the
+ * Sign-in methods shown on the landing page. To add Apple or GitHub later: turn the
  * provider on in Supabase (Authentication > Sign In / Providers) and add it here.
  */
 export const OAUTH_PROVIDERS = ["google"] as const;

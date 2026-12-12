@@ -1,6 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { safeNext } from "@/lib/auth/next-path";
+import { safeNext, signInUrl } from "@/lib/auth/next-path";
 import { isSupabaseEnabled } from "@/lib/supabase/env";
 import { createRequestClient } from "@/lib/supabase/server";
 
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const next = safeNext(searchParams.get("next"));
   const failed = (reason: string) =>
-    NextResponse.redirect(new URL(`/sign-in?error=${reason}&next=${encodeURIComponent(next)}`, origin));
+    NextResponse.redirect(new URL(signInUrl(next, reason), origin));
 
   if (!isSupabaseEnabled()) return failed("unavailable");
   // The provider sends ?error=access_denied when someone cancels on the consent screen.

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PlanView } from "@/components/trip/PlanView";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { TripStatus } from "@/components/trip/TripStatus";
@@ -7,7 +8,7 @@ import { planViewModel } from "@/lib/trips/view-model";
 
 export default function TripPlanPage({ params }: PageProps<"/trips/[id]">) {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-[18px] bg-line/60" />}>
+    <Suspense fallback={<CardSkeleton className="h-96" />}>
       <TripPlan params={params} />
     </Suspense>
   );
