@@ -99,4 +99,40 @@ do $$ begin
 end $$;
 reset role;
 
+set role service_role;
+insert into public.places (provider, provider_place_id, name, category, lat, lng) values ('google', 'cached', 'Cached', 'sight', 0, 0);
+reset role;
+
+-- 9. An anonymous Supabase token (if anonymous sign-ins were ever switched on) gets nothing.
+insert into auth.users (id, email, is_anonymous) values ('00000000-0000-0000-0000-00000000000c', null, true);
+select set_config('request.jwt.claim.sub', '', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000c","role":"authenticated","is_anonymous":true}', false);
+set role authenticated;
+do $$ begin
+  if auth.uid() <> '00000000-0000-0000-0000-00000000000c' then raise exception 'test setup: wrong uid'; end if;
+  begin
+    insert into public.trips (owner_id, preferences) values ('00000000-0000-0000-0000-00000000000c', '{}');
+    raise exception 'anonymous account created a trip';
+  exception when insufficient_privilege then null;
+  end;
+  if exists (select 1 from public.places) then raise exception 'anonymous account read the place cache'; end if;
+  begin
+    perform public.reserve_usage('plans', 'anon-trip', 3);
+    raise exception 'anonymous account reserved a plan';
+  exception when others then
+    if sqlerrm <> 'not_authenticated' then raise; end if;
+  end;
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', false);
+
+-- 10. A normal account with is_anonymous=false in its token still works.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","is_anonymous":false}', false);
+set role authenticated;
+do $$ begin
+  if (select count(*) from public.trips) <> 1 then raise exception 'full account lost access to its trip'; end if;
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', false);
+
 \echo 'All RLS tests passed'

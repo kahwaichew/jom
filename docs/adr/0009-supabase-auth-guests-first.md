@@ -1,6 +1,6 @@
 # 0009. Supabase Auth with guests first, email to keep trips
 
-Date: 2026-12-12 · Status: Accepted · Supersedes the storage part of [0006](0006-storage-and-auth-order.md)
+Date: 2026-12-12 · Status: Superseded by [0010](0010-sign-in-required-google-and-email.md) · Supersedes the storage part of [0006](0006-storage-and-auth-order.md)
 
 ## Context
 Jom should let someone plan a trip before asking for an account; a sign-up wall before the first plan loses most visitors. Data still has to belong to someone so row-level security and the free-tier quota work.

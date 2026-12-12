@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { TripPreferences } from "@/lib/domain/schemas";
 import { enqueue } from "@/lib/jobs/queue";
 import { QuotaExceededError } from "@/lib/quota/quota";
-import { ensureUserId } from "@/lib/session/user";
+import { currentUserId } from "@/lib/session/user";
 import { supabaseEnv } from "@/lib/supabase/env";
 import { requestStores } from "@/lib/store";
 
@@ -32,13 +32,8 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
     return { error: "Jom is not fully set up yet (SUPABASE_SECRET_KEY is missing)." };
   }
 
-  let userId: string;
-  try {
-    userId = await ensureUserId();
-  } catch (e) {
-    console.error("[createTrip] could not start a session", e);
-    return { error: "We could not start your session. Please try again in a moment." };
-  }
+  const userId = await currentUserId();
+  if (!userId) redirect("/sign-in?next=/trips/new");
   const tripId = crypto.randomUUID();
   const { trips, quota } = await requestStores();
   try {

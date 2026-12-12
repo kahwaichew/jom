@@ -12,12 +12,12 @@ export default function Splash() {
       </div>
       <div className="flex w-full max-w-sm flex-col items-center gap-4">
         <Link
-          href="/trips"
+          href="/sign-in"
           className="flex h-12 w-full items-center justify-center rounded-[14px] bg-forest font-bold text-lime"
         >
           Get started
         </Link>
-        <Link href="/trips" className="text-sm font-bold">
+        <Link href="/sign-in" className="text-sm font-bold">
           I already have an account
         </Link>
       </div>

@@ -5,7 +5,6 @@ import { AccountCard } from "@/components/account/AccountCard";
 import { emptySnapshot, remaining } from "@/lib/quota/quota";
 import { currentViewer } from "@/lib/session/user";
 import { requestStores } from "@/lib/store";
-import { isSupabaseEnabled } from "@/lib/supabase/env";
 
 export const metadata: Metadata = { title: "Me" };
 
@@ -29,7 +28,7 @@ async function Usage() {
   ];
   return (
     <>
-    <AccountCard email={viewer?.email ?? null} isGuest={viewer?.isGuest ?? true} signedIn={!!viewer} enabled={isSupabaseEnabled()} />
+    {viewer && <AccountCard viewer={viewer} />}
     <section className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <div className="flex items-baseline justify-between">
         <h2 className="font-extrabold">This month</h2>

@@ -13,7 +13,7 @@ Phase 1 (core plan) in progress. Works today with no API keys, on curated sample
 - Day-by-day plan, map view, and "where to stay" with Trip.com, Booking.com, Agoda and Klook links
 - Map provider picked by destination country: Google by default, Amap for mainland China, NAVER for South Korea
 
-- Guests can plan straight away; adding an email keeps their trips (Supabase Auth, row-level security tested in CI)
+- Sign in with Google or an email link; every trip belongs to an account (Supabase Auth, row-level security tested in CI)
 
 Next: import from links and screenshots, real map tiles, an evaluation suite.
 
@@ -33,14 +33,31 @@ npm run dev                  # http://localhost:3000
 | `npm run build` | Production build |
 | `npm run test:db` | Applies migrations to a throwaway Postgres database and runs the row-level security tests (needs `psql` and `PGHOST`/`PGUSER`) |
 
-Without Supabase keys, trips are kept in memory with a dev cookie. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, places come from the curated starter lists and the app says so on the plan.
+Without Supabase keys, the app runs in demo mode: the sign-in page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, places come from the curated starter lists and the app says so on the plan.
 
-## Set up Supabase
+## Set up Supabase and sign-in
 
-1. Create a project, then copy the Project URL, publishable key and secret key from **Settings > API Keys** into `.env.local` (names in `.env.example`).
-2. Run the files in `supabase/migrations/` in order in the **SQL Editor** (or `supabase db push` with the Supabase CLI).
-3. **Authentication > Sign In / Providers**: turn on **Allow anonymous sign-ins**; keep Email on.
-4. **Authentication > URL Configuration**: set Site URL to the deployed URL and add `http://localhost:3000/**` and `https://*.vercel.app/**` to Redirect URLs.
+Do these in order. Keys go in `.env.local` and in Vercel (**Project > Settings > Environment Variables**), never in chat or git.
+
+**1. Supabase project**
+1. Copy the Project URL, publishable key and secret key from **Project Settings > API Keys** into the env vars named in `.env.example`.
+2. Run the files in `supabase/migrations/` in order in the **SQL Editor** (or `supabase db push`).
+3. **Authentication > Sign In / Providers**: leave **Allow anonymous sign-ins** off. Keep **Email** on (it powers the email link).
+4. Open the **Google** provider and copy its **Callback URL** (`https://<project-ref>.supabase.co/auth/v1/callback`). Keep the page open.
+
+**2. Google Cloud** ([console.cloud.google.com](https://console.cloud.google.com))
+1. Create a project called Jom.
+2. **Google Auth Platform > Branding**: app name Jom, support email, logo (optional). Add `supabase.co` and your app's domain under Authorized domains.
+3. **Audience**: External. While in Testing, add your own Google account as a test user. Publish the app when ready for everyone.
+4. **Data Access**: keep the default `openid`, `email` and `profile` scopes. Nothing else, so no Google review is needed.
+5. **Clients > Create client**: type **Web application**.
+   - Authorized JavaScript origins: your Vercel URL (for example `https://jom-xxxx.vercel.app`) and `http://localhost:3000`.
+   - Authorized redirect URIs: the Supabase Callback URL from step 1.4.
+6. Copy the Client ID and Client secret.
+
+**3. Back in Supabase**
+1. **Authentication > Sign In / Providers > Google**: turn it on, paste the Client ID and Client secret, save.
+2. **Authentication > URL Configuration**: Site URL = your production URL. Redirect URLs: add `http://localhost:3000/**` and `https://*-<your-vercel-team>.vercel.app/**` (preview deploys) plus your production URL with `/**`.
 
 ## How planning works
 
