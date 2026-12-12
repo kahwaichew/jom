@@ -1,0 +1,46 @@
+import { getPlanWriter } from "@/lib/llm";
+import { resolveProvider } from "@/lib/maps/registry";
+import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
+import { getQuotaStore } from "@/lib/quota/quota";
+import { getTripRepository } from "@/lib/store/trips";
+
+const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
+
+/**
+ * Background job: generate the plan for one trip.
+ * Idempotent: a trip that is already ready is left alone, so a retry is safe.
+ * On failure the reserved plan is refunded (no charge on failure).
+ */
+export async function runGeneratePlanJob(tripId: string): Promise<void> {
+  const repo = getTripRepository();
+  const trip = await repo.get(tripId);
+  if (!trip || trip.status === "ready") return;
+
+  const { provider, wanted, usingFallback } = resolveProvider(trip.preferences.country);
+  const started = Date.now();
+  try {
+    const { plan, usage } = await generatePlan(
+      { prefs: trip.preferences },
+      {
+        provider,
+        writer: getPlanWriter(),
+        log: (step, detail) => console.info(`[plan ${tripId}] ${step}`, detail ?? ""),
+      },
+    );
+    if (usingFallback) {
+      plan.warnings.unshift(`Sample data: ${PROVIDER_NAMES[wanted]} is not connected yet, so places come from Jom's starter list.`);
+    }
+    await repo.update(tripId, {
+      status: "ready",
+      plan,
+      error: null,
+      usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: usage.costUsd },
+    });
+    console.info(`[plan ${tripId}] done in ${Date.now() - started} ms, US$${usage.costUsd.toFixed(5)}`);
+  } catch (e) {
+    const message = e instanceof PlanningError ? e.message : "Something went wrong while planning. Your free plan was not used.";
+    console.error(`[plan ${tripId}] failed`, e);
+    await repo.update(tripId, { status: "failed", error: message });
+    await getQuotaStore().refund(trip.ownerId, tripId);
+  }
+}

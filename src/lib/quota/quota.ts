@@ -1,0 +1,107 @@
+/**
+ * Every action that costs LLM tokens is listed here, with how it is counted.
+ * The UI shows this text on a confirm sheet before anything runs (Chew's rule:
+ * no AI spend without an explicit tap).
+ */
+export type AiAction = "generate_plan" | "replan_day" | "add_links";
+export type Meter = "plans" | "aiEdits";
+
+export const ACTION_METER: Record<AiAction, Meter> = {
+  generate_plan: "plans",
+  replan_day: "aiEdits",
+  add_links: "aiEdits",
+};
+
+export const ACTION_LABEL: Record<AiAction, string> = {
+  generate_plan: "Generate plan",
+  replan_day: "Replan this day",
+  add_links: "Add saved links to this trip",
+};
+
+export type Tier = "free" | "plus" | "trip_pass";
+export const MONTHLY_LIMITS: Record<Tier, Record<Meter, number>> = {
+  free: { plans: 3, aiEdits: 20 },
+  plus: { plans: 20, aiEdits: 200 },
+  trip_pass: { plans: 3, aiEdits: 50 },
+};
+
+export type QuotaSnapshot = { tier: Tier; used: Record<Meter, number>; limits: Record<Meter, number>; resetsOn: string };
+
+export function remaining(s: QuotaSnapshot, meter: Meter): number {
+  return Math.max(0, s.limits[meter] - s.used[meter]);
+}
+
+/** "Generate plan: uses 1 of your 3 free plans this month (2 left after this)". */
+export function confirmCopy(action: AiAction, s: QuotaSnapshot): { title: string; detail: string; allowed: boolean } {
+  const meter = ACTION_METER[action];
+  const left = remaining(s, meter);
+  const noun = meter === "plans" ? "plan" : "AI edit";
+  const tierWord = s.tier === "free" ? "free " : "";
+  if (left <= 0) {
+    return {
+      title: ACTION_LABEL[action],
+      detail: `You have used all ${s.limits[meter]} ${tierWord}${noun}s this month. They reset on ${s.resetsOn}.`,
+      allowed: false,
+    };
+  }
+  return {
+    title: ACTION_LABEL[action],
+    detail: `Uses 1 of your ${s.limits[meter]} ${tierWord}${noun}s this month (${left - 1} left after this).`,
+    allowed: true,
+  };
+}
+
+export interface QuotaStore {
+  snapshot(userId: string): Promise<QuotaSnapshot>;
+  /** Reserve before queueing the job; throws when nothing is left. */
+  reserve(userId: string, action: AiAction, ref: string): Promise<void>;
+  /** Give the unit back when a job fails or is cancelled. */
+  refund(userId: string, ref: string): Promise<void>;
+}
+
+export class QuotaExceededError extends Error {
+  constructor() {
+    super("Monthly limit reached");
+    this.name = "QuotaExceededError";
+  }
+}
+
+function monthKey(d = new Date()) {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+function nextMonthStart(d = new Date()) {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+}
+
+/** In-memory ledger with the same semantics as the `reserve_usage` SQL function. */
+export class MemoryQuotaStore implements QuotaStore {
+  private ledger: { userId: string; month: string; meter: Meter; ref: string; refunded: boolean }[] = [];
+
+  async snapshot(userId: string): Promise<QuotaSnapshot> {
+    const month = monthKey();
+    const rows = this.ledger.filter((r) => r.userId === userId && r.month === month && !r.refunded);
+    return {
+      tier: "free",
+      used: { plans: rows.filter((r) => r.meter === "plans").length, aiEdits: rows.filter((r) => r.meter === "aiEdits").length },
+      limits: MONTHLY_LIMITS.free,
+      resetsOn: nextMonthStart(),
+    };
+  }
+
+  async reserve(userId: string, action: AiAction, ref: string) {
+    const snap = await this.snapshot(userId);
+    const meter = ACTION_METER[action];
+    if (remaining(snap, meter) <= 0) throw new QuotaExceededError();
+    this.ledger.push({ userId, month: monthKey(), meter, ref, refunded: false });
+  }
+
+  async refund(userId: string, ref: string) {
+    for (const r of this.ledger) if (r.userId === userId && r.ref === ref) r.refunded = true;
+  }
+}
+
+const g = globalThis as unknown as { __jomQuota?: QuotaStore };
+export function getQuotaStore(): QuotaStore {
+  g.__jomQuota ??= new MemoryQuotaStore();
+  return g.__jomQuota;
+}
