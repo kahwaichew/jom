@@ -4,7 +4,8 @@ import { NewTripForm } from "@/components/form/NewTripForm";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CURATED_CITIES } from "@/fixtures/cities";
 import { addDays } from "@/lib/planner/time";
-import { confirmCopy, getQuotaStore } from "@/lib/quota/quota";
+import { confirmCopy, emptySnapshot } from "@/lib/quota/quota";
+import { requestStores } from "@/lib/store";
 import { currentUserId } from "@/lib/session/user";
 
 export const metadata: Metadata = { title: "New trip" };
@@ -22,7 +23,7 @@ export default function NewTripPage() {
 
 async function FormWithQuota() {
   const userId = await currentUserId();
-  const snapshot = await getQuotaStore().snapshot(userId ?? "anonymous-new");
+  const snapshot = userId ? await (await requestStores()).quota.snapshot(userId) : emptySnapshot();
   const copy = confirmCopy("generate_plan", snapshot);
   const today = new Date().toISOString().slice(0, 10);
   return (

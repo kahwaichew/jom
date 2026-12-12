@@ -1,6 +1,6 @@
 # 0006. In-memory storage first, Supabase with row-level security next
 
-Date: 2026-12-12 · Status: Accepted
+Date: 2026-12-12 · Status: Superseded by [0009](0009-supabase-auth-guests-first.md) for deployments with Supabase; the in-memory adapters remain for keyless dev
 
 ## Context
 Supabase keys were not available when coding started, and the planning logic is the riskiest part. Sign-in, storage and row-level security are well understood and can follow.

@@ -1,11 +1,13 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { currentUserId } from "@/lib/session/user";
-import { getTripRepository } from "@/lib/store/trips";
+import { requestStores } from "@/lib/store";
 
-/** Loads a trip the current viewer owns, or 404s. Row-level security does this in Postgres later. */
+/** Loads a trip the current viewer owns, or 404s. With Supabase, row-level security enforces the same rule. */
 export async function loadOwnTrip(id: string) {
-  const [userId, trip] = await Promise.all([currentUserId(), getTripRepository().get(id)]);
-  if (!trip || !userId || trip.ownerId !== userId) notFound();
+  const userId = await currentUserId();
+  if (!userId) notFound();
+  const trip = await (await requestStores()).trips.get(id);
+  if (!trip || trip.ownerId !== userId) notFound();
   return trip;
 }

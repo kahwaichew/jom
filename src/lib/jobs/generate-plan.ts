@@ -1,8 +1,7 @@
 import { getPlanWriter } from "@/lib/llm";
 import { resolveProvider } from "@/lib/maps/registry";
 import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
-import { getQuotaStore } from "@/lib/quota/quota";
-import { getTripRepository } from "@/lib/store/trips";
+import { systemStores } from "@/lib/store";
 
 const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
 
@@ -12,7 +11,7 @@ const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", cu
  * On failure the reserved plan is refunded (no charge on failure).
  */
 export async function runGeneratePlanJob(tripId: string): Promise<void> {
-  const repo = getTripRepository();
+  const { trips: repo, quota } = systemStores();
   const trip = await repo.get(tripId);
   if (!trip || trip.status === "ready") return;
 
@@ -36,11 +35,12 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
       error: null,
       usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: usage.costUsd },
     });
+    await quota.record(trip.ownerId, tripId, usage).catch((e) => console.error(`[plan ${tripId}] usage log failed`, e));
     console.info(`[plan ${tripId}] done in ${Date.now() - started} ms, US$${usage.costUsd.toFixed(5)}`);
   } catch (e) {
     const message = e instanceof PlanningError ? e.message : "Something went wrong while planning. Your free plan was not used.";
     console.error(`[plan ${tripId}] failed`, e);
     await repo.update(tripId, { status: "failed", error: message });
-    await getQuotaStore().refund(trip.ownerId, tripId);
+    await quota.refund(trip.ownerId, tripId);
   }
 }
