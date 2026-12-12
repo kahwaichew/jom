@@ -6,6 +6,7 @@ import { CURATED_CITIES } from "@/fixtures/cities";
 import { addDays } from "@/lib/planner/time";
 import { confirmCopy, emptySnapshot } from "@/lib/quota/quota";
 import { requestStores } from "@/lib/store";
+import { liveProviders } from "@/lib/maps/registry";
 import { currentUserId } from "@/lib/session/user";
 
 export const metadata: Metadata = { title: "New trip" };
@@ -31,7 +32,7 @@ async function FormWithQuota() {
       confirm={copy}
       defaultStartDate={addDays(today, 30)}
       minDate={today}
-      sampleCities={CURATED_CITIES.map((c) => ({ city: c.city, country: c.country }))}
+      coverage={{ liveProviders: liveProviders(), sampleCities: CURATED_CITIES.map((c) => ({ city: c.city, country: c.country })) }}
     />
   );
 }

@@ -33,7 +33,7 @@ npm run dev                  # http://localhost:3000
 | `npm run build` | Production build |
 | `npm run test:db` | Applies migrations to a throwaway Postgres database and runs the row-level security tests (needs `psql` and `PGHOST`/`PGUSER`) |
 
-Without Supabase keys, the app runs in demo mode: the sign-in page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, places come from the curated starter lists and the app says so on the plan.
+Without Supabase keys, the app runs in demo mode: the sign-in page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, only the curated sample cities (Shanghai, Tokyo, Seoul) can be planned; the form says so before any plan is spent.
 
 ## Set up Supabase and sign-in
 
@@ -58,6 +58,16 @@ Do these in order. Keys go in `.env.local` and in Vercel (**Project > Settings >
 **3. Back in Supabase**
 1. **Authentication > Sign In / Providers > Google**: turn it on, paste the Client ID and Client secret, save.
 2. **Authentication > URL Configuration**: Site URL = your production URL. Redirect URLs: add `http://localhost:3000/**` and `https://*-<your-vercel-team>.vercel.app/**` (preview deploys) plus your production URL with `/**`.
+
+## Map keys (unlock any city)
+
+| Key | Unlocks | Where |
+|---|---|---|
+| `GOOGLE_MAPS_API_KEY` | Every country except mainland China and South Korea | Google Cloud > APIs & Services: enable **Places API (New)**, create an API key, restrict it to that API, and set a billing budget alert. Server-side only. |
+| `AMAP_WEB_SERVICE_KEY` | Mainland China | Amap open platform (lbs.amap.com), a "Web Service" key. Needs a verified Amap developer account. |
+| `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET` | South Korea | NAVER Developers, Search API. |
+
+Add keys in Vercel (all environments) and redeploy.
 
 ## How planning works
 

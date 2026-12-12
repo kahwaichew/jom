@@ -27,7 +27,7 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
       },
     );
     if (usingFallback) {
-      plan.warnings.unshift(`Sample data: ${PROVIDER_NAMES[wanted]} is not connected yet, so places come from Jom's starter list.`);
+      plan.warnings.unshift(`Live ${PROVIDER_NAMES[wanted]} search isn't connected yet, so this plan uses Jom's hand-picked starter list for ${trip.preferences.city}.`);
     }
     await repo.update(tripId, {
       status: "ready",

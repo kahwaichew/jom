@@ -28,6 +28,11 @@ export function resolveProvider(country: string, env: Env = process.env): Resolv
   return { provider: new CuratedProvider(), wanted, usingFallback: true };
 }
 
+/** Providers that have their API keys set, so they can search any city in their countries. */
+export function liveProviders(env: Env = process.env): ProviderId[] {
+  return (["google", "amap", "naver"] as const).filter((id) => makeProvider(id, env) !== null);
+}
+
 function makeProvider(id: ProviderId, env: Env): MapProvider | null {
   switch (id) {
     case "google":
