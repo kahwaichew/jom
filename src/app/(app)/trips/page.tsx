@@ -6,7 +6,7 @@ import { CityArt } from "@/components/trip/CityArt";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
-import { getTripRepository } from "@/lib/store/trips";
+import { requestStores } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Your trips" };
 
@@ -23,7 +23,7 @@ export default function TripsPage() {
 
 async function TripList() {
   const userId = await currentUserId();
-  const trips = userId ? await getTripRepository().listByOwner(userId) : [];
+  const trips = userId ? await (await requestStores()).trips.listByOwner(userId) : [];
 
   if (trips.length === 0) {
     return (

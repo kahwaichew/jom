@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { getQuotaStore, remaining } from "@/lib/quota/quota";
-import { currentUserId } from "@/lib/session/user";
+import { AccountCard } from "@/components/account/AccountCard";
+import { emptySnapshot, remaining } from "@/lib/quota/quota";
+import { currentViewer } from "@/lib/session/user";
+import { requestStores } from "@/lib/store";
+import { isSupabaseEnabled } from "@/lib/supabase/env";
 
 export const metadata: Metadata = { title: "Me" };
 
@@ -18,13 +21,15 @@ export default function MePage() {
 }
 
 async function Usage() {
-  const userId = await currentUserId();
-  const s = await getQuotaStore().snapshot(userId ?? "anonymous-new");
+  const viewer = await currentViewer();
+  const s = viewer ? await (await requestStores()).quota.snapshot(viewer.id) : emptySnapshot();
   const meters = [
     { label: "AI plans", used: s.used.plans, limit: s.limits.plans, left: remaining(s, "plans") },
     { label: "AI edits", used: s.used.aiEdits, limit: s.limits.aiEdits, left: remaining(s, "aiEdits") },
   ];
   return (
+    <>
+    <AccountCard email={viewer?.email ?? null} isGuest={viewer?.isGuest ?? true} signedIn={!!viewer} enabled={isSupabaseEnabled()} />
     <section className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <div className="flex items-baseline justify-between">
         <h2 className="font-extrabold">This month</h2>
@@ -45,7 +50,8 @@ async function Usage() {
           </div>
         ))}
       </div>
-      <p className="mt-4 text-xs text-mute">Manual edits are always free. Passport stamps, travel badges and settings arrive with sign-in.</p>
+      <p className="mt-4 text-xs text-mute">Manual edits are always free. Passport stamps, travel badges and settings come next.</p>
     </section>
+    </>
   );
 }

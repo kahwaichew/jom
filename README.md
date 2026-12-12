@@ -13,7 +13,9 @@ Phase 1 (core plan) in progress. Works today with no API keys, on curated sample
 - Day-by-day plan, map view, and "where to stay" with Trip.com, Booking.com, Agoda and Klook links
 - Map provider picked by destination country: Google by default, Amap for mainland China, NAVER for South Korea
 
-Next: sign-in and Supabase storage, import from links and screenshots, real map tiles, an evaluation suite.
+- Guests can plan straight away; adding an email keeps their trips (Supabase Auth, row-level security tested in CI)
+
+Next: import from links and screenshots, real map tiles, an evaluation suite.
 
 ## Run it
 
@@ -29,8 +31,16 @@ npm run dev                  # http://localhost:3000
 | `npm run typecheck` | Generates route types and runs `tsc` |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build |
+| `npm run test:db` | Applies migrations to a throwaway Postgres database and runs the row-level security tests (needs `psql` and `PGHOST`/`PGUSER`) |
 
-Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, places come from the curated starter lists and the app says so on the plan.
+Without Supabase keys, trips are kept in memory with a dev cookie. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, places come from the curated starter lists and the app says so on the plan.
+
+## Set up Supabase
+
+1. Create a project, then copy the Project URL, publishable key and secret key from **Settings > API Keys** into `.env.local` (names in `.env.example`).
+2. Run the files in `supabase/migrations/` in order in the **SQL Editor** (or `supabase db push` with the Supabase CLI).
+3. **Authentication > Sign In / Providers**: turn on **Allow anonymous sign-ins**; keep Email on.
+4. **Authentication > URL Configuration**: set Site URL to the deployed URL and add `http://localhost:3000/**` and `https://*.vercel.app/**` to Redirect URLs.
 
 ## How planning works
 

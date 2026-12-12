@@ -27,6 +27,16 @@ export const MONTHLY_LIMITS: Record<Tier, Record<Meter, number>> = {
 
 export type QuotaSnapshot = { tier: Tier; used: Record<Meter, number>; limits: Record<Meter, number>; resetsOn: string };
 
+/** Usage for someone with no account yet: nothing used. Avoids a database call. */
+export function emptySnapshot(d = new Date()): QuotaSnapshot {
+  return {
+    tier: "free",
+    used: { plans: 0, aiEdits: 0 },
+    limits: MONTHLY_LIMITS.free,
+    resetsOn: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10),
+  };
+}
+
 export function remaining(s: QuotaSnapshot, meter: Meter): number {
   return Math.max(0, s.limits[meter] - s.used[meter]);
 }
@@ -51,12 +61,16 @@ export function confirmCopy(action: AiAction, s: QuotaSnapshot): { title: string
   };
 }
 
+export type UsageRecord = { model: string; inputTokens: number; outputTokens: number; costUsd: number };
+
 export interface QuotaStore {
   snapshot(userId: string): Promise<QuotaSnapshot>;
   /** Reserve before queueing the job; throws when nothing is left. */
   reserve(userId: string, action: AiAction, ref: string): Promise<void>;
   /** Give the unit back when a job fails or is cancelled. */
   refund(userId: string, ref: string): Promise<void>;
+  /** Log tokens and cost against the reserved row, for the cost dashboard. */
+  record(userId: string, ref: string, usage: UsageRecord): Promise<void>;
 }
 
 export class QuotaExceededError extends Error {
@@ -75,7 +89,7 @@ function nextMonthStart(d = new Date()) {
 
 /** In-memory ledger with the same semantics as the `reserve_usage` SQL function. */
 export class MemoryQuotaStore implements QuotaStore {
-  private ledger: { userId: string; month: string; meter: Meter; ref: string; refunded: boolean }[] = [];
+  private ledger: { userId: string; month: string; meter: Meter; ref: string; refunded: boolean; usage?: UsageRecord }[] = [];
 
   async snapshot(userId: string): Promise<QuotaSnapshot> {
     const month = monthKey();
@@ -98,10 +112,15 @@ export class MemoryQuotaStore implements QuotaStore {
   async refund(userId: string, ref: string) {
     for (const r of this.ledger) if (r.userId === userId && r.ref === ref) r.refunded = true;
   }
+
+  async record(userId: string, ref: string, usage: UsageRecord) {
+    for (const r of this.ledger) if (r.userId === userId && r.ref === ref) r.usage = usage;
+  }
 }
 
-const g = globalThis as unknown as { __jomQuota?: QuotaStore };
-export function getQuotaStore(): QuotaStore {
+const g = globalThis as unknown as { __jomQuota?: MemoryQuotaStore };
+/** The in-memory store, shared across a dev server's requests. */
+export function memoryQuotaStore(): MemoryQuotaStore {
   g.__jomQuota ??= new MemoryQuotaStore();
   return g.__jomQuota;
 }

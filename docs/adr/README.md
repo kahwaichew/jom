@@ -10,6 +10,7 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0003](0003-code-first-planning-pipeline.md) | Code-first planning pipeline, one LLM call | Accepted |
 | [0004](0004-background-jobs.md) | Background jobs behind a queue port | Accepted (runner pending) |
 | [0005](0005-map-provider-per-country.md) | Map provider per destination country | Accepted |
-| [0006](0006-storage-and-auth-order.md) | In-memory storage first, Supabase with RLS next | Accepted |
+| [0006](0006-storage-and-auth-order.md) | In-memory storage first, Supabase with RLS next | Superseded by 0009 |
 | [0007](0007-no-scraping.md) | No scraping of RedNote or Instagram | Accepted |
 | [0008](0008-confirm-before-ai-spend.md) | Confirm before any AI spend, reserve then refund | Accepted |
+| [0009](0009-supabase-auth-guests-first.md) | Supabase Auth with guests first, email to keep trips | Accepted |
