@@ -1,7 +1,16 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { JomLogo } from "@/components/brand/JomLogo";
+import { SignInPanel } from "@/components/auth/SignInPanel";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { EMAIL_LINK_ENABLED, OAUTH_PROVIDERS } from "@/lib/auth/methods";
+import { safeNext } from "@/lib/auth/next-path";
+import { isSupabaseEnabled } from "@/lib/supabase/env";
 
-export default function Splash() {
+/**
+ * Landing page and sign-in in one: the logo, the slogan, and the ways in.
+ * Signed-in visitors never see it; the proxy sends them to /trips.
+ */
+export default function Landing({ searchParams }: PageProps<"/">) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-between bg-lime px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-16 text-forest">
       <div />
@@ -10,17 +19,25 @@ export default function Splash() {
         <JomLogo className="w-56 text-white sm:w-72" />
         <p className="mt-3 max-w-56 text-center text-sm font-semibold text-white sm:max-w-72">Plan to go, go as planned.</p>
       </div>
-      <div className="flex w-full max-w-sm flex-col items-center gap-4">
-        <Link
-          href="/sign-in"
-          className="flex h-12 w-full items-center justify-center rounded-[14px] bg-forest font-bold text-lime"
-        >
-          Get started
-        </Link>
-        <Link href="/sign-in" className="text-sm font-bold">
-          I already have an account
-        </Link>
+      <div className="w-full max-w-sm">
+        <Suspense fallback={<Skeleton onLime className="h-56 rounded-[22px]" />}>
+          <Panel searchParams={searchParams} />
+        </Suspense>
       </div>
     </main>
+  );
+}
+
+async function Panel({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
+  const params = await searchParams;
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+  return (
+    <SignInPanel
+      next={safeNext(one(params.next))}
+      error={one(params.error)}
+      providers={OAUTH_PROVIDERS}
+      emailLink={EMAIL_LINK_ENABLED}
+      demo={!isSupabaseEnabled()}
+    />
   );
 }

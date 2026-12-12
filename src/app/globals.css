@@ -55,3 +55,38 @@ body {
 .src-screenshot {
   background: #5b6b60;
 }
+
+/* Loading shimmer: a soft lime sweep over a mist block. */
+@keyframes jom-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+.shimmer {
+  background-color: var(--color-lime-soft);
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgb(255 255 255 / 0.75) 40%,
+    rgb(198 244 50 / 0.35) 50%,
+    rgb(255 255 255 / 0.75) 60%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: jom-shimmer 1.4s ease-in-out infinite;
+}
+.shimmer-on-lime {
+  background-color: rgb(255 255 255 / 0.35);
+  background-image: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.6) 50%, transparent 80%);
+  background-size: 200% 100%;
+  animation: jom-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer,
+  .shimmer-on-lime {
+    animation: none;
+  }
+}

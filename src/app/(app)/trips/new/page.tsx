@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { NewTripForm } from "@/components/form/NewTripForm";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CURATED_CITIES } from "@/fixtures/cities";
@@ -15,7 +16,7 @@ export default function NewTripPage() {
   return (
     <>
       <PageHeader eyebrow="Takes under a minute. Links are optional." title="Plan a trip" />
-      <Suspense fallback={<div className="mt-6 h-96 animate-pulse rounded-[18px] bg-line/60" />}>
+      <Suspense fallback={<div className="mt-6 grid gap-5 lg:grid-cols-2"><CardSkeleton media={false} /><CardSkeleton media={false} /></div>}>
         <FormWithQuota />
       </Suspense>
     </>

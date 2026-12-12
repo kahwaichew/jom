@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { ChevronRight, Plus } from "lucide-react";
 import { CityArt } from "@/components/trip/CityArt";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -14,7 +15,7 @@ export default function TripsPage() {
   return (
     <>
       <PageHeader eyebrow="Plan to go, go as planned." title="Your trips" />
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-[18px] bg-line/60" />}>
+      <Suspense fallback={<CardSkeleton className="mt-6" />}>
         <TripList />
       </Suspense>
     </>

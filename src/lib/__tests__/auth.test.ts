@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ io: async () => {} }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
-const { safeNext, isPublicPath } = await import("@/lib/auth/next-path");
+const { safeNext, isPublicPath, signInUrl } = await import("@/lib/auth/next-path");
 const { isOAuthProvider } = await import("@/lib/auth/methods");
 const { viewerFromClaims } = await import("@/lib/session/user");
 
@@ -18,12 +18,19 @@ describe("safeNext", () => {
 });
 
 describe("isPublicPath", () => {
-  it("only lets splash, sign-in and auth callbacks through", () => {
+  it("only lets the landing page and auth callbacks through", () => {
     expect(isPublicPath("/")).toBe(true);
-    expect(isPublicPath("/sign-in")).toBe(true);
     expect(isPublicPath("/auth/callback")).toBe(true);
     expect(isPublicPath("/trips")).toBe(false);
-    expect(isPublicPath("/sign-in-other")).toBe(false);
+    expect(isPublicPath("/sign-in")).toBe(false);
+  });
+});
+
+describe("signInUrl", () => {
+  it("points at the landing page and keeps where to go next", () => {
+    expect(signInUrl()).toBe("/");
+    expect(signInUrl("/trips/new")).toBe("/?next=%2Ftrips%2Fnew");
+    expect(signInUrl("/me", "cancelled")).toBe("/?next=%2Fme&error=cancelled");
   });
 });
 

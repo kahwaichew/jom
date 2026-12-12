@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { EMAIL_LINK_ENABLED, isOAuthProvider } from "@/lib/auth/methods";
-import { safeNext } from "@/lib/auth/next-path";
+import { safeNext, signInUrl } from "@/lib/auth/next-path";
 import { DEMO_COOKIE } from "@/lib/session/user";
 import { isSupabaseEnabled } from "@/lib/supabase/env";
 import { createRequestClient } from "@/lib/supabase/server";
@@ -26,7 +26,7 @@ async function callbackUrl(next: string) {
 }
 
 function signInPage(next: string, error: string): never {
-  redirect(`/sign-in?error=${error}&next=${encodeURIComponent(next)}`);
+  redirect(signInUrl(next, error));
 }
 
 /** "Continue with Google": starts the OAuth (PKCE) flow and sends the browser to the provider. */

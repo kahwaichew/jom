@@ -33,7 +33,7 @@ npm run dev                  # http://localhost:3000
 | `npm run build` | Production build |
 | `npm run test:db` | Applies migrations to a throwaway Postgres database and runs the row-level security tests (needs `psql` and `PGHOST`/`PGUSER`) |
 
-Without Supabase keys, the app runs in demo mode: the sign-in page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, only the curated sample cities (Shanghai, Tokyo, Seoul) can be planned; the form says so before any plan is spent.
+Without Supabase keys, the app runs in demo mode: the landing page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, only the curated sample cities (Shanghai, Tokyo, Seoul) can be planned; the form says so before any plan is spent.
 
 ## Set up Supabase and sign-in
 

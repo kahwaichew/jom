@@ -8,7 +8,16 @@ export function safeNext(value: unknown, fallback = "/trips"): string {
     : fallback;
 }
 
+/** The landing page doubles as the sign-in page (Chew's call, Dec 12). */
+export function signInUrl(next = "/trips", error?: string): string {
+  const q = new URLSearchParams();
+  if (next !== "/trips") q.set("next", next);
+  if (error) q.set("error", error);
+  const s = q.toString();
+  return s ? `/?${s}` : "/";
+}
+
 /** Pages anyone can open. Every other page needs a signed-in account (ADR 0010). */
 export function isPublicPath(pathname: string): boolean {
-  return pathname === "/" || pathname === "/sign-in" || pathname.startsWith("/auth/");
+  return pathname === "/" || pathname.startsWith("/auth/");
 }
