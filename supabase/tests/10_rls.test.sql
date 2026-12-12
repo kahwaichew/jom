@@ -34,10 +34,20 @@ do $$ begin
 end $$;
 reset role;
 
--- 3. Signed-out visitors (anon) see no trips.
+-- 3. Signed-out visitors (anon) cannot query trips at all (no grant), and cannot reserve quota.
 set role anon;
 do $$ begin
-  if (select count(*) from public.trips) <> 0 then raise exception 'anon can see trips'; end if;
+  begin
+    perform count(*) from public.trips;
+    raise exception 'anon can query trips';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.reserve_usage('plans', 'anon-ref', 3);
+    raise exception 'anon can call reserve_usage';
+  exception when insufficient_privilege then null;
+  end;
+  if (select count(*) from public.country_providers) < 0 then raise exception 'unreachable'; end if; -- anon may read providers
 end $$;
 reset role;
 
@@ -58,8 +68,11 @@ end $$;
 
 -- 5. Users cannot write the ledger directly (no refunds by hand).
 do $$ begin
-  update public.usage_ledger set refunded = true where ref = 'trip-3';
-  if found then raise exception 'user refunded their own usage'; end if;
+  begin
+    update public.usage_ledger set refunded = true where ref = 'trip-3';
+    if found then raise exception 'user refunded their own usage'; end if;
+  exception when insufficient_privilege then null; -- no update grant at all
+  end;
   begin
     insert into public.usage_ledger (user_id, month, meter, ref) values ('00000000-0000-0000-0000-00000000000a', '2026-12', 'plans', 'x');
     raise exception 'user inserted a ledger row';

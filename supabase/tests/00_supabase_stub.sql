@@ -22,9 +22,9 @@ $$;
 
 grant usage on schema public, auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+-- Like Supabase projects created after May 30, 2026: no automatic grants on new
+-- public tables. The migrations must grant access explicitly, so the tests catch a
+-- missing grant the same way production would ("permission denied for table").
 
 -- Same contract as Supabase's auth.jwt(): all claims of the current request.
 create function auth.jwt() returns jsonb language sql stable as $$
