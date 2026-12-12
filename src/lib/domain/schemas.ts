@@ -1,0 +1,151 @@
+import { z } from "zod";
+
+/**
+ * Shared domain schemas. The same Zod schemas validate the trip form,
+ * server actions, the database payloads and the LLM's structured output,
+ * so there is one definition of "a valid plan" across the app.
+ */
+
+export const Pace = z.enum(["relaxed", "normal", "packed"]);
+export type Pace = z.infer<typeof Pace>;
+
+export const Focus = z.enum(["food", "sights", "photo", "play", "shopping", "nature", "night"]);
+export type Focus = z.infer<typeof Focus>;
+
+export const Budget = z.enum(["low", "mid", "high"]);
+export type Budget = z.infer<typeof Budget>;
+
+export const PlaceCategory = z.enum([
+  "food",
+  "cafe",
+  "sight",
+  "museum",
+  "park",
+  "shopping",
+  "nightlife",
+  "play",
+  "viewpoint",
+]);
+export type PlaceCategory = z.infer<typeof PlaceCategory>;
+
+/** ISO 3166-1 alpha-2 code, upper case. */
+export const CountryCode = z
+  .string()
+  .length(2)
+  .transform((s) => s.toUpperCase());
+
+export const LatLng = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+export type LatLng = z.infer<typeof LatLng>;
+
+/** What the traveller tells us on the trip setup form. Every field has a smart default. */
+export const TripPreferences = z
+  .object({
+    city: z.string().trim().min(1).max(80),
+    country: CountryCode,
+    startDate: z.iso.date(),
+    days: z.number().int().min(1).max(21),
+    adults: z.number().int().min(1).max(20).default(2),
+    elders: z.number().int().min(0).max(20).default(0),
+    infants: z.number().int().min(0).max(20).default(0),
+    pace: Pace.default("normal"),
+    focus: z.array(Focus).min(1).max(4).default(["food", "sights"]),
+    budget: Budget.default("mid"),
+    /** Free text, for example "peanuts, shellfish". */
+    allergies: z.string().trim().max(200).default(""),
+    dietary: z.array(z.enum(["vegetarian", "vegan", "halal", "no-pork", "no-beef"])).default([]),
+  })
+  .strict();
+export type TripPreferences = z.infer<typeof TripPreferences>;
+
+/**
+ * A real place, as returned by a map provider. Coordinates are always WGS-84,
+ * whatever the provider uses natively.
+ */
+export const Place = z.object({
+  provider: z.enum(["google", "amap", "naver", "curated", "mock"]),
+  providerPlaceId: z.string(),
+  name: z.string(),
+  /** Local-script name, for example 豫园. Shown next to the English name. */
+  localName: z.string().optional(),
+  category: PlaceCategory,
+  location: LatLng,
+  area: z.string().optional(),
+  rating: z.number().min(0).max(5).optional(),
+  reviewCount: z.number().int().nonnegative().optional(),
+  /** 0 = free, 1 = cheap ... 4 = very expensive */
+  priceLevel: z.number().int().min(0).max(4).optional(),
+  /** Typical visit length in minutes. */
+  durationMin: z.number().int().positive().optional(),
+  /** Simple opening window in local time, "HH:MM". */
+  opens: z.string().optional(),
+  closes: z.string().optional(),
+  tags: z.array(z.string()).default([]),
+  /** Klook or similar ticket search term when the place needs a ticket. */
+  ticketQuery: z.string().optional(),
+});
+export type Place = z.infer<typeof Place>;
+
+export const StopOrigin = z.enum(["saved", "suggested"]);
+export type StopOrigin = z.infer<typeof StopOrigin>;
+
+export const PlanStop = z.object({
+  id: z.string(),
+  day: z.number().int().min(1),
+  order: z.number().int().min(0),
+  start: z.string(), // "HH:MM"
+  end: z.string(),
+  kind: z.enum(["visit", "meal"]),
+  place: Place,
+  origin: StopOrigin,
+  note: z.string().default(""),
+  /** Minutes of travel from the previous stop, and how. */
+  travelMin: z.number().int().nonnegative().optional(),
+  travelMode: z.enum(["walk", "transit", "taxi"]).optional(),
+});
+export type PlanStop = z.infer<typeof PlanStop>;
+
+export const StaySuggestion = z.object({
+  areaName: z.string(),
+  center: LatLng,
+  /** Average one-way minutes from the base to the stops it serves. */
+  avgTravelMin: z.number().int().nonnegative(),
+  days: z.array(z.number().int().min(1)),
+  blurb: z.string().default(""),
+});
+export type StaySuggestion = z.infer<typeof StaySuggestion>;
+
+export const Plan = z.object({
+  title: z.string(),
+  days: z.array(
+    z.object({
+      day: z.number().int().min(1),
+      date: z.iso.date(),
+      theme: z.string().default(""),
+      stops: z.array(PlanStop),
+    }),
+  ),
+  stays: z.array(StaySuggestion),
+  warnings: z.array(z.string()).default([]),
+});
+export type Plan = z.infer<typeof Plan>;
+
+export const TripStatus = z.enum(["draft", "generating", "ready", "failed"]);
+export type TripStatus = z.infer<typeof TripStatus>;
+
+export const Trip = z.object({
+  id: z.string(),
+  ownerId: z.string(),
+  createdAt: z.string(),
+  status: TripStatus,
+  preferences: TripPreferences,
+  plan: Plan.nullable(),
+  error: z.string().nullable().default(null),
+  usage: z
+    .object({ inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number() })
+    .nullable()
+    .default(null),
+});
+export type Trip = z.infer<typeof Trip>;

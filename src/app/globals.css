@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+/*
+ * Jom design tokens. Source of truth: the approved hi-fi screens
+ * (design/jom-hifi.html in the project files) and docs/design/tokens.md.
+ */
+@theme {
+  --color-lime: #c6f432;
+  --color-lime-soft: #eef8d3;
+  --color-lime-text: #4d7c0f; /* lime that passes contrast on light backgrounds */
+  --color-forest: #0e3b2e;
+  --color-forest-2: #164a3a;
+  --color-coral: #ff6b5b;
+  --color-coral-soft: #ffe8e5;
+  --color-coral-text: #b3261e;
+  --color-ink: #0e1f17;
+  --color-mute: #5b6b60;
+  --color-mist: #f7faef;
+  --color-line: #e3ebd2;
+  --color-card: #ffffff;
+
+  /* Day colours, shared by the plan list and the map */
+  --color-day-1: #ff6b5b;
+  --color-day-2: #2f6bff;
+  --color-day-3: #9b3fd1;
+  --color-day-4: #e08a00;
+  --color-day-5: #0f9d8a;
+  --color-day-6: #d6336c;
+  --color-day-7: #4d7c0f;
+
+  --font-sans: var(--font-jakarta), var(--font-noto-sc), system-ui, sans-serif;
+
+  --radius-card: 18px;
+  --radius-btn: 14px;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-mist);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Brand source tags */
+.src-rednote {
+  background: #ff2442;
+}
+.src-instagram {
+  background: #c13584;
+}
+.src-screenshot {
+  background: #5b6b60;
+}

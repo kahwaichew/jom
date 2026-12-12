@@ -1,0 +1,15 @@
+# Architecture decision records
+
+One short file per decision: context, decision, options rejected, consequences.
+New decisions get the next number. A changed decision gets a new ADR that supersedes the old one.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-nextjs-pwa-modular-monolith.md) | Next.js PWA as a modular monolith | Accepted |
+| [0003](0003-code-first-planning-pipeline.md) | Code-first planning pipeline, one LLM call | Accepted |
+| [0004](0004-background-jobs.md) | Background jobs behind a queue port | Accepted (runner pending) |
+| [0005](0005-map-provider-per-country.md) | Map provider per destination country | Accepted |
+| [0006](0006-storage-and-auth-order.md) | In-memory storage first, Supabase with RLS next | Accepted |
+| [0007](0007-no-scraping.md) | No scraping of RedNote or Instagram | Accepted |
+| [0008](0008-confirm-before-ai-spend.md) | Confirm before any AI spend, reserve then refund | Accepted |
