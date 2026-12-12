@@ -41,7 +41,7 @@ Do these in order. Keys go in `.env.local` and in Vercel (**Project > Settings >
 
 **1. Supabase project**
 1. Copy the Project URL, publishable key and secret key from **Project Settings > API Keys** into the env vars named in `.env.example`.
-2. Run the files in `supabase/migrations/` in order in the **SQL Editor** (or `supabase db push`).
+2. Run every file in `supabase/migrations/` in order in the **SQL Editor** (or `supabase db push`). New Supabase projects don't expose tables to the API automatically; the `grant_data_api_access` migration does it.
 3. **Authentication > Sign In / Providers**: leave **Allow anonymous sign-ins** off. Keep **Email** on (it powers the email link).
 4. Open the **Google** provider and copy its **Callback URL** (`https://<project-ref>.supabase.co/auth/v1/callback`). Keep the page open.
 
