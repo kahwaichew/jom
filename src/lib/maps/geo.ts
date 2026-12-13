@@ -30,6 +30,8 @@ export function estimateTravel(a: LatLng, b: LatLng, opts: { slow?: boolean } = 
   if (meters <= (opts.slow ? 800 : 1500)) {
     return { meters, mode: "walk", minutes: Math.max(2, Math.round((meters / 1000 / walkKmh) * 60)) };
   }
+  // Out of town (over 25 km): highways and intercity trains, about 50 km/h door to door.
+  if (meters > 25_000) return { meters, mode: "transit", minutes: Math.round(15 + (meters / 1000 / 50) * 60) };
   // Transit: 8 minutes to walk to and wait for a train, then about 22 km/h.
   return { meters, mode: "transit", minutes: Math.round(8 + (meters / 1000 / 22) * 60) };
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -33,7 +34,7 @@ async function Usage() {
     <section className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <div className="flex items-baseline justify-between">
         <h2 className="font-extrabold">This month</h2>
-        <span className="text-xs text-mute">Free plan · resets {s.resetsOn}</span>
+        <span className="text-xs text-mute">{s.tier === "tester" ? "Test account" : "Free plan"} · resets {s.resetsOn}</span>
       </div>
       <div className="mt-3 grid gap-4">
         {meters.map((m) => (
@@ -52,6 +53,9 @@ async function Usage() {
       </div>
       <p className="mt-4 text-xs text-mute">Manual edits are always free. Passport stamps, travel badges and settings come next.</p>
     </section>
+    <Link href="/me/status" className="mt-4 inline-block text-sm font-bold text-forest underline-offset-2 hover:underline">
+      Check AI and map status
+    </Link>
     </>
   );
 }

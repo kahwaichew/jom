@@ -4,6 +4,7 @@ import { type Place, type PlanStop, TripPreferences } from "@/lib/domain/schemas
 import { MockPlanWriter } from "@/lib/llm/mock";
 import type { SpotPicker } from "@/lib/llm/spot-picker";
 import { CuratedProvider } from "@/lib/maps/providers/curated";
+import type { MapProvider } from "@/lib/maps/types";
 import { hoursOn } from "@/lib/planner/hours";
 import { dayTripSlots } from "@/lib/planner/pick";
 import { generatePlan } from "@/lib/planner/pipeline";
@@ -148,3 +149,60 @@ describe("generatePlan from a spot pool", () => {
     expect(dayTripSlots(prefs({ days: 9 }))).toBe(2);
   });
 });
+
+describe("a state-level destination (Sabah regression)", () => {
+  const at = (id: string, name: string, lat: number, lng: number, category: Place["category"] = "sight", area = "Unnamed Road, Kota Kinabalu"): Place =>
+    ({ provider: "google", providerPlaceId: id, name, category, location: { lat, lng }, tags: [], rating: 4.5, reviewCount: 2000, area }) as Place;
+  const s = (p: Place, kind: Spot["kind"] = "spot"): Spot => ({ kind, place: p, why: "", source: "ai" });
+  const kk = [
+    at("k1", "Signal Hill Observatory", 5.983, 116.078, "viewpoint", "Kota Kinabalu"),
+    at("k2", "Sabah State Museum", 5.961, 116.077, "museum", "Kota Kinabalu"),
+    at("k3", "Tanjung Aru Beach", 5.945, 116.044, "park", "Tanjung Aru, Kota Kinabalu"),
+    at("k4", "Kota Kinabalu City Mosque", 5.997, 116.106, "sight", "Likas, Kota Kinabalu"),
+    at("k5", "Gaya Street", 5.984, 116.074, "shopping", "Kota Kinabalu"),
+    at("k6", "Mari Mari Cultural Village", 5.940, 116.170, "sight", "Unnamed Road, Inanam"),
+    at("k7", "Jesselton Point", 5.990, 116.081, "sight", "Kota Kinabalu"),
+  ];
+  const lahadDatu = at("far1", "Menara Kayangan", 5.03, 118.33, "viewpoint", "Unnamed Road, Lahad Datu");
+  const semporna = at("far2", "Semporna Islands", 4.48, 118.61, "park", "Semporna");
+  const kundasang = at("dt1", "Kundasang", 5.98, 116.58, "park", "Kundasang");
+  const pool = [...kk.map((p) => s(p)), s(lahadDatu), s(semporna), s(kundasang, "day_trip")];
+  const sabah = (over: Partial<TripPreferences> = {}) =>
+    TripPreferences.parse({ city: "Sabah", country: "MY", startDate: "2027-01-12", days: 3, focus: ["sights", "photo"], ...over });
+
+  it("stays around one base, leaves far places out with a note, and keeps every day in daylight hours", async () => {
+    const food = [at("f1", "Welcome Seafood", 5.981, 116.074, "food"), at("f2", "Kedai Kopi Fatt Kee", 5.985, 116.077, "food"), at("f3", "Tanjung Aru Food Court", 5.946, 116.046, "food"), at("f4", "Likas Hawker", 5.995, 116.104, "food"), at("f5", "Lahad Datu Seafood", 5.03, 118.33, "food")];
+    const provider: MapProvider = {
+      id: "google",
+      // Google puts "Sabah" at the middle of the state, hours from Kota Kinabalu.
+      geocode: async () => ({ lat: 5.4, lng: 117.0 }),
+      searchPlaces: async ({ category }) => (category === "food" ? food : []),
+      getPlace: async () => null,
+      route: async () => ({ minutes: 0, meters: 0, mode: "walk" }),
+    };
+    const { plan } = await generatePlan({ prefs: sabah(), spotPool: pool }, { provider, writer: new MockPlanWriter() });
+    const all = plan.days.flatMap((d) => d.stops);
+    const ids = all.map((x) => x.place.providerPlaceId);
+    expect(ids).not.toContain("far1");
+    expect(ids).not.toContain("far2");
+    expect(ids).not.toContain("f5");
+    expect(ids).toContain("dt1"); // Kundasang: a day trip, within reach
+    expect(plan.warnings.some((w) => w.includes("Menara Kayangan"))).toBe(true);
+    for (const d of plan.days) {
+      const starts = d.stops.map((x) => toMinutes(x.start));
+      expect(starts).toEqual([...starts].sort((a, b) => a - b));
+      for (const x of d.stops) {
+        expect(toMinutes(x.start)).toBeGreaterThanOrEqual(8 * 60);
+        expect(toMinutes(x.end)).toBeLessThanOrEqual(23 * 60 + 30);
+        expect(x.travelMin ?? 0).toBeLessThanOrEqual(120);
+      }
+    }
+    expect(plan.stays).toHaveLength(1);
+    expect(plan.stays[0].areaName).not.toMatch(/unnamed/i);
+  });
+});
+
+function toMinutes(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
