@@ -7,8 +7,8 @@ import type { LlmUsage } from "./types";
 
 export type SpotPickerInput = {
   prefs: TripPreferences;
-  /** How many city spots and day trips to choose. */
-  slots: { citySpots: number; dayTrips: number };
+  /** How many city spots, day trips and famous places to eat to choose. */
+  slots: { citySpots: number; dayTrips: number; placesToEat: number };
   /** Spots the traveller saved: always kept, listed so the AI can balance around them. */
   saved: { id: string; name: string; category: string }[];
   candidates: { id: string; name: string; kind: "spot" | "day_trip"; category: string; why: string; rating?: number }[];
@@ -27,7 +27,7 @@ export interface SpotPicker {
 const SYSTEM_PROMPT = `You are Jom's trip curator. Jom is a travel planner for independent travellers.
 
 You receive the traveller's preferences, the spots they saved, and a list of real, map-verified candidate spots and day trips in their destination. Choose the ones that best fit this traveller:
-- Choose up to slots.citySpots city spots and up to slots.dayTrips day trips, by id, best first.
+- Choose up to slots.citySpots city spots (not food), up to slots.dayTrips day trips and up to slots.placesToEat famous places to eat (category food), by id, best first. Places to eat become that day's lunch or dinner; the rest of the meals are found near the route.
 - Match their focus (food, sights, photo, play, shopping, nature, night), pace and budget. Must-see famous spots usually belong in a first visit.
 - Think about the party: gentle choices with elders or infants, nothing late at night with infants.
 - Balance around the saved spots; do not pick the same kind of place again and again.

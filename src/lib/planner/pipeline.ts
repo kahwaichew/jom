@@ -7,7 +7,7 @@ import { CuratedProvider } from "@/lib/maps/providers/curated";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
 import { computeNeeds, type TripNeeds } from "./needs";
-import { dayTripSlots, eligibleSpots, pickSpotsByScore } from "./pick";
+import { dayTripSlots, eligibleSpots, foodSpotSlots, isFoodSpot, pickSpotsByScore } from "./pick";
 import { dedupe, passesFilters, scorePlace } from "./rank";
 import { buildSchedule, type Candidate } from "./schedule";
 import { suggestStays } from "./stay";
@@ -208,27 +208,28 @@ async function pickFromPool(
   const log = deps.log ?? (() => {});
   const tripSlots = Math.min(dayTripSlots(prefs), pool.filter((s) => s.kind === "day_trip").length);
   const citySlots = Math.max(0, needs.visitsPerDay * Math.max(1, prefs.days - tripSlots) - savedVisits.length);
+  const foodSlots = Math.min(foodSpotSlots(prefs), pool.filter(isFoodSpot).length);
   let fromAi: Spot[] = [];
   if (deps.picker) {
     try {
       const byId = new Map(pool.map((s) => [s.place.providerPlaceId, s]));
       const { output, usage } = await deps.picker.pick({
         prefs,
-        slots: { citySpots: citySlots, dayTrips: tripSlots },
+        slots: { citySpots: citySlots, dayTrips: tripSlots, placesToEat: foodSlots },
         saved: savedVisits.map((v) => ({ id: v.place.providerPlaceId, name: v.place.name, category: v.place.category })),
         candidates: pool.map((s) => ({ id: s.place.providerPlaceId, name: s.place.name, kind: s.kind, category: s.place.category, why: s.why, rating: s.place.rating })),
       });
       usages.push(usage);
       const seen = new Set<string>();
-      let trips = 0;
-      let city = 0;
+      const used = { trip: 0, food: 0, city: 0 };
+      const limit = { trip: tripSlots, food: foodSlots, city: citySlots };
       for (const p of output.picks) {
         const s = byId.get(p.id);
         if (!s || seen.has(p.id)) continue;
-        if (s.kind === "day_trip" ? trips >= tripSlots : city >= citySlots) continue;
+        const slot = s.kind === "day_trip" ? "trip" : isFoodSpot(s) ? "food" : "city";
+        if (used[slot] >= limit[slot]) continue;
         seen.add(p.id);
-        if (s.kind === "day_trip") trips++;
-        else city++;
+        used[slot]++;
         fromAi.push(s);
       }
       log("ai-picked", { picks: fromAi.length, ignored: output.picks.length - fromAi.length });

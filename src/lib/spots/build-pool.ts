@@ -4,9 +4,12 @@ import type { MapProvider } from "@/lib/maps/types";
 import type { SpotSuggester, SpotSuggestion } from "./suggester";
 import type { Spot } from "./types";
 
-/** Categories searched when the AI is unavailable or finds too little. Meals are chosen later, along each day's route. */
+/**
+ * Categories searched when the AI is unavailable or finds too little. Ordinary
+ * restaurants are left out: meals are found along each day's route. Famous
+ * places to eat come from the AI list.
+ */
 const SEARCH_CATEGORIES: PlaceCategory[] = ["sight", "museum", "park", "viewpoint", "play", "shopping"];
-const NOT_A_SPOT: PlaceCategory[] = ["food", "cafe"];
 const MIN_FROM_AI = 8;
 const MAX_SPOTS = 40;
 const LOOKUPS_AT_ONCE = 5;
@@ -18,7 +21,7 @@ export type BuildPoolDeps = {
 };
 
 /**
- * Builds a city's spot pool: the AI names famous spots and day trips, and the
+ * Builds a city's spot pool: the AI names famous spots, day trips and places to eat, and the
  * map provider must find each one, or it is dropped (ADR 0011). When the AI is
  * unavailable, or too few of its names are found, map searches fill the pool.
  */
@@ -30,7 +33,7 @@ export async function buildSpotPool(
   const seen = new Set<string>();
   const add = (spot: Spot) => {
     const key = spot.place.providerPlaceId;
-    if (seen.has(key) || NOT_A_SPOT.includes(spot.place.category)) return false;
+    if (seen.has(key)) return false;
     seen.add(key);
     spots.push(spot);
     return true;

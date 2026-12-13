@@ -163,7 +163,14 @@ export function buildSchedule(
   const days: ScheduledDay[] = dayGroups.map((group, idx) => {
     const day = idx + 1;
     const date = dates[idx];
-    const ordered = orderDay(group);
+    // Famous places to eat in the plan are this day's meals; the rest are found near the route.
+    const mustEat = group.filter((c) => c.place.category === "food");
+    const ordered = orderDay(group.filter((c) => c.place.category !== "food"));
+    const mealFor = (near: LatLng, label: string): Candidate | null => {
+      if (mustEat.length === 0) return pickMeal(near, label);
+      mustEat.sort((a, b) => haversineM(near, a.place.location) - haversineM(near, b.place.location));
+      return mustEat.shift()!;
+    };
     const stops: PlanStop[] = [];
     let clock = toMin(needs.dayStart);
     let here: LatLng | null = null;
@@ -214,12 +221,12 @@ export function buildSchedule(
       const dur = c.place.durationMin ?? DEFAULT_DURATION[c.place.category];
       const lunchDue = clock >= toMin("11:45") || (clock >= toMin("11:00") && clock + dur > toMin("13:30"));
       if (!hadLunch && lunchDue) {
-        const m = pickMeal(here ?? c.place.location, "lunch");
+        const m = mealFor(here ?? c.place.location, "lunch");
         if (m) push(m, "meal");
         hadLunch = true;
       }
       if (!hadDinner && c.place.category === "nightlife") {
-        const m = pickMeal(here ?? c.place.location, "dinner");
+        const m = mealFor(here ?? c.place.location, "dinner");
         if (m) push(m, "meal", toMin("18:00"));
         hadDinner = true;
       }
@@ -227,13 +234,15 @@ export function buildSchedule(
     }
     const anchor: LatLng | null = here ?? (ordered[0]?.place.location ?? null);
     if (!hadLunch && anchor) {
-      const m = pickMeal(anchor, "lunch");
+      const m = mealFor(anchor, "lunch");
       if (m) push(m, "meal", toMin("12:00"));
     }
     if (!hadDinner && anchor) {
-      const m = pickMeal(here ?? anchor, "dinner");
+      const m = mealFor(here ?? anchor, "dinner");
       if (m) push(m, "meal", toMin("18:30"));
     }
+    // A food lover's extra place to eat that no meal slot took: an evening stop.
+    for (const c of mustEat) push(c, "meal", toMin("18:30"));
     return { day, date, stops };
   });
 

@@ -19,7 +19,8 @@ export async function runBuildCityPoolJob(
   { store, env = process.env, now = () => new Date() }: { store: CityPoolStore; env?: Env; now?: () => Date },
 ): Promise<void> {
   const key = cityKey(city, country);
-  if (!(await claimBuild(store, key, city, country, now()))) return;
+  const suggester = getSpotSuggester(env);
+  if (!(await claimBuild(store, key, city, country, now(), { aiAvailable: Boolean(suggester) }))) return;
   const log = (step: string, detail?: unknown) => console.info(`[pool ${key}] ${step}`, detail ?? "");
 
   const previous = await store.get(key);
@@ -33,7 +34,7 @@ export async function runBuildCityPoolJob(
         })
       : Promise.resolve(null);
     const [{ spots, usage }, freshPhoto] = await Promise.all([
-      buildSpotPool({ city, country }, { provider, suggester: getSpotSuggester(env), log }),
+      buildSpotPool({ city, country }, { provider, suggester, log }),
       photoTask,
     ]);
     photo = freshPhoto ?? photo;

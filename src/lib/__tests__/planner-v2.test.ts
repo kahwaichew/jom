@@ -126,6 +126,21 @@ describe("generatePlan from a spot pool", () => {
     expect(plan.days.map((d) => d.stops.filter((s) => s.kind === "visit").length)).toEqual([3, 3, 3, 3]);
   });
 
+  it("plans famous places to eat as meals for food lovers, and not for others", async () => {
+    const famousFood = tokyo.places.filter((p) => p.category === "food").map((p) => spot(p));
+    const withFood = [...pool, ...famousFood];
+    const foodIds = new Set(famousFood.map((s) => s.place.providerPlaceId));
+    const lover = await generatePlan({ prefs: prefs({ days: 2, focus: ["food", "sights"] }), spotPool: withFood }, deps());
+    for (const d of lover.plan.days) {
+      const famous = d.stops.filter((s) => foodIds.has(s.place.providerPlaceId));
+      expect(famous.length).toBeGreaterThanOrEqual(1);
+      expect(famous.every((s) => s.kind === "meal")).toBe(true);
+    }
+    const other = await generatePlan({ prefs: prefs({ days: 2, focus: ["sights"] }), spotPool: withFood }, deps());
+    const visits = other.plan.days.flatMap((d) => d.stops.filter((s) => s.kind === "visit"));
+    expect(visits.some((s) => s.place.category === "food")).toBe(false);
+  });
+
   it("only offers day trips on longer trips", () => {
     expect(dayTripSlots(prefs({ days: 2 }))).toBe(0);
     expect(dayTripSlots(prefs({ days: 3 }))).toBe(1);

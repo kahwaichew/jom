@@ -18,11 +18,13 @@ export const ACTION_LABEL: Record<AiAction, string> = {
   add_links: "Add saved links to this trip",
 };
 
-export type Tier = "free" | "plus" | "trip_pass";
+/** "tester": an account with limits set by hand in `quota_overrides`, for testing. */
+export type Tier = "free" | "plus" | "trip_pass" | "tester";
 export const MONTHLY_LIMITS: Record<Tier, Record<Meter, number>> = {
   free: { plans: 3, aiEdits: 20 },
   plus: { plans: 20, aiEdits: 200 },
   trip_pass: { plans: 3, aiEdits: 50 },
+  tester: { plans: 1000, aiEdits: 1000 },
 };
 
 export type QuotaSnapshot = { tier: Tier; used: Record<Meter, number>; limits: Record<Meter, number>; resetsOn: string };
@@ -53,6 +55,9 @@ export function confirmCopy(action: AiAction, s: QuotaSnapshot): { title: string
       detail: `You have used all ${s.limits[meter]} ${tierWord}${noun}s this month. They reset on ${s.resetsOn}.`,
       allowed: false,
     };
+  }
+  if (s.tier === "tester") {
+    return { title: ACTION_LABEL[action], detail: `Test account: ${left} ${noun}s left this month.`, allowed: true };
   }
   return {
     title: ACTION_LABEL[action],

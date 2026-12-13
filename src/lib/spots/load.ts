@@ -1,6 +1,7 @@
 import "server-only";
 import { enqueue } from "@/lib/jobs/queue";
 import { cityPoolStore } from "@/lib/store";
+import { getSpotSuggester } from "./suggester";
 import { type CityPool, cityKey, needsBuild } from "./types";
 
 type CityRef = { city: string; country: string };
@@ -21,10 +22,11 @@ export async function loadCityPools(cities: CityRef[]): Promise<{ get(ref: CityR
     return { get: () => undefined };
   }
   const now = Date.now();
+  const aiAvailable = Boolean(getSpotSuggester());
   const queued = new Set<string>();
   for (const c of cities) {
     const key = cityKey(c.city, c.country);
-    if (!queued.has(key) && needsBuild(pools.get(key) ?? null, now)) {
+    if (!queued.has(key) && needsBuild(pools.get(key) ?? null, now, { aiAvailable })) {
       queued.add(key);
       enqueue("build-city-pool", { city: c.city, country: c.country });
     }

@@ -16,7 +16,7 @@ export const SpotSuggestions = z.object({
         why: z.string().describe("Why travellers go, at most 90 characters"),
       }),
     )
-    .describe("Famous spots and popular day trips, best known first"),
+    .describe("Famous spots, day trips and famous places to eat, best known first"),
 });
 export type SpotSuggestions = z.infer<typeof SpotSuggestions>;
 export type SpotSuggestion = SpotSuggestions["spots"][number];
@@ -32,10 +32,11 @@ const SYSTEM_PROMPT = `You are Jom's spot scout. Jom is a travel planner for ind
 Given a city and its country, list the places travellers most often go:
 - 20 to 25 famous spots in or near the city: landmarks, museums, parks, viewpoints, markets, shopping streets, theme parks, nightlife streets.
 - 4 to 8 popular day trips from the city, the kind sold as one-day tours on Klook or KKday (a nearby town, island, mountain or national park). Name the destination itself, not a tour product.
+- 5 to 8 famous places to eat that travellers seek out: well-known restaurants, hawker centres, food markets or street-food streets. Use category "food" (or "cafe" for a famous cafe).
 
 Rules:
 - Only real, currently open places you are confident exist. Each name is searched on Google Maps; names that are not found are dropped, so use the name Google Maps uses.
-- No restaurants, cafes, hotels, stations, airports or tour agencies.
+- No hotels, stations, airports or tour agencies.
 - Cover a mix of interests, best known first.
 - "why" is one plain English line, at most 90 characters, with no prices or opening hours.`;
 
