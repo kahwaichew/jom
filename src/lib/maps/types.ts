@@ -22,12 +22,17 @@ export type RouteResult = { minutes: number; meters: number; mode: RouteMode };
  * destination country (see registry.ts). Every adapter returns WGS-84 coordinates,
  * so the planner and the LLM never see provider differences.
  */
+/** A place found by name, with its opening hours when the provider has them. */
+export type FoundPlace = { place: Place; hours?: string[] };
+
 export interface MapProvider {
   readonly id: ProviderId;
   searchPlaces(input: SearchPlacesInput): Promise<Place[]>;
   getPlace(providerPlaceId: string): Promise<Place | null>;
   route(from: LatLng, to: LatLng, mode: RouteMode): Promise<RouteResult>;
   geocode(text: string, country: string): Promise<LatLng | null>;
+  /** Finds one named place. Optional: providers without it are searched by category instead. */
+  findPlace?(name: string, city: string, country: string): Promise<FoundPlace | null>;
 }
 
 export class ProviderNotConfiguredError extends Error {

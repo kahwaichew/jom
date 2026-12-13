@@ -24,12 +24,13 @@ export function TripHeader({ trip, backHref = "/trips" }: { trip: Trip; backHref
 const TABS = [
   { key: "plan", label: "Plan", href: (id: string) => `/trips/${id}` },
   { key: "map", label: "Map", href: (id: string) => `/trips/${id}/map` },
+  { key: "spots", label: "Spots", href: (id: string) => `/trips/${id}/spots` },
   { key: "chat", label: "Chat", soon: "Group chat arrives in phase 2" },
   { key: "budget", label: "Budget", soon: "Split bill arrives in phase 3" },
   { key: "guide", label: "Guide", soon: "PDF guide arrives in phase 4" },
 ] as const;
 
-export function TripTabs({ tripId, active }: { tripId: string; active: "plan" | "map" }) {
+export function TripTabs({ tripId, active }: { tripId: string; active: "plan" | "map" | "spots" }) {
   return (
     <nav aria-label="Trip" className="mt-4 flex gap-1 rounded-[14px] bg-card p-1 shadow-[0_0_0_1px_var(--color-line)]">
       {TABS.map((t) =>

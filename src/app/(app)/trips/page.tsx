@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { ChevronRight, Plus } from "lucide-react";
 import { CityArt } from "@/components/trip/CityArt";
+import { CityPhoto } from "@/components/trip/CityPhoto";
+import { loadCityPools } from "@/lib/spots/load";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
@@ -47,13 +49,15 @@ async function TripList() {
     );
   }
 
+  const pools = await loadCityPools(trips.map((t) => t.preferences));
+  const photoFor = (t: (typeof trips)[number]) => pools.get(t.preferences)?.photo;
   const [next, ...rest] = trips;
   const n = daysUntil(next.preferences.startDate);
   return (
     <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
       <Link href={`/trips/${next.id}`} className="block overflow-hidden rounded-[18px] bg-card shadow-[0_0_0_1px_var(--color-line)]">
         <div className="relative">
-          <CityArt city={next.preferences.city} className="h-44 w-full md:h-64" />
+          <CityPhoto city={next.preferences.city} photo={photoFor(next)} className="h-44 w-full md:h-64" />
           {n > 0 && (
             <span className="absolute left-3 top-3 rounded-full bg-card px-2.5 py-1 text-xs font-bold text-forest shadow">In {n} days</span>
           )}
@@ -75,7 +79,7 @@ async function TripList() {
           {rest.map((t) => (
             <li key={t.id}>
               <Link href={`/trips/${t.id}`} className="flex items-center gap-3 rounded-2xl bg-card p-3 shadow-[0_0_0_1px_var(--color-line)]">
-                <CityArt city={t.preferences.city} className="size-12 shrink-0 rounded-xl" />
+                <CityPhoto city={t.preferences.city} photo={photoFor(t)} credit={false} className="size-12 shrink-0 rounded-xl" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">{t.preferences.city}, {t.preferences.days} days</p>
                   <p className="text-xs text-mute">{dateRange(t.preferences.startDate, t.preferences.days)}</p>

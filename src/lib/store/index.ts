@@ -3,6 +3,7 @@ import { memoryQuotaStore, type QuotaStore } from "@/lib/quota/quota";
 import { SupabaseQuotaStore } from "@/lib/quota/supabase-quota";
 import { isSupabaseEnabled } from "@/lib/supabase/env";
 import { createRequestClient, createSystemClient } from "@/lib/supabase/server";
+import { memoryCityPoolStore, SupabaseCityPoolStore, type CityPoolStore } from "@/lib/spots/store";
 import { SupabaseTripRepository } from "./supabase-trips";
 import { memoryTripRepository, type TripRepository } from "./trips";
 
@@ -20,4 +21,13 @@ export function systemStores(): Stores {
   if (!isSupabaseEnabled()) return { trips: memoryTripRepository(), quota: memoryQuotaStore() };
   const db = createSystemClient();
   return { trips: new SupabaseTripRepository(db), quota: new SupabaseQuotaStore(db) };
+}
+
+/**
+ * City pools are shared by every user and readable only with the secret key.
+ * Pages check the trip belongs to the viewer before reading its city's pool.
+ */
+export function cityPoolStore(): CityPoolStore {
+  if (!isSupabaseEnabled()) return memoryCityPoolStore();
+  return new SupabaseCityPoolStore(createSystemClient());
 }

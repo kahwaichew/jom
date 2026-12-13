@@ -1,20 +1,27 @@
 import { after } from "next/server";
+import { runBuildCityPoolJob } from "./build-city-pool";
+import { cityPoolStore } from "@/lib/store";
 import { runGeneratePlanJob } from "./generate-plan";
 
 /**
- * Job queue port. The page returns immediately and the plan is written in the
+ * Job queue port. The page returns immediately and the work runs in the
  * background. Phase 1 runs jobs in-process with `after()`; a durable runner
  * (retries, resume after deploys) replaces this adapter without touching callers.
  * See docs/adr/0004-background-jobs.md.
  */
-export type JobName = "generate-plan";
+export type Jobs = {
+  "generate-plan": { tripId: string };
+  "build-city-pool": { city: string; country: string };
+};
+export type JobName = keyof Jobs;
 
-export function enqueue(name: JobName, payload: { tripId: string }): void {
+export function enqueue<N extends JobName>(name: N, payload: Jobs[N]): void {
   after(async () => {
-    switch (name) {
-      case "generate-plan":
-        await runGeneratePlanJob(payload.tripId);
-        break;
+    try {
+      if (name === "generate-plan") await runGeneratePlanJob((payload as Jobs["generate-plan"]).tripId);
+      else if (name === "build-city-pool") await runBuildCityPoolJob(payload as Jobs["build-city-pool"], { store: cityPoolStore() });
+    } catch (e) {
+      console.error(`[job ${name}] crashed`, e);
     }
   });
 }

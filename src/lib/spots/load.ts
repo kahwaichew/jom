@@ -1,0 +1,33 @@
+import "server-only";
+import { enqueue } from "@/lib/jobs/queue";
+import { cityPoolStore } from "@/lib/store";
+import { type CityPool, cityKey, needsBuild } from "./types";
+
+type CityRef = { city: string; country: string };
+
+/**
+ * Loads the pools for some cities and queues a build for any that are missing
+ * or stale, so older trips get their photo and spot list too. Never throws:
+ * a page without pools still works, with drawn covers.
+ * Call only for trips the viewer owns (pools are read with the secret key).
+ */
+export async function loadCityPools(cities: CityRef[]): Promise<{ get(ref: CityRef): CityPool | undefined }> {
+  const keys = [...new Set(cities.map((c) => cityKey(c.city, c.country)))];
+  let pools = new Map<string, CityPool>();
+  try {
+    pools = await cityPoolStore().getMany(keys);
+  } catch (e) {
+    console.error("[pools] load failed", e);
+    return { get: () => undefined };
+  }
+  const now = Date.now();
+  const queued = new Set<string>();
+  for (const c of cities) {
+    const key = cityKey(c.city, c.country);
+    if (!queued.has(key) && needsBuild(pools.get(key) ?? null, now)) {
+      queued.add(key);
+      enqueue("build-city-pool", { city: c.city, country: c.country });
+    }
+  }
+  return { get: (ref) => pools.get(cityKey(ref.city, ref.country)) };
+}
