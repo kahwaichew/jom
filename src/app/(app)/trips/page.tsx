@@ -24,7 +24,8 @@ export default function TripsPage() {
 
 async function TripList() {
   const userId = await currentUserId();
-  const trips = userId ? await (await requestStores()).trips.listByOwner(userId) : [];
+  // Failed trips are not shown: their plan was refunded and they hold nothing to open.
+  const trips = userId ? (await (await requestStores()).trips.listByOwner(userId)).filter((t) => t.status !== "failed") : [];
 
   if (trips.length === 0) {
     return (

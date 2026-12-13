@@ -12,6 +12,7 @@ const FIELD_MASK = [
   "places.userRatingCount",
   "places.priceLevel",
   "places.primaryType",
+  "places.types",
   "places.shortFormattedAddress",
 ].join(",");
 
@@ -26,6 +27,65 @@ const CATEGORY_QUERY: Record<PlaceCategory, string> = {
   play: "amusement park",
   viewpoint: "observation deck",
 };
+
+/**
+ * Google's place type for searches where one type says it all. With
+ * strictTypeFiltering, "restaurant in Sabah" can no longer return a jetty.
+ */
+const INCLUDED_TYPE: Partial<Record<PlaceCategory, string>> = {
+  food: "restaurant",
+  cafe: "cafe",
+  museum: "museum",
+  park: "park",
+  nightlife: "bar",
+};
+
+/** Places that are never a stop: getting somewhere, sleeping, or services. */
+const NEVER_A_STOP = new Set([
+  "ferry_terminal", "transit_station", "bus_station", "bus_stop", "train_station", "subway_station",
+  "light_rail_station", "airport", "international_airport", "taxi_stand", "parking", "car_rental",
+  "gas_station", "lodging", "hotel", "hostel", "motel", "resort_hotel", "travel_agency", "tour_agency",
+]);
+
+/** Google place types (Places API New, Table A) to Jom categories. First match wins. */
+const TYPE_RULES: [PlaceCategory, (t: string) => boolean][] = [
+  ["cafe", (t) => ["cafe", "coffee_shop", "tea_house", "bakery", "dessert_shop", "cafeteria"].includes(t)],
+  ["food", (t) => t === "restaurant" || t.endsWith("_restaurant") || ["food_court", "meal_takeaway", "diner", "food"].includes(t)],
+  ["museum", (t) => ["museum", "art_gallery"].includes(t)],
+  ["viewpoint", (t) => ["observation_deck", "scenic_spot"].includes(t)],
+  ["park", (t) => ["park", "national_park", "state_park", "botanical_garden", "garden", "beach", "hiking_area"].includes(t)],
+  ["play", (t) => ["amusement_park", "zoo", "aquarium", "water_park", "amusement_center"].includes(t)],
+  ["nightlife", (t) => ["bar", "night_club", "pub", "wine_bar"].includes(t)],
+  ["shopping", (t) => ["shopping_mall", "market", "department_store", "store"].includes(t)],
+  ["sight", (t) => ["tourist_attraction", "historical_landmark", "monument", "cultural_landmark", "place_of_worship", "church", "mosque", "hindu_temple", "buddhist_temple", "synagogue"].includes(t)],
+];
+
+/** Which Jom category Google's types point to, or null if it should not be a stop. */
+export function categoryFromTypes(types: string[] = [], primaryType?: string): PlaceCategory | null | undefined {
+  const all = primaryType ? [primaryType, ...types] : types;
+  if (all.some((t) => NEVER_A_STOP.has(t))) return null;
+  for (const t of all) for (const [category, test] of TYPE_RULES) if (test(t)) return category;
+  return undefined; // unknown: no evidence either way
+}
+
+/**
+ * Keep a result only if its types agree with what we searched for. Meals must
+ * really be food places; sights may be any attraction with no clearer type.
+ */
+export function fitsCategory(requested: PlaceCategory, types: string[] = [], primaryType?: string): boolean {
+  const found = categoryFromTypes(types, primaryType);
+  if (found === null) return false;
+  if (found === undefined) return requested === "sight" || requested === "viewpoint" || requested === "shopping";
+  if (found === requested) return true;
+  // Close cousins that work in either slot.
+  const cousins: Partial<Record<PlaceCategory, PlaceCategory[]>> = {
+    sight: ["museum", "viewpoint", "park"],
+    viewpoint: ["sight", "park"],
+    food: [],
+    cafe: ["food"],
+  };
+  return cousins[requested]?.includes(found) ?? false;
+}
 
 const PRICE: Record<string, number> = {
   PRICE_LEVEL_FREE: 0,
@@ -42,6 +102,8 @@ type GooglePlace = {
   rating?: number;
   userRatingCount?: number;
   priceLevel?: string;
+  primaryType?: string;
+  types?: string[];
   shortFormattedAddress?: string;
 };
 
@@ -59,6 +121,11 @@ export class GoogleProvider implements MapProvider {
       pageSize: Math.min(input.limit ?? 10, 20),
       regionCode: input.country,
     };
+    const includedType = input.query ? undefined : INCLUDED_TYPE[input.category];
+    if (includedType) {
+      body.includedType = includedType;
+      body.strictTypeFiltering = true;
+    }
     if (input.near) {
       body.locationBias = {
         circle: { center: { latitude: input.near.lat, longitude: input.near.lng }, radius: input.radiusM ?? 3000 },
@@ -75,7 +142,9 @@ export class GoogleProvider implements MapProvider {
     });
     if (!res.ok) throw new Error(`Google Places search failed: ${res.status}`);
     const json = (await res.json()) as { places?: GooglePlace[] };
-    return (json.places ?? []).flatMap((p) => (p.location ? [this.toPlace(p, input.category)] : []));
+    return (json.places ?? []).flatMap((p) =>
+      p.location && fitsCategory(input.category, p.types, p.primaryType) ? [this.toPlace(p, input.category)] : [],
+    );
   }
 
   async getPlace(providerPlaceId: string): Promise<Place | null> {
@@ -85,7 +154,7 @@ export class GoogleProvider implements MapProvider {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Google Places details failed: ${res.status}`);
     const p = (await res.json()) as GooglePlace;
-    return p.location ? this.toPlace(p, "sight") : null;
+    return p.location ? this.toPlace(p, categoryFromTypes(p.types, p.primaryType) ?? "sight") : null;
   }
 
   async route(from: LatLng, to: LatLng, mode: RouteMode): Promise<RouteResult> {
@@ -117,7 +186,7 @@ export class GoogleProvider implements MapProvider {
       rating: p.rating,
       reviewCount: p.userRatingCount,
       priceLevel: p.priceLevel ? PRICE[p.priceLevel] : undefined,
-      tags: [],
+      tags: (p.types ?? []).slice(0, 5).map((t) => t.replaceAll("_", " ")),
     };
   }
 }
