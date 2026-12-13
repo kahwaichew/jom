@@ -64,5 +64,6 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
     usage: null,
   });
   enqueue("generate-plan", { tripId });
+  enqueue("build-city-pool", { city: parsed.data.city, country: parsed.data.country });
   redirect(`/trips/${tripId}`);
 }
