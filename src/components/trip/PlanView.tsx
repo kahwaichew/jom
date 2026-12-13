@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BedDouble, Bus, ChevronRight, ExternalLink, Footprints, Sparkles, TriangleAlert } from "lucide-react";
+import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Sparkles, TriangleAlert } from "lucide-react";
 import type { Plan, PlanStop } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
@@ -131,10 +131,11 @@ function DayChip({ label, on, color, onClick }: { label: string; on: boolean; co
 }
 
 function TravelLeg({ stop }: { stop: PlanStop }) {
-  const Icon = stop.travelMode === "walk" ? Footprints : Bus;
+  const Icon = stop.travelMode === "walk" ? Footprints : stop.travelMode === "taxi" ? CarTaxiFront : Bus;
+  const how = stop.travelMode === "walk" ? "walk" : stop.travelMode === "taxi" ? "by taxi or ride-hailing" : "by metro or bus";
   return (
     <div className="ml-[22px] flex items-center gap-2 border-l-2 border-dashed border-line py-1.5 pl-4 text-xs text-mute">
-      <Icon className="size-3.5" /> {stop.travelMin} min {stop.travelMode === "walk" ? "walk" : "by metro or bus"}
+      <Icon className="size-3.5" /> {stop.travelMin} min {how}
     </div>
   );
 }
@@ -158,6 +159,7 @@ function StopCard({ stop, index, country, ticketUrl }: { stop: PlanStop; index: 
           {stop.start} to {stop.end}
           {stop.kind === "meal" && ` · ${toMinutes(stop.start) < 15 * 60 ? "lunch" : "dinner"}`}
           {stop.place.closes && stop.place.closes !== "23:59" && ` · closes ${stop.place.closes}`}
+          {stop.hoursChecked === false && <span className="font-bold text-coral-text"> · check before you go</span>}
         </p>
         {stop.note && <p className="mt-1 text-sm">{stop.note}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">

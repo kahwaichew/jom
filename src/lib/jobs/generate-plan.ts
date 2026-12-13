@@ -1,7 +1,9 @@
 import { getPlanWriter } from "@/lib/llm";
+import { getSpotPicker } from "@/lib/llm/spot-picker";
 import { resolveProvider } from "@/lib/maps/registry";
 import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
-import { systemStores } from "@/lib/store";
+import { cityPoolStore, systemStores } from "@/lib/store";
+import { ensureCityPool } from "./build-city-pool";
 
 const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
 
@@ -18,12 +20,19 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
   const { provider, wanted, usingFallback } = resolveProvider(trip.preferences.country);
   const started = Date.now();
   try {
+    const log = (step: string, detail?: unknown) => console.info(`[plan ${tripId}] ${step}`, detail ?? "");
+    // The pool is shared per city; a missing table or failed build just means no pool.
+    const spotPool = await ensureCityPool(trip.preferences, { store: cityPoolStore() }).catch((e: unknown) => {
+      log("pool unavailable", e instanceof Error ? e.message : e);
+      return [];
+    });
     const { plan, usage } = await generatePlan(
-      { prefs: trip.preferences },
+      { prefs: trip.preferences, spotPool },
       {
         provider,
         writer: getPlanWriter(),
-        log: (step, detail) => console.info(`[plan ${tripId}] ${step}`, detail ?? ""),
+        picker: getSpotPicker(),
+        log,
       },
     );
     if (usingFallback) {

@@ -104,6 +104,8 @@ export const PlanStop = z.object({
   /** Minutes of travel from the previous stop, and how. */
   travelMin: z.number().int().nonnegative().optional(),
   travelMode: z.enum(["walk", "transit", "taxi"]).optional(),
+  /** False when Jom had no real opening hours and used typical ones: "check before you go". */
+  hoursChecked: z.boolean().optional(),
 });
 export type PlanStop = z.infer<typeof PlanStop>;
 

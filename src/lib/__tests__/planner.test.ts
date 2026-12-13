@@ -92,9 +92,10 @@ describe("generatePlan (mock writer, curated data)", () => {
     expect(avgKm).toBeLessThan(5);
   });
 
-  it("gives long trips two bases", async () => {
+  it("keeps one base when every day is within reach of it", async () => {
     const { plan } = await generatePlan({ prefs: base({ city: "Tokyo", country: "JP", days: 5 }) }, deps());
-    expect(plan.stays).toHaveLength(2);
+    expect(plan.stays).toHaveLength(1);
+    expect(plan.stays[0].days).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("works for any curated city, not only Shanghai", async () => {

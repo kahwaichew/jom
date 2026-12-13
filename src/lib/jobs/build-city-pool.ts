@@ -56,3 +56,23 @@ async function fetchCityPhoto(city: string, country: string, env: Env, now: Date
   const found = await new GoogleProvider(env.GOOGLE_MAPS_API_KEY).cityPhoto(city, country);
   return found ? { ...found, fetchedAt: now.toISOString() } : null;
 }
+
+/**
+ * The city's spots for a plan: builds the pool if needed, or waits for a build
+ * already running (up to `waitMs`). Returns what is there, possibly nothing;
+ * the planner then searches by category instead.
+ */
+export async function ensureCityPool(
+  { city, country }: { city: string; country: string },
+  { store, env = process.env, waitMs = 90_000, pollMs = 2_000 }: { store: CityPoolStore; env?: Env; waitMs?: number; pollMs?: number },
+) {
+  const key = cityKey(city, country);
+  await runBuildCityPoolJob({ city, country }, { store, env });
+  const deadline = Date.now() + waitMs;
+  let pool = await store.get(key);
+  while (pool?.status === "building" && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, pollMs));
+    pool = await store.get(key);
+  }
+  return pool?.spots ?? [];
+}

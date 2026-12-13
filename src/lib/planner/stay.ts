@@ -3,30 +3,54 @@ import { centroid, estimateTravel, haversineM } from "@/lib/maps/geo";
 
 export type NamedArea = { name: string; lat: number; lng: number };
 
-/**
- * Where to stay, worked out by code: the point that keeps travel to the
- * planned stops shortest, snapped to the nearest named neighbourhood.
- * Trips of 5 days or more get two bases, split by day.
- */
-export function suggestStays(days: { day: number; stops: PlanStop[] }[], areas: NamedArea[]): StaySuggestion[] {
-  const withStops = days.filter((d) => d.stops.length > 0);
-  if (withStops.length === 0) return [];
-  const splits =
-    withStops.length >= 5
-      ? [withStops.slice(0, Math.ceil(withStops.length / 2)), withStops.slice(Math.ceil(withStops.length / 2))]
-      : [withStops];
+/** A new base pays off once a stretch of days is this far from the current one. */
+export const SPLIT_BASE_KM = 15;
 
-  return splits.map((group) => {
-    const pts = group.flatMap((d) => d.stops.map((s) => s.place.location));
+/**
+ * Where to stay, chosen last from the finished routes, the way a traveller
+ * would: the point that keeps travel to the planned stops shortest (the
+ * geometric median), snapped to the nearest named neighbourhood. Day trips
+ * are left out (you go and come back). When the days move far away (another
+ * part of the island, a far district), those days get a second base, so
+ * nobody spends hours a day getting back to one hotel.
+ */
+export function suggestStays(
+  days: { day: number; stops: PlanStop[] }[],
+  areas: NamedArea[],
+  { skipPlaceIds = new Set<string>() }: { skipPlaceIds?: Set<string> } = {},
+): StaySuggestion[] {
+  const cityDays = days
+    .map((d) => ({ day: d.day, pts: d.stops.filter((s) => !skipPlaceIds.has(s.place.providerPlaceId)).map((s) => s.place.location), first: d.stops[0] }))
+    .filter((d) => d.pts.length > 0);
+  if (cityDays.length === 0) return [];
+
+  const groups: (typeof cityDays)[] = [];
+  for (const d of cityDays) {
+    const current = groups[groups.length - 1];
+    const here = geometricMedian(d.pts);
+    if (current && haversineM(geometricMedian(current.flatMap((x) => x.pts)), here) / 1000 <= SPLIT_BASE_KM) current.push(d);
+    else groups.push([d]);
+  }
+
+  // Day trip days belong to the base of the day before (or the first base).
+  const dayTripDays = days.filter((d) => !cityDays.some((c) => c.day === d.day) && d.stops.length > 0).map((d) => d.day);
+
+  return groups.map((group, gi) => {
+    const pts = group.flatMap((d) => d.pts);
     const center = geometricMedian(pts);
     const area = nearestArea(center, areas);
     const base = area && haversineM(center, area) < 2500 ? { lat: area.lat, lng: area.lng } : center;
     const avg = Math.round(pts.reduce((s, p) => s + estimateTravel(base, p).minutes, 0) / pts.length);
+    const own = group.map((d) => d.day);
+    const extra = dayTripDays.filter((t) => {
+      const prev = cityDays.filter((c) => c.day < t).pop();
+      return prev ? own.includes(prev.day) : gi === 0;
+    });
     return {
-      areaName: area?.name ?? group[0].stops[0].place.area ?? "City centre",
+      areaName: area?.name ?? group[0].first?.place.area ?? "City centre",
       center: base,
       avgTravelMin: avg,
-      days: group.map((d) => d.day),
+      days: [...own, ...extra].sort((a, b) => a - b),
       blurb: "",
     };
   });
