@@ -1,0 +1,156 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { z } from "zod";
+import { PlaceCategory, type TripPreferences } from "@/lib/domain/schemas";
+import { costUsd } from "./pricing";
+import type { LlmUsage } from "./types";
+
+/** A real place Claude may use by id: a saved place, a famous spot from the city pool, or a place to eat found on the map. */
+export type PlannerPlace = {
+  id: string;
+  name: string;
+  localName?: string;
+  /** saved: the traveller saved it (must be in the plan). spot / day_trip: from the city's famous list. food_nearby: a well-rated place to eat found on the map. */
+  source: "saved" | "spot" | "day_trip" | "food_nearby";
+  category: string;
+  why?: string;
+  rating?: number;
+  reviews?: number;
+  priceLevel?: number;
+  area?: string;
+  lat: number;
+  lng: number;
+  kmFromCentre: number;
+  /** Opening hours on the weekdays of this trip, as the map gives them. Missing: unknown. */
+  hours?: string[];
+  /** Travel knowledge from the city pool. */
+  visitMin?: number;
+  length?: string;
+  bestTime?: string;
+  pairsWith?: string[];
+};
+
+export type TripPlannerInput = {
+  prefs: TripPreferences;
+  days: { day: number; date: string; weekday: string }[];
+  places: PlannerPlace[];
+};
+
+export const TravelMode = z.enum(["walk", "transit", "taxi"]);
+
+export const TripPlannerOutput = z.object({
+  title: z.string().describe("Short trip title, for example 'Da Nang, 5 days'"),
+  days: z.array(
+    z.object({
+      day: z.number().int(),
+      theme: z.string().describe("3 to 6 words"),
+      stops: z.array(
+        z.object({
+          placeId: z.string().describe("The id of a place from the input, or an empty string for a place you name yourself"),
+          name: z.string().describe("The place's name as on Google Maps"),
+          category: PlaceCategory,
+          kind: z.enum(["visit", "meal"]),
+          start: z.string().describe("HH:MM, 24-hour local time"),
+          end: z.string().describe("HH:MM, 24-hour local time"),
+          travelMin: z.number().int().describe("Minutes to get here from the previous stop (or from the stay, for the first stop)"),
+          travelMode: TravelMode,
+          note: z.string().describe("One practical sentence, at most 160 characters"),
+        }),
+      ),
+    }),
+  ),
+  stays: z.array(
+    z.object({
+      areaName: z.string().describe("A neighbourhood or landmark to stay near, as on Google Maps"),
+      days: z.array(z.number().int()).describe("The nights' days this base covers"),
+      avgTravelMin: z.number().int().describe("Typical one-way minutes from this base to those days' stops"),
+      stayType: z.enum(["hotel", "homestay", "resort", "hostel"]),
+      blurb: z.string().describe("One or two sentences on why this base suits the plan"),
+    }),
+  ),
+  warnings: z.array(z.string()).describe("Things the traveller must know: allergies or diet at specific stops, closures, bookings, long transfers. Empty if none."),
+});
+export type TripPlannerOutput = z.infer<typeof TripPlannerOutput>;
+
+export interface TripPlanner {
+  readonly name: string;
+  plan(input: TripPlannerInput): Promise<{ output: TripPlannerOutput; usage: LlmUsage }>;
+}
+
+/**
+ * Jom's planning skill, written from how Chew plans trips. Stable across calls
+ * so prompt caching can reuse it: nothing trip-specific belongs here.
+ */
+export const PLANNING_SKILL = `You are Jom's trip planner: an experienced independent traveller and local guide who plans trips for other independent travellers. You plan the whole trip yourself, from start to finish.
+
+You receive:
+- prefs: city, country, start date, number of days, party (adults, elders, infants), pace, focus, budget, allergies and dietary needs.
+- days: each trip day with its date and weekday.
+- places: real places verified on the map, each with an id, coordinates, distance from the city centre, rating, opening hours on this trip's weekdays when known, and for famous spots typical visit minutes, whether it fills a half or a whole day, the best time to be there and the places it pairs with. source tells you what it is: saved (the traveller saved it), spot or day_trip (the city's famous list), food_nearby (well-rated places to eat found on the map).
+
+Plan the way a seasoned traveller does, in this order:
+1. Plot every candidate on a mental map. Include every saved place. From the famous spots and day trips, choose those that suit this traveller's focus, pace, budget and party; famous must-sees usually belong in a first visit. Popular day trips (the kind sold as one-day tours on Klook or KKday) are worth a day on trips of about 3 days or more, if they suit the traveller.
+2. Respect how long things really take. A hilltop resort with a cable car (Ba Na Hills), a theme park, a national park or a day trip takes most or all of a day: give it its own day and real hours (for example 08:30 to 17:00), with lunch inside, not an hour. A big museum takes 2 to 3 hours. A bridge or viewpoint 30 to 60 minutes. Use visitMin and length where given.
+3. Group nearby places into days by area so the traveller never zigzags across the city, and follow pairsWith. Then order each day as a route, and count the real travel time between stops.
+4. Fit opening hours and the best time of day: temples and markets in the morning, sunset spots at sunset, night markets, light shows and bars in the evening. Never put a place on a day it is closed. If hours are unknown, plan typical hours and say "check opening hours" in the note.
+5. Only then find places to eat along each day's route: lunch around 12:00 to 13:30 and dinner around 18:00 to 19:30, near where the traveller is at that time. Prefer the famous places to eat (category food) for food lovers, then food_nearby places. You may also name a real, well-known restaurant you are confident exists near the route, with an empty placeId; Jom looks it up on Google Maps and drops it if it is not found. Respect allergies and dietary needs (halal, vegetarian and so on). A day trip or a full-day place has its meals there: no city meals that day unless it ends early.
+6. Pace: relaxed days start around 10:00 with 2 or 3 sights and lunch; normal days start around 09:00 with 3 or 4 sights, lunch and dinner; packed days start around 08:30 with 5 or more. With elders or infants: fewer stops, shorter walks, more taxis, back by 20:00, nothing late at night with infants. Days end by about 21:30 (bars and night markets by 23:30).
+7. Transport between stops: walk when it is under about 15 minutes on foot. Otherwise choose by how mature the city's public transport really is and by budget: in cities with good metro and rail (Tokyo, Seoul, Singapore, Hong Kong, Shanghai, Taipei) use transit, even on high budgets where it is faster; where public transport is limited or hard for visitors (Da Nang, Bali, Kota Kinabalu and most smaller cities in Southeast Asia), use taxi or ride-hailing (Grab) even on a low budget. travelMin is door to door.
+8. Decide where to stay last, from the whole plan: the area that saves the most travel across all the days, within walking distance of many stops when possible. Consider a base near the station the night before an early train, and a second base when some days are far from the first (more than about 45 minutes each way). Match the budget and the party (resort or quiet area for a relaxing trip, central for a packed one, homestay when budget is low or the traveller likes local stays). Every night of the trip is covered by exactly one base.
+9. Write it simply: a short theme per day, and one practical sentence per stop on what to do, order or know (go early, book ahead, bring cash, the cable car queue). Do not invent prices, phone numbers or opening hours you were not given.
+
+Rules:
+- Use the id of a place from the input whenever the place is in the input. Use each id at most once in the trip.
+- Every day of the trip appears once, in order, with its stops in visiting order and times that do not overlap: each stop starts no earlier than the previous one ends plus its travelMin.
+- Times are 24-hour HH:MM local time, and nothing runs past midnight.
+- Plain, friendly English; keep local-script names as they are.
+- Put anything the traveller must act on in warnings: allergy or diet risks at named stops, places that need booking, closures you planned around, places too far for this trip.`;
+
+export class AnthropicTripPlanner implements TripPlanner {
+  readonly name: string;
+  private readonly client: Anthropic;
+
+  constructor(
+    apiKey: string,
+    private readonly model: string = "claude-sonnet-5-5",
+    private readonly effort: "low" | "medium" | "high" = "medium",
+    client?: Anthropic,
+  ) {
+    this.client = client ?? new Anthropic({ apiKey });
+    this.name = `anthropic:${model}`;
+  }
+
+  async plan(input: TripPlannerInput) {
+    const stream = this.client.messages.stream({
+      model: this.model,
+      // Room for the model's thinking plus a 21-day plan.
+      max_tokens: 32000,
+      cache_control: { type: "ephemeral" },
+      system: PLANNING_SKILL,
+      output_config: { effort: this.effort, format: zodOutputFormat(TripPlannerOutput) },
+      messages: [{ role: "user", content: JSON.stringify(input) }],
+    });
+    const response = await stream.finalMessage();
+    if (response.stop_reason === "refusal") throw new Error("The model declined to plan this trip.");
+    if (response.stop_reason === "max_tokens") throw new Error("The plan was cut off (max_tokens).");
+    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    const parsed = TripPlannerOutput.safeParse(JSON.parse(text));
+    if (!parsed.success) throw new Error("The model returned a plan that did not match the schema.");
+    return {
+      output: parsed.data,
+      usage: {
+        model: this.model,
+        inputTokens: response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0),
+        outputTokens: response.usage.output_tokens,
+        costUsd: costUsd(this.model, response.usage),
+      },
+    };
+  }
+}
+
+/** Sonnet 5.5 at medium effort by default (JOM_TRIP_MODEL and JOM_TRIP_EFFORT override). None without a key. */
+export function getTripPlanner(env: Partial<Record<string, string | undefined>> = process.env): TripPlanner | null {
+  if (!env.ANTHROPIC_API_KEY || env.JOM_USE_MOCK_LLM === "1") return null;
+  const effort = (["low", "medium", "high"] as const).find((e) => e === env.JOM_TRIP_EFFORT) ?? "medium";
+  return new AnthropicTripPlanner(env.ANTHROPIC_API_KEY, env.JOM_TRIP_MODEL || "claude-sonnet-5-5", effort);
+}

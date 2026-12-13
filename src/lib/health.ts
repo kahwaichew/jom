@@ -10,7 +10,8 @@ type Env = Partial<Record<string, string | undefined>>;
  * and, if not, the exact reason (bad key, no credit, disabled org, model).
  */
 export async function checkClaude(env: Env = process.env, client?: Anthropic): Promise<Check> {
-  const model = env.JOM_PLAN_MODEL || "claude-haiku-5-5";
+  // The model that plans trips (ADR 0013); the same key serves the cheaper models too.
+  const model = env.JOM_TRIP_MODEL || "claude-sonnet-5-5";
   if (!env.ANTHROPIC_API_KEY) return { name: "Claude", ok: false, detail: "ANTHROPIC_API_KEY is not set in this deployment." };
   if (env.JOM_USE_MOCK_LLM === "1") return { name: "Claude", ok: false, detail: "JOM_USE_MOCK_LLM=1 turns Claude off." };
   try {

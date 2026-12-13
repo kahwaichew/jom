@@ -37,7 +37,9 @@ const suggester = (spots: SpotSuggestion[]): SpotSuggester => ({
   name: "fake",
   async suggest() { return { spots, usage: { model: "fake", inputTokens: 1, outputTokens: 1, costUsd: 0.001 } }; },
 });
-const s = (name: string, kind: "spot" | "day_trip" = "spot"): SpotSuggestion => ({ name, kind, category: "sight", why: `Why ${name}` });
+const s = (name: string, kind: "spot" | "day_trip" = "spot", extra: Partial<SpotSuggestion> = {}): SpotSuggestion => ({
+  name, kind, category: "sight", why: `Why ${name}`, visitMinutes: 60, length: "short", bestTime: "any", pairsWith: [], ...extra,
+});
 
 describe("spot pool", () => {
   it("keeps only AI suggestions the map can find, once each", async () => {
@@ -50,7 +52,7 @@ describe("spot pool", () => {
       "Genting Highlands": { place: place("p4", "Genting Highlands", "play") },
     };
     const names = ["Petronas Twin Towers", "KLCC Towers", "Batu Caves", "Made-up Palace", "Jalan Alor"];
-    const many = [...names.map((n) => s(n)), s("Genting Highlands", "day_trip"), ...Array.from({ length: 6 }, (_, i) => s(`Real ${i}`))];
+    const many = [...names.map((n) => s(n)), s("Genting Highlands", "day_trip", { visitMinutes: 2000, length: "full_day", bestTime: "morning", pairsWith: ["Batu Caves"] }), ...Array.from({ length: 6 }, (_, i) => s(`Real ${i}`))];
     for (let i = 0; i < 6; i++) known[`Real ${i}`] = { place: place(`r${i}`, `Real ${i}`) };
 
     const provider = fakeProvider(known);
@@ -58,6 +60,10 @@ describe("spot pool", () => {
 
     const ids = spots.map((x) => x.place.providerPlaceId);
     expect(ids).toEqual(["p1", "p2", "p3", "p4", "r0", "r1", "r2", "r3", "r4", "r5"]);
+    const genting = spots.find((x) => x.place.providerPlaceId === "p4")!;
+    expect(genting).toMatchObject({ visitMin: 600, length: "full_day", bestTime: "morning", pairsWith: ["Batu Caves"] });
+    expect(genting.place.durationMin).toBe(600); // clamped to a full day at most
+    expect(genting.place.tags).toContain("full-day");
     expect(spots[0]).toMatchObject({ source: "ai", why: "Why Petronas Twin Towers", hours: ["Monday: 9:00 AM – 9:00 PM"] });
     expect(spots.find((x) => x.place.providerPlaceId === "p4")?.kind).toBe("day_trip");
     expect(usage?.costUsd).toBe(0.001);
@@ -98,7 +104,11 @@ describe("pool store and job", () => {
     const searchOnly = pool({ updatedAt: new Date(now - 2 * 3600_000).toISOString(), spots: [{ kind: "spot", place: place("s", "Square"), why: "", source: "search" }] });
     expect(needsBuild(searchOnly, now)).toBe(false);
     expect(needsBuild(searchOnly, now, { aiAvailable: true })).toBe(true);
-    const withAi = { ...searchOnly, spots: [{ ...searchOnly.spots[0], source: "ai" as const }] };
+    // An AI pool from before visit lengths and best times is rebuilt straight away.
+    const oldAi = { ...searchOnly, spots: [{ ...searchOnly.spots[0], source: "ai" as const }] };
+    expect(needsBuild(oldAi, now, { aiAvailable: true })).toBe(true);
+    expect(needsBuild(oldAi, now)).toBe(false);
+    const withAi = { ...searchOnly, spots: [{ ...searchOnly.spots[0], source: "ai" as const, visitMin: 480 }] };
     expect(needsBuild(withAi, now, { aiAvailable: true })).toBe(false);
   });
 

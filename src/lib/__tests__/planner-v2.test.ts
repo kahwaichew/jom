@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tokyo } from "@/fixtures/cities/tokyo";
 import { type Place, type PlanStop, TripPreferences } from "@/lib/domain/schemas";
 import { MockPlanWriter } from "@/lib/llm/mock";
-import type { SpotPicker } from "@/lib/llm/spot-picker";
+import type { TripPlanner, TripPlannerInput, TripPlannerOutput } from "@/lib/llm/trip-planner";
 import { CuratedProvider } from "@/lib/maps/providers/curated";
 import type { MapProvider } from "@/lib/maps/types";
 import { hoursOn } from "@/lib/planner/hours";
@@ -86,39 +86,76 @@ describe("generatePlan from a spot pool", () => {
     ...tokyo.places.filter((p) => p.category !== "food").map((p) => spot(p)),
     spot(nikko, { kind: "day_trip", why: "Shrines in the mountains" }),
   ];
-  const deps = (picker?: SpotPicker) => ({ provider: new CuratedProvider(), writer: new MockPlanWriter(), picker });
-
-  it("plans only from the pool, gives a day trip its own day with no city meals", async () => {
-    const { plan } = await generatePlan({ prefs: prefs({ days: 3 }), spotPool: pool }, deps());
-    const visits = plan.days.flatMap((d) => d.stops.filter((s) => s.kind === "visit"));
-    const poolIds = new Set(pool.map((s) => s.place.providerPlaceId));
-    expect(visits.every((s) => poolIds.has(s.place.providerPlaceId))).toBe(true);
-    const tripDay = plan.days.find((d) => d.stops.some((s) => s.place.providerPlaceId === "nikko"))!;
-    expect(tripDay.stops).toHaveLength(1);
-    expect(plan.stays.flatMap((s) => s.days).sort()).toEqual([1, 2, 3]);
+  const deps = (tripPlanner?: TripPlanner) => ({ provider: new CuratedProvider(), writer: new MockPlanWriter(), tripPlanner });
+  const fakePlanner = (make: (input: TripPlannerInput) => TripPlannerOutput, seen: TripPlannerInput[] = []): TripPlanner => ({
+    name: "fake",
+    async plan(input) {
+      seen.push(input);
+      return { output: make(input), usage: { model: "fake", inputTokens: 5000, outputTokens: 3000, costUsd: 0.04 } };
+    },
   });
+  type DraftStop = TripPlannerOutput["days"][number]["stops"][number];
+  const stop = (placeId: string, name: string, start: string, end: string, extra: Partial<DraftStop> = {}): DraftStop => ({
+    placeId, name, category: "sight", kind: "visit", start, end, travelMin: 15, travelMode: "taxi", note: `Note for ${name}`, ...extra,
+  });
+  const banaHills: Place = { provider: "curated", providerPlaceId: "bana", name: "Ba Na Hills", category: "play", location: { lat: 35.70, lng: 139.70 }, tags: [] };
+  const fullDay = spot({ ...banaHills, durationMin: 480, tags: ["full-day"] }, { visitMin: 480, length: "full_day", bestTime: "morning" });
 
-  it("keeps the AI's valid picks, ignores unknown ids, and adds its cost", async () => {
-    const picker: SpotPicker = {
-      name: "fake",
-      async pick() {
-        return {
-          output: { picks: [{ id: "made-up", reason: "" }, { id: tokyo.places[10].providerPlaceId, reason: "fits" }] },
-          usage: { model: "fake", inputTokens: 100, outputTokens: 20, costUsd: 0.002 },
-        };
+  it("uses Claude's whole plan: its days, times, meals, transport and stays", async () => {
+    const seen: TripPlannerInput[] = [];
+    const sights = tokyo.places.filter((p) => p.category !== "food");
+    const lookups: string[] = [];
+    const provider = Object.assign(new CuratedProvider(), {
+      async findPlace(name: string) {
+        lookups.push(name);
+        return name === "Real Ramen" ? { place: { ...tokyo.places[0], providerPlaceId: "ramen", name: "Real Ramen", category: "sight" as const } } : null;
       },
-    };
-    const { plan, usage } = await generatePlan({ prefs: prefs({ days: 2 }), spotPool: pool }, deps(picker));
-    const ids = plan.days.flatMap((d) => d.stops.map((s) => s.place.providerPlaceId));
-    expect(ids).toContain(tokyo.places[10].providerPlaceId);
-    expect(ids).not.toContain("made-up");
-    expect(usage.costUsd).toBeCloseTo(0.002);
+    });
+    const planner = fakePlanner((input) => ({
+      title: "Tokyo, 2 days",
+      days: [
+        { day: 1, theme: "Cable cars and views", stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
+        { day: 2, theme: "Old town", stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
+      ],
+      stays: [{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", blurb: "Central" }],
+      warnings: [`Book ${input.places.find((p) => p.id === "bana")!.name} cable car tickets ahead.`],
+    }), seen);
+    const { plan, usage } = await generatePlan({ prefs: prefs({ days: 2 }), spotPool: [...pool, fullDay] }, { ...deps(planner), provider });
+
+    // Claude saw the travel knowledge and the real opening data.
+    expect(seen[0].places.find((p) => p.id === "bana")).toMatchObject({ visitMin: 480, length: "full_day", source: "spot" });
+    expect(seen[0].days.map((d) => d.weekday)).toEqual(["Monday", "Tuesday"]);
+    // Its times stand: Ba Na Hills is the whole day, not an hour.
+    const bana = plan.days[0].stops[0];
+    expect([bana.place.name, bana.start, bana.end, bana.note]).toEqual(["Ba Na Hills", "08:30", "17:00", "Go early"]);
+    // A place Claude named is looked up; one the map cannot find is dropped with a note.
+    expect(lookups.sort()).toEqual(["Made-up Diner", "Real Ramen"]);
+    expect(plan.days[0].stops[1]).toMatchObject({ kind: "meal", travelMode: "transit", place: { name: "Real Ramen", category: "food" } });
+    expect(plan.days[1].stops.map((s) => s.place.name)).toEqual([sights[1].name, sights[2].name]);
+    expect(plan.warnings.join(" ")).toMatch(/could not find Made-up Diner/);
+    expect(plan.stays).toMatchObject([{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, blurb: "Central" }]);
+    expect(plan.title).toBe("Tokyo, 2 days");
+    expect(usage.costUsd).toBeCloseTo(0.04);
   });
 
-  it("still plans when the AI picker fails", async () => {
-    const broken: SpotPicker = { name: "broken", pick: async () => { throw new Error("org disabled"); } };
-    const { plan } = await generatePlan({ prefs: prefs({ days: 2 }), spotPool: pool }, deps(broken));
-    expect(plan.days.every((d) => d.stops.some((s) => s.kind === "visit"))).toBe(true);
+  it("falls back to the code planner when Claude fails or plans too little", async () => {
+    const broken: TripPlanner = { name: "broken", plan: async () => { throw new Error("org disabled"); } };
+    const a = await generatePlan({ prefs: prefs({ days: 2 }), spotPool: pool }, deps(broken));
+    expect(a.plan.days.every((d) => d.stops.some((s) => s.kind === "visit"))).toBe(true);
+    const thin = fakePlanner(() => ({ title: "x", days: [], stays: [], warnings: [] }));
+    const b = await generatePlan({ prefs: prefs({ days: 2 }), spotPool: pool }, deps(thin));
+    expect(b.plan.days.every((d) => d.stops.some((s) => s.kind === "visit"))).toBe(true);
+  });
+
+  it("without Claude, code still gives a full-day place its whole day", async () => {
+    const withBana = [...pool, fullDay];
+    const code = await generatePlan({ prefs: prefs({ days: 3, focus: ["play", "sights"] }), spotPool: withBana }, deps());
+    const day = code.plan.days.find((d) => d.stops.some((s) => s.place.providerPlaceId === "bana"));
+    expect(day).toBeDefined();
+    const stop = day!.stops.find((s) => s.place.providerPlaceId === "bana")!;
+    expect(toMinutes(stop.end) - toMinutes(stop.start)).toBe(480);
+    expect(day!.stops.filter((s) => s.kind === "visit")).toHaveLength(1);
+    expect(day!.stops.some((s) => s.kind === "meal" && toMinutes(s.start) < 15 * 60)).toBe(false); // lunch is up there
   });
 
   it("fills every day when the pool has no day trips", async () => {

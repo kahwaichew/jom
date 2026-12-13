@@ -16,4 +16,5 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0009](0009-supabase-auth-guests-first.md) | Supabase Auth with guests first, email to keep trips | Superseded by 0010 |
 | [0010](0010-sign-in-required-google-and-email.md) | Sign-in required: Google and email link, no guests | Accepted |
 | [0011](0011-ai-suggests-map-verifies.md) | Spot pools: the AI suggests, the map verifies | Accepted |
-| [0012](0012-planner-v2.md) | Planner v2: pick from the pool, route, meals, stay last | Accepted |
+| [0012](0012-planner-v2.md) | Planner v2: pick from the pool, route, meals, stay last | Fallback since 0013 |
+| [0013](0013-claude-plans-the-trip.md) | Claude plans the whole trip; code gathers and verifies | Accepted |

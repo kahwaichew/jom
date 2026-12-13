@@ -59,8 +59,11 @@ export async function buildSpotPool(
       batch.forEach((s, j) => {
         const hit = found[j];
         if (!hit) return void dropped++;
-        const place = { ...hit.place, localName: hit.place.localName ?? s.localName };
-        if (!add({ kind: s.kind, place, why: s.why, source: "ai", hours: hit.hours })) dropped++;
+        const visitMin = clampVisit(s.visitMinutes, s.length);
+        const tags = [...hit.place.tags, ...(s.length === "full_day" ? ["full-day"] : s.length === "half_day" ? ["half-day"] : [])];
+        const place = { ...hit.place, localName: hit.place.localName ?? s.localName, durationMin: visitMin, tags };
+        const spot: Spot = { kind: s.kind, place, why: s.why, source: "ai", hours: hit.hours, visitMin, length: s.length, bestTime: s.bestTime, pairsWith: s.pairsWith.slice(0, 3) };
+        if (!add(spot)) dropped++;
       });
     }
     log("verified", { kept: spots.length, dropped });
@@ -77,4 +80,10 @@ export async function buildSpotPool(
   }
 
   return { spots: spots.slice(0, MAX_SPOTS), usage };
+}
+
+/** Keeps the AI's visit length sane and consistent with its own day-length label. */
+export function clampVisit(minutes: number, length: SpotSuggestion["length"]): number {
+  const [lo, hi] = length === "full_day" ? [300, 600] : length === "half_day" ? [150, 300] : [20, 180];
+  return Math.round(Math.min(hi, Math.max(lo, Number.isFinite(minutes) ? minutes : lo)));
 }
