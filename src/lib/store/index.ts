@@ -1,7 +1,7 @@
 import "server-only";
 import { memoryQuotaStore, type QuotaStore } from "@/lib/quota/quota";
 import { SupabaseQuotaStore } from "@/lib/quota/supabase-quota";
-import { isSupabaseEnabled } from "@/lib/supabase/env";
+import { isSupabaseEnabled, supabaseEnv } from "@/lib/supabase/env";
 import { createRequestClient, createSystemClient } from "@/lib/supabase/server";
 import { memoryCityPoolStore, SupabaseCityPoolStore, type CityPoolStore } from "@/lib/spots/store";
 import { SupabaseTripRepository } from "./supabase-trips";
@@ -13,7 +13,9 @@ export type Stores = { trips: TripRepository; quota: QuotaStore };
 export async function requestStores(): Promise<Stores> {
   if (!isSupabaseEnabled()) return { trips: memoryTripRepository(), quota: memoryQuotaStore() };
   const db = await createRequestClient();
-  return { trips: new SupabaseTripRepository(db), quota: new SupabaseQuotaStore(db) };
+  // Limits are read with the secret key (scoped to this user's id in code).
+  const limitsDb = supabaseEnv().secretKey ? createSystemClient() : db;
+  return { trips: new SupabaseTripRepository(db), quota: new SupabaseQuotaStore(db, limitsDb) };
 }
 
 /** Stores for background jobs, which run without a user session. */
