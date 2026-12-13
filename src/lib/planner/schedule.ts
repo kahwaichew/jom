@@ -18,6 +18,10 @@ export type Candidate = {
 export type ScheduleOptions = { transit?: TransitLevel };
 
 const DAY_TRIP_MIN = 420;
+/** Days end by 21:30 (bars and night markets by 23:30), and lunch is over by 15:30. Nothing runs past midnight. */
+const DAY_END = 21 * 60 + 30;
+const NIGHT_END = 23 * 60 + 30;
+const LUNCH_BY = 15 * 60 + 30;
 
 export type ScheduledDay = { day: number; date: string; stops: PlanStop[] };
 
@@ -179,24 +183,29 @@ export function buildSchedule(
     // A day trip has its own meals out of town; the note tells the traveller.
     if (ordered.some((c) => c.dayTrip)) hadLunch = hadDinner = true;
 
-    const push = (c: Candidate, kind: PlanStop["kind"], minStart?: number) => {
+    /** Adds a stop if it fits before the day ends; returns false (and changes nothing) if not. */
+    const push = (c: Candidate, kind: PlanStop["kind"], minStart?: number): boolean => {
+      let t = clock;
       let travelMin: number | undefined;
       let travelMode: PlanStop["travelMode"];
       if (here) {
-        const t = travelBetween(here, c.place.location, { slow: needs.slowTravel, level: transit, budget: prefs.budget });
-        travelMin = t.minutes;
-        travelMode = t.mode;
-        clock += t.minutes;
+        const leg = travelBetween(here, c.place.location, { slow: needs.slowTravel, level: transit, budget: prefs.budget });
+        travelMin = leg.minutes;
+        travelMode = leg.mode;
+        t += leg.minutes;
       }
-      if (minStart !== undefined) clock = Math.max(clock, minStart);
+      if (minStart !== undefined) t = Math.max(t, minStart);
       const today = hoursOn(c.hours, date);
-      if (today?.closed) warnings.push(`Day ${day}: ${c.place.name} is usually closed on this day of the week. Check before you go.`);
       const opens = today && !today.closed ? today.opens : c.place.opens;
       const closes = today && !today.closed ? today.closes : c.place.closes;
-      if (opens) clock = Math.max(clock, toMin(opens));
+      if (opens) t = Math.max(t, toMin(opens));
       const dur = kind === "meal" ? 60 : c.dayTrip ? DAY_TRIP_MIN : (c.place.durationMin ?? DEFAULT_DURATION[c.place.category]);
-      const start = clock;
-      clock += dur;
+      const start = t;
+      const end = t + dur;
+      const latest = kind === "meal" ? (end <= LUNCH_BY || start >= toMin("17:30") ? DAY_END : LUNCH_BY) : c.place.category === "nightlife" ? NIGHT_END : DAY_END;
+      if (end > latest) return false;
+      clock = end;
+      if (today?.closed) warnings.push(`Day ${day}: ${c.place.name} is usually closed on this day of the week. Check before you go.`);
       if (closes && closes !== "23:59" && clock > toMin(closes) && toMin(closes) > start) {
         warnings.push(`Day ${day}: ${c.place.name} closes at ${closes}, so go early.`);
       }
@@ -215,6 +224,7 @@ export function buildSchedule(
         hoursChecked: kind === "visit" ? Boolean(today) || Boolean(c.place.opens) : undefined,
       });
       here = c.place.location;
+      return true;
     };
 
     for (const c of ordered) {
@@ -230,7 +240,7 @@ export function buildSchedule(
         if (m) push(m, "meal", toMin("18:00"));
         hadDinner = true;
       }
-      push(c, "visit");
+      if (!push(c, "visit")) warnings.push(`Day ${day}: no time left for ${c.place.name}, so it was left out.`);
     }
     const anchor: LatLng | null = here ?? (ordered[0]?.place.location ?? null);
     if (!hadLunch && anchor) {

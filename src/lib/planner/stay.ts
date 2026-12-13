@@ -20,7 +20,10 @@ export function suggestStays(
   { skipPlaceIds = new Set<string>() }: { skipPlaceIds?: Set<string> } = {},
 ): StaySuggestion[] {
   const cityDays = days
-    .map((d) => ({ day: d.day, pts: d.stops.filter((s) => !skipPlaceIds.has(s.place.providerPlaceId)).map((s) => s.place.location), first: d.stops[0] }))
+    .map((d) => {
+      const places = d.stops.filter((s) => !skipPlaceIds.has(s.place.providerPlaceId)).map((s) => s.place);
+      return { day: d.day, places, pts: places.map((p) => p.location) };
+    })
     .filter((d) => d.pts.length > 0);
   if (cityDays.length === 0) return [];
 
@@ -47,7 +50,7 @@ export function suggestStays(
       return prev ? own.includes(prev.day) : gi === 0;
     });
     return {
-      areaName: area?.name ?? group[0].first?.place.area ?? "City centre",
+      areaName: area?.name ?? nearestNamed(base, group.flatMap((d) => d.places)) ?? "City centre",
       center: base,
       avgTravelMin: avg,
       days: [...own, ...extra].sort((a, b) => a - b),
@@ -72,6 +75,13 @@ export function geometricMedian(points: LatLng[]): LatLng {
     p = { lat: wx / w, lng: wy / w };
   }
   return p;
+}
+
+/** The area of the planned place closest to the base, for cities without a named-areas list. */
+function nearestNamed(p: LatLng, places: { location: LatLng; area?: string }[]): string | undefined {
+  const named = places.filter((x) => x.area);
+  named.sort((a, b) => haversineM(p, a.location) - haversineM(p, b.location));
+  return named[0]?.area;
 }
 
 function nearestArea(p: LatLng, areas: NamedArea[]): NamedArea | undefined {

@@ -40,3 +40,13 @@ describe("Google place types", () => {
     expect(body).toMatchObject({ includedType: "restaurant", strictTypeFiltering: true });
   });
 });
+
+describe("cleanArea", () => {
+  it("drops unnamed roads, plus codes and street numbers", async () => {
+    const { cleanArea } = await import("@/lib/maps/providers/google");
+    expect(cleanArea("Unnamed Road, Lahad Datu")).toBe("Lahad Datu");
+    expect(cleanArea("7GXH+2Q, Tambunan")).toBe("Tambunan");
+    expect(cleanArea("Unnamed Road")).toBeUndefined();
+    expect(cleanArea("Jalan Gaya, Kota Kinabalu")).toBe("Jalan Gaya, Kota Kinabalu");
+  });
+});

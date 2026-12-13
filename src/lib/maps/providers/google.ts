@@ -87,6 +87,20 @@ export function fitsCategory(requested: PlaceCategory, types: string[] = [], pri
   return cousins[requested]?.includes(found) ?? false;
 }
 
+/**
+ * A readable area from Google's short address: drops "Unnamed Road", plus
+ * codes ("7GXH+2Q") and street numbers, so stays and day titles never read
+ * "Unnamed Road, Lahad Datu".
+ */
+export function cleanArea(address?: string): string | undefined {
+  if (!address) return undefined;
+  const parts = address
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => p && !/^unnamed road$/i.test(p) && !/^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/i.test(p) && !/^\d+[\w-]*$/.test(p));
+  return parts.length ? parts.join(", ") : undefined;
+}
+
 const PRICE: Record<string, number> = {
   PRICE_LEVEL_FREE: 0,
   PRICE_LEVEL_INEXPENSIVE: 1,
@@ -227,7 +241,7 @@ export class GoogleProvider implements MapProvider {
       name: p.displayName?.text ?? "Unnamed place",
       category,
       location: { lat: p.location!.latitude, lng: p.location!.longitude },
-      area: p.shortFormattedAddress,
+      area: cleanArea(p.shortFormattedAddress),
       rating: p.rating,
       reviewCount: p.userRatingCount,
       priceLevel: p.priceLevel ? PRICE[p.priceLevel] : undefined,

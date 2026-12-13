@@ -11,6 +11,7 @@ import { dayTripSlots, eligibleSpots, foodSpotSlots, isFoodSpot, pickSpotsByScor
 import { dedupe, passesFilters, scorePlace } from "./rank";
 import { buildSchedule, type Candidate } from "./schedule";
 import { suggestStays } from "./stay";
+import { chooseHub, withinReach } from "./reach";
 import { transitLevel } from "./transport";
 
 export type PipelineDeps = {
@@ -64,7 +65,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
 
   // 1. Gather candidates: provider search per category plus curated lists.
   // Focus categories come first; a few general ones back-fill when a focus runs short.
-  const poolSpots = eligibleSpots(input.spotPool ?? [], prefs, needs);
+  let poolSpots = eligibleSpots(input.spotPool ?? [], prefs, needs);
   const usePool = poolSpots.length >= MIN_POOL;
   log("pool", { spots: input.spotPool?.length ?? 0, eligible: poolSpots.length, usePool });
   const categories = new Set<PlaceCategory>(
@@ -88,12 +89,38 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
     }),
   );
 
-  const saved: Candidate[] = (input.savedPlaces ?? []).map((place) => ({ place, origin: "saved" }));
-  const suggested = dedupe(pools.flat())
+  let saved: Candidate[] = (input.savedPlaces ?? []).map((place) => ({ place, origin: "saved" }));
+  let suggested = dedupe(pools.flat())
     .filter((p) => passesFilters(p, prefs) && !needs.avoid.includes(p.category))
     .filter((p) => !saved.some((s) => s.place.providerPlaceId === p.providerPlaceId))
     .sort((a, b) => scorePlace(b, prefs) - scorePlace(a, prefs));
   log("candidates", { saved: saved.length, suggested: suggested.length });
+
+  // Keep the trip within reach of one base. A state or region ("Sabah") can
+  // span 10 hours of road; a short trip stays around its densest cluster of
+  // spots, and far places are named in a note instead of breaking the days.
+  const hub = chooseHub([
+    ...saved.map((s) => ({ location: s.place.location, weight: 3 })),
+    ...(usePool
+      ? poolSpots.filter((s) => s.kind === "spot").map((s) => ({ location: s.place.location, weight: s.source === "ai" ? 2 : 1 }))
+      : suggested.filter((p) => p.category !== "food").map((p) => ({ location: p.location, weight: 1 }))),
+  ]);
+  if (hub) {
+    const tooFar: string[] = [];
+    const reach = (name: string, loc: Place["location"], dayTrip = false) => {
+      const ok = withinReach(hub, loc, dayTrip);
+      if (!ok) tooFar.push(name);
+      return ok;
+    };
+    saved = saved.filter((s) => reach(s.place.name, s.place.location));
+    poolSpots = poolSpots.filter((s) => reach(s.place.name, s.place.location, s.kind === "day_trip"));
+    suggested = suggested.filter((p) => withinReach(hub, p.location));
+    if (tooFar.length > 0) {
+      const names = tooFar.slice(0, 3).join(", ");
+      warnings.push(`Too far to fit in this trip from where it is based: ${names}${tooFar.length > 3 ? ` and ${tooFar.length - 3} more` : ""}. Multi-city trips are coming next.`);
+    }
+    log("reach", { hub, tooFar: tooFar.length });
+  }
   if (saved.length + suggested.length + poolSpots.length === 0) {
     throw new PlanningError(`Jom does not know enough places in ${prefs.city} yet.`);
   }

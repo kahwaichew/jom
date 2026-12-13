@@ -57,6 +57,8 @@ export function travelBetween(
   const useTransit =
     opts.level === "good" ? opts.budget !== "high" || haversineM(a, b) > 4000 : opts.level === "partial" && opts.budget !== "high" && est.meters < 12_000;
   if (useTransit) return est;
-  // Taxi or ride-hailing: 5 minutes to get a car, then about 24 km/h in city traffic.
-  return { meters: est.meters, mode: "taxi", minutes: Math.round(5 + (est.meters / 1000 / 24) * 60) };
+  // Taxi or ride-hailing: 5 minutes to get a car, then about 24 km/h in city
+  // traffic, or about 60 km/h on longer out-of-town roads.
+  const kmh = est.meters > 25_000 ? 60 : 24;
+  return { meters: est.meters, mode: "taxi", minutes: Math.round(5 + (est.meters / 1000 / kmh) * 60) };
 }
