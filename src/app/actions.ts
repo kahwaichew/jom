@@ -66,3 +66,17 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
   enqueue("generate-plan", { tripId });
   redirect(`/trips/${tripId}`);
 }
+
+/**
+ * Deletes one of the viewer's trips. The plan it used is not refunded: the
+ * usage ledger keeps its row (Chew's rule), so deleting cannot be used to
+ * get plans back. Row-level security also limits deletes to the owner.
+ */
+export async function deleteTrip(tripId: string): Promise<void> {
+  const userId = await currentUserId();
+  if (!userId) redirect(signInUrl("/trips"));
+  const { trips } = await requestStores();
+  const trip = await trips.get(tripId);
+  if (trip && trip.ownerId === userId) await trips.delete(tripId);
+  redirect("/trips");
+}

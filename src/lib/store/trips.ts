@@ -9,6 +9,8 @@ export interface TripRepository {
   get(id: string): Promise<Trip | null>;
   listByOwner(ownerId: string): Promise<Trip[]>;
   update(id: string, patch: Partial<Omit<Trip, "id" | "ownerId">>): Promise<Trip>;
+  /** Deletes a trip. Usage stays in the ledger: deleting never refunds a plan. */
+  delete(id: string): Promise<void>;
 }
 
 export class MemoryTripRepository implements TripRepository {
@@ -34,6 +36,9 @@ export class MemoryTripRepository implements TripRepository {
     const next = { ...t, ...patch };
     this.trips.set(id, next);
     return structuredClone(next);
+  }
+  async delete(id: string) {
+    this.trips.delete(id);
   }
 }
 
