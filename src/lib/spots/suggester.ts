@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { PlaceCategory } from "@/lib/domain/schemas";
 import { costUsd } from "@/lib/llm/pricing";
+import { BestTime, SpotLength } from "./types";
 import type { LlmUsage } from "@/lib/llm/types";
 
 export const SpotSuggestions = z.object({
@@ -14,6 +15,13 @@ export const SpotSuggestions = z.object({
         kind: z.enum(["spot", "day_trip"]),
         category: PlaceCategory,
         why: z.string().describe("Why travellers go, at most 90 characters"),
+        visitMinutes: z
+          .number()
+          .int()
+          .describe("Typical time travellers spend there, including queues and cable cars but not the trip to get there"),
+        length: SpotLength.describe("short: under 3 hours; half_day: 3 to 5 hours; full_day: takes the whole day"),
+        bestTime: BestTime.describe("When to be there: morning (crowds, heat, sunrise), sunset, evening or night (night markets, lights), or any"),
+        pairsWith: z.array(z.string()).describe("Names from this same list that travellers usually visit on the same day, at most 3"),
       }),
     )
     .describe("Famous spots, day trips and famous places to eat, best known first"),
@@ -38,7 +46,13 @@ Rules:
 - Only real, currently open places you are confident exist. Each name is searched on Google Maps; names that are not found are dropped, so use the name Google Maps uses.
 - No hotels, stations, airports or tour agencies.
 - Cover a mix of interests, best known first.
-- "why" is one plain English line, at most 90 characters, with no prices or opening hours.`;
+- "why" is one plain English line, at most 90 characters, with no prices or opening hours.
+
+Travel knowledge, as an experienced local guide would give it. Jom's planner builds the days from these, so be realistic:
+- visitMinutes: the time a typical visitor actually spends there. A hilltop resort with a long cable car (Ba Na Hills), a theme park or a big national park takes most of a day (360 to 540). A large museum 120 to 180. A viewpoint, bridge or famous street 30 to 60. A meal 60 to 90.
+- length: full_day when it fills a day by itself, half_day when it fills a morning or an afternoon.
+- bestTime: sunset for sunset viewpoints and beaches people visit for the sunset; evening or night for night markets, light shows and bridges lit up at night; morning for places that get hot or crowded. Otherwise any.
+- pairsWith: nearby places from your own list that combine well on the same day. Empty when none.`;
 
 export class AnthropicSpotSuggester implements SpotSuggester {
   readonly name: string;
@@ -56,7 +70,8 @@ export class AnthropicSpotSuggester implements SpotSuggester {
   async suggest({ city, country }: { city: string; country: string }) {
     const response = await this.client.messages.parse({
       model: this.model,
-      max_tokens: 6000,
+      // Sonnet thinks before answering even at low effort; leave room for it.
+      max_tokens: 16000,
       cache_control: { type: "ephemeral" },
       system: SYSTEM_PROMPT,
       output_config: { effort: "low", format: zodOutputFormat(SpotSuggestions) },
@@ -78,8 +93,12 @@ export class AnthropicSpotSuggester implements SpotSuggester {
   }
 }
 
-/** Claude when a key is set, otherwise none: the pool then comes from map searches alone. */
+/**
+ * Claude when a key is set, otherwise none: the pool then comes from map searches alone.
+ * Sonnet by default: one pool serves every trip to a city for 30 days, so its
+ * travel knowledge is worth the few cents.
+ */
 export function getSpotSuggester(env: Partial<Record<string, string | undefined>> = process.env): SpotSuggester | null {
   if (!env.ANTHROPIC_API_KEY || env.JOM_USE_MOCK_LLM === "1") return null;
-  return new AnthropicSpotSuggester(env.ANTHROPIC_API_KEY, env.JOM_SPOT_MODEL || "claude-haiku-5-5");
+  return new AnthropicSpotSuggester(env.ANTHROPIC_API_KEY, env.JOM_SPOT_MODEL || "claude-sonnet-5-5");
 }

@@ -1,6 +1,6 @@
 import { Plan, type Place, type PlaceCategory, type TripPreferences } from "@/lib/domain/schemas";
 import { findCuratedCity } from "@/fixtures/cities";
-import type { SpotPicker } from "@/lib/llm/spot-picker";
+import type { TripPlanner } from "@/lib/llm/trip-planner";
 import type { LlmUsage, PlanWriter } from "@/lib/llm/types";
 import { centroid } from "@/lib/maps/geo";
 import { CuratedProvider } from "@/lib/maps/providers/curated";
@@ -9,6 +9,7 @@ import type { Spot } from "@/lib/spots/types";
 import { computeNeeds, type TripNeeds } from "./needs";
 import { dayTripSlots, eligibleSpots, foodSpotSlots, isFoodSpot, pickSpotsByScore } from "./pick";
 import { dedupe, passesFilters, scorePlace } from "./rank";
+import { planWithClaude } from "./ai-plan";
 import { buildSchedule, type Candidate } from "./schedule";
 import { suggestStays } from "./stay";
 import { chooseHub, withinReach } from "./reach";
@@ -19,8 +20,12 @@ export type PipelineDeps = {
   /** Hand-checked starter lists, used next to the provider to fill gaps. */
   curated?: MapProvider;
   writer: PlanWriter;
-  /** Chooses spots from the city pool by preference. Null: code picks by score. */
-  picker?: SpotPicker | null;
+  /**
+   * Claude plans the whole trip (ADR 0013). Code only gathers real places and
+   * checks that every place Claude names exists on the map. Null, or if the
+   * call fails: the code planner below runs instead.
+   */
+  tripPlanner?: TripPlanner | null;
   log?: (step: string, detail?: Record<string, unknown>) => void;
 };
 
@@ -62,6 +67,15 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   const cityInfo = findCuratedCity(prefs.city);
   const center = cityInfo?.center ?? (await deps.provider.geocode(prefs.city, prefs.country));
   if (!center) throw new PlanningError(`We could not find ${prefs.city} on the map.`);
+
+  // Claude plans the whole trip when it is available; the code planner below is the fallback.
+  if (deps.tripPlanner) {
+    try {
+      return await planWithClaude(input, { ...deps, tripPlanner: deps.tripPlanner, curated }, center);
+    } catch (e) {
+      log("trip-planner-error", { message: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   // 1. Gather candidates: provider search per category plus curated lists.
   // Focus categories come first; a few general ones back-fill when a focus runs short.
@@ -131,10 +145,9 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   const visits: Candidate[] = saved.filter((s) => s.place.category !== "food").slice(0, needs.totalVisits);
   const taken = new Set(visits.map((v) => v.place.providerPlaceId));
   if (usePool) {
-    const picked = await pickFromPool(poolSpots.filter((s) => !taken.has(s.place.providerPlaceId)), visits, prefs, needs, deps, usages);
-    for (const s of picked) {
+    for (const s of pickFromPool(poolSpots.filter((s) => !taken.has(s.place.providerPlaceId)), visits, prefs, needs)) {
       taken.add(s.place.providerPlaceId);
-      visits.push({ place: s.place, origin: "suggested", hours: s.hours, dayTrip: s.kind === "day_trip" });
+      visits.push(spotCandidate(s));
     }
   } else {
     const take = (p: Place) => {
@@ -219,53 +232,19 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   return { plan, usage: totalUsage };
 }
 
-/**
- * Spots for this trip from the city pool: the AI picks by preference when it
- * is available, keeping only ids that exist in the pool; code tops up or
- * picks alone when it is not.
- */
-async function pickFromPool(
-  pool: Spot[],
-  savedVisits: Candidate[],
-  prefs: TripPreferences,
-  needs: TripNeeds,
-  deps: PipelineDeps,
-  usages: LlmUsage[],
-): Promise<Spot[]> {
-  const log = deps.log ?? (() => {});
+const spotCandidate = (s: Spot): Candidate => ({
+  place: s.place,
+  origin: "suggested",
+  hours: s.hours,
+  dayTrip: s.kind === "day_trip",
+  bestTime: s.bestTime,
+});
+
+/** Spots for this trip from the city pool, picked by code (no AI, or the AI's draft was unusable). */
+function pickFromPool(pool: Spot[], savedVisits: Candidate[], prefs: TripPreferences, needs: TripNeeds): Spot[] {
   const tripSlots = Math.min(dayTripSlots(prefs), pool.filter((s) => s.kind === "day_trip").length);
   const citySlots = Math.max(0, needs.visitsPerDay * Math.max(1, prefs.days - tripSlots) - savedVisits.length);
-  const foodSlots = Math.min(foodSpotSlots(prefs), pool.filter(isFoodSpot).length);
-  let fromAi: Spot[] = [];
-  if (deps.picker) {
-    try {
-      const byId = new Map(pool.map((s) => [s.place.providerPlaceId, s]));
-      const { output, usage } = await deps.picker.pick({
-        prefs,
-        slots: { citySpots: citySlots, dayTrips: tripSlots, placesToEat: foodSlots },
-        saved: savedVisits.map((v) => ({ id: v.place.providerPlaceId, name: v.place.name, category: v.place.category })),
-        candidates: pool.map((s) => ({ id: s.place.providerPlaceId, name: s.place.name, kind: s.kind, category: s.place.category, why: s.why, rating: s.place.rating })),
-      });
-      usages.push(usage);
-      const seen = new Set<string>();
-      const used = { trip: 0, food: 0, city: 0 };
-      const limit = { trip: tripSlots, food: foodSlots, city: citySlots };
-      for (const p of output.picks) {
-        const s = byId.get(p.id);
-        if (!s || seen.has(p.id)) continue;
-        const slot = s.kind === "day_trip" ? "trip" : isFoodSpot(s) ? "food" : "city";
-        if (used[slot] >= limit[slot]) continue;
-        seen.add(p.id);
-        used[slot]++;
-        fromAi.push(s);
-      }
-      log("ai-picked", { picks: fromAi.length, ignored: output.picks.length - fromAi.length });
-    } catch (e) {
-      log("picker-error", { message: e instanceof Error ? e.message : String(e) });
-      fromAi = [];
-    }
-  }
-  return pickSpotsByScore(pool, prefs, needs, fromAi, citySlots);
+  return pickSpotsByScore(pool, prefs, needs, [], citySlots);
 }
 
 /** One food search near the middle of each day's route, so meals are close to where the traveller is. */

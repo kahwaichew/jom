@@ -11,6 +11,8 @@ import { liveProviders } from "@/lib/maps/registry";
 import { currentUserId } from "@/lib/session/user";
 
 export const metadata: Metadata = { title: "New trip" };
+/** Claude plans the trip in the background after the form is sent (up to a few minutes). */
+export const maxDuration = 300;
 
 export default function NewTripPage() {
   return (

@@ -7,6 +7,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { spotListModel, type SpotRow } from "@/lib/spots/list";
 import { loadCityPools } from "@/lib/spots/load";
 import { loadOwnTrip } from "@/lib/trips/load";
+import type { Spot } from "@/lib/spots/types";
 
 export default function TripSpotsPage({ params }: PageProps<"/trips/[id]/spots">) {
   return (
@@ -115,6 +116,8 @@ function Rows({ rows }: { rows: SpotRow[] }) {
                   {spot.place.reviewCount !== undefined && ` (${spot.place.reviewCount.toLocaleString("en")})`}
                 </span>
               )}
+              {visitLabel(spot) && <span>{visitLabel(spot)}</span>}
+              {spot.bestTime && spot.bestTime !== "any" && <span>Best {BEST_TIME[spot.bestTime]}</span>}
               {inPlan && days.length > 0 && (
                 <span className="rounded-full bg-lime-soft px-2 py-0.5 font-bold text-lime-text">Day {days.sort((a, b) => a - b).join(", ")}</span>
               )}
@@ -129,4 +132,21 @@ function Rows({ rows }: { rows: SpotRow[] }) {
       ))}
     </ul>
   );
+}
+
+const BEST_TIME: Record<NonNullable<Spot["bestTime"]>, string> = {
+  any: "any time",
+  morning: "in the morning",
+  afternoon: "in the afternoon",
+  sunset: "at sunset",
+  evening: "in the evening",
+  night: "at night",
+};
+
+/** "Full day", "Half day" or "About 2 h", from the pool's travel knowledge. */
+function visitLabel(spot: Spot): string | null {
+  if (spot.length === "full_day") return "Full day";
+  if (spot.length === "half_day") return "Half day";
+  if (!spot.visitMin) return null;
+  return spot.visitMin < 60 ? `About ${spot.visitMin} min` : `About ${Math.round(spot.visitMin / 30) / 2} h`;
 }

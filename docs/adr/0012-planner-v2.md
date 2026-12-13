@@ -1,6 +1,6 @@
 # 0012. Planner v2: pick from the spot pool, route, then meals, then the stay
 
-Date: 2026-12-13 · Status: Accepted · Builds on [0003](0003-code-first-planning-pipeline.md) and [0011](0011-ai-suggests-map-verifies.md)
+Date: 2026-12-13 · Status: Accepted, now the fallback planner ([0013](0013-claude-plans-the-trip.md)) · Builds on [0003](0003-code-first-planning-pipeline.md) and [0011](0011-ai-suggests-map-verifies.md)
 
 ## Context
 Chew plans trips like this: plot every spot worth going to, choose by preference, route each day by area, travel time and opening hours, then find food along each day's route, then choose where to stay to save travel time (a second base if days go far away), with transport that fits the budget and what the city really offers.

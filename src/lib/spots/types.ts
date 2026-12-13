@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { Place } from "@/lib/domain/schemas";
 
+/** How much of a day a spot takes: a quick stop, half a day, or the whole day (Ba Na Hills, a theme park). */
+export const SpotLength = z.enum(["short", "half_day", "full_day"]);
+export type SpotLength = z.infer<typeof SpotLength>;
+/** When a spot is best: sunset viewpoints late, temples early, night markets after dinner. */
+export const BestTime = z.enum(["any", "morning", "afternoon", "sunset", "evening", "night"]);
+export type BestTime = z.infer<typeof BestTime>;
+
 /**
  * One candidate in a city's spot pool: a famous sight or a popular day trip.
  * Every spot is a real place found on the map provider. The AI may suggest
@@ -15,6 +22,12 @@ export const Spot = z.object({
   source: z.enum(["ai", "search", "curated"]),
   /** Opening hours as the map gives them, for example "Monday: 9:00 AM – 5:00 PM". */
   hours: z.array(z.string()).optional(),
+  /** Travel knowledge from the AI (ADR 0013). Missing on pools built before it, and on search results. */
+  visitMin: z.number().int().positive().optional(),
+  length: SpotLength.optional(),
+  bestTime: BestTime.optional(),
+  /** Names of other pool spots that travellers usually combine with this one on the same day. */
+  pairsWith: z.array(z.string()).optional(),
 });
 export type Spot = z.infer<typeof Spot>;
 
@@ -60,5 +73,7 @@ export function needsBuild(pool: CityPool | null, now = Date.now(), { aiAvailabl
   if (pool.status === "building") return age > BUILD_TIMEOUT_MS;
   if (pool.status === "failed") return age > BUILD_TIMEOUT_MS;
   if (aiAvailable && !pool.spots.some((s) => s.source === "ai")) return age > NO_AI_MAX_AGE_MS;
+  // Built before the AI added visit lengths and best times: rebuild now, the planner relies on them.
+  if (aiAvailable && !pool.spots.some((s) => s.visitMin !== undefined)) return true;
   return age > POOL_MAX_AGE_MS;
 }

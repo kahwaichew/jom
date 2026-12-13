@@ -1,5 +1,5 @@
 import { getPlanWriter } from "@/lib/llm";
-import { getSpotPicker } from "@/lib/llm/spot-picker";
+import { getTripPlanner } from "@/lib/llm/trip-planner";
 import { resolveProvider } from "@/lib/maps/registry";
 import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
 import { cityPoolStore, systemStores } from "@/lib/store";
@@ -31,7 +31,7 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
       {
         provider,
         writer: getPlanWriter(),
-        picker: getSpotPicker(),
+        tripPlanner: getTripPlanner(),
         log,
       },
     );
