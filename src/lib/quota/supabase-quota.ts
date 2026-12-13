@@ -37,7 +37,12 @@ export class SupabaseQuotaStore implements QuotaStore {
     if (error) throw new Error(`Could not read usage: ${error.message}`);
     const rows = data ?? [];
     // Test accounts have their own limits (migration 20261217). Missing table or row: free tier.
-    const { data: override } = await this.db.from("quota_overrides").select("plans, ai_edits").eq("user_id", userId).maybeSingle();
+    const { data: override, error: overrideError } = await this.db
+      .from("quota_overrides")
+      .select("plans, ai_edits")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (overrideError) console.error("[quota] could not read quota_overrides (has migration 20261217 run?)", overrideError.message);
     return {
       tier: override ? "tester" : "free",
       used: { plans: rows.filter((r) => r.meter === "plans").length, aiEdits: rows.filter((r) => r.meter === "ai_edits").length },

@@ -42,6 +42,25 @@ do $$ begin
   if (select plans from public.quota_overrides) <> 1000 then raise exception 'tester cannot read own limits'; end if;
 end $$;
 reset role;
+
+-- 3. Deleting a trip keeps its plan counted (no refund by deleting), and only the owner can delete.
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+insert into public.trips (id, owner_id, status, preferences)
+  values ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-0000000000c1', 'ready', '{}');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+delete from public.trips where id = '33333333-3333-3333-3333-333333333333';
+reset role;
+do $$ begin
+  if not exists (select 1 from public.trips where id = '33333333-3333-3333-3333-333333333333') then raise exception 'another user deleted the trip'; end if;
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+delete from public.trips where id = '33333333-3333-3333-3333-333333333333';
+do $$ begin
+  if exists (select 1 from public.trips where id = '33333333-3333-3333-3333-333333333333') then raise exception 'owner could not delete the trip'; end if;
+  if (select count(*) from public.usage_ledger where not refunded and meter = 'plans') <> 3 then raise exception 'deleting changed the plan count'; end if;
+end $$;
+reset role;
 select set_config('request.jwt.claim.sub', '', false);
 
 \echo 'All quota override tests passed'

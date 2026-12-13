@@ -77,4 +77,9 @@ export class SupabaseTripRepository implements TripRepository {
     if (error) throw new Error(`Could not update trip: ${error.message}`);
     return rowToTrip(data);
   }
+
+  async delete(id: string) {
+    const { error } = await this.db.from("trips").delete().eq("id", id);
+    if (error) throw new Error(`Could not delete trip: ${error.message}`);
+  }
 }

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
+import { DeleteTrip } from "@/components/trip/DeleteTrip";
 import { PlanView } from "@/components/trip/PlanView";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { TripStatus } from "@/components/trip/TripStatus";
@@ -26,6 +27,7 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
       ) : (
         <TripStatus trip={trip} />
       )}
+      <DeleteTrip tripId={trip.id} />
     </>
   );
 }
