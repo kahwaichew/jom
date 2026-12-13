@@ -25,7 +25,23 @@ function nextMonthStart(d = new Date()) {
  * take the last free plan. Refunds and token logging run with the system client.
  */
 export class SupabaseQuotaStore implements QuotaStore {
-  constructor(private readonly db: SupabaseClient) {}
+  /**
+   * @param db acts as the user (or the system, for jobs).
+   * @param limitsDb reads `quota_overrides`. The server's secret-key client, so a
+   *   test account's limits never depend on Data API grants or policies; the
+   *   database applies the same limits in `reserve_usage` either way.
+   */
+  constructor(
+    private readonly db: SupabaseClient,
+    private readonly limitsDb: SupabaseClient = db,
+  ) {}
+
+  /** The user's own limits, or null for the free tier. Throws only on a database error. */
+  async limits(userId: string): Promise<{ plans: number; ai_edits: number } | null> {
+    const { data, error } = await this.limitsDb.from("quota_overrides").select("plans, ai_edits").eq("user_id", userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data as { plans: number; ai_edits: number } | null;
+  }
 
   async snapshot(userId: string): Promise<QuotaSnapshot> {
     const { data, error } = await this.db
@@ -37,12 +53,10 @@ export class SupabaseQuotaStore implements QuotaStore {
     if (error) throw new Error(`Could not read usage: ${error.message}`);
     const rows = data ?? [];
     // Test accounts have their own limits (migration 20261217). Missing table or row: free tier.
-    const { data: override, error: overrideError } = await this.db
-      .from("quota_overrides")
-      .select("plans, ai_edits")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (overrideError) console.error("[quota] could not read quota_overrides (has migration 20261217 run?)", overrideError.message);
+    const override = await this.limits(userId).catch((e: Error) => {
+      console.error("[quota] could not read quota_overrides (has migration 20261217 run?)", e.message);
+      return null;
+    });
     return {
       tier: override ? "tester" : "free",
       used: { plans: rows.filter((r) => r.meter === "plans").length, aiEdits: rows.filter((r) => r.meter === "ai_edits").length },

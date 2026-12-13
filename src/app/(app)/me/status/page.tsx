@@ -4,7 +4,10 @@ import { CircleCheck, CircleX } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { type Check, checkClaude, configChecks } from "@/lib/health";
-import { currentUserId } from "@/lib/session/user";
+import { SupabaseQuotaStore } from "@/lib/quota/supabase-quota";
+import { currentViewer } from "@/lib/session/user";
+import { isSupabaseEnabled } from "@/lib/supabase/env";
+import { createSystemClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Status" };
 
@@ -21,8 +24,9 @@ export default function StatusPage() {
 }
 
 async function Checks() {
-  if (!(await currentUserId())) return null;
-  const checks = [await checkClaude(), ...configChecks()];
+  const viewer = await currentViewer();
+  if (!viewer) return null;
+  const checks = [await checkClaude(), await limitsCheck(viewer.id, viewer.email), ...configChecks()];
   return (
     <ul className="mt-6 grid gap-3">
       {checks.map((c) => (
@@ -44,4 +48,18 @@ function Row({ check }: { check: Check }) {
       </div>
     </li>
   );
+}
+
+/** Which monthly limits apply to you, read the same way the New trip page reads them. */
+async function limitsCheck(userId: string, email: string | null | undefined): Promise<Check> {
+  const who = `${email ?? "no email"} (user id ${userId})`;
+  if (!isSupabaseEnabled()) return { name: "Plan limits", ok: true, detail: "Demo mode: no limits are stored." };
+  try {
+    const o = await new SupabaseQuotaStore(createSystemClient()).limits(userId);
+    return o
+      ? { name: "Plan limits", ok: true, detail: `Test account: ${o.plans} plans and ${o.ai_edits} AI edits a month for ${who}.` }
+      : { name: "Plan limits", ok: true, detail: `Free tier (3 plans a month). No quota_overrides row for ${who}.` };
+  } catch (e) {
+    return { name: "Plan limits", ok: false, detail: `Could not read quota_overrides: ${e instanceof Error ? e.message : e}` };
+  }
 }

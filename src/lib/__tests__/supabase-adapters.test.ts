@@ -57,6 +57,11 @@ describe("SupabaseQuotaStore.snapshot", () => {
     expect(s).toMatchObject({ tier: "tester", used: { plans: 1 }, limits: { plans: 1000, aiEdits: 500 } });
   });
 
+  it("reads limits with the separate limits client when given (the server's secret key)", async () => {
+    const s = await new SupabaseQuotaStore(db(null), db({ plans: 1000, ai_edits: 1000 })).snapshot("u1");
+    expect(s).toMatchObject({ tier: "tester", limits: { plans: 1000, aiEdits: 1000 } });
+  });
+
   it("falls back to the free tier without an override", async () => {
     const s = await new SupabaseQuotaStore(db(null)).snapshot("u1");
     expect(s).toMatchObject({ tier: "free", limits: { plans: 3, aiEdits: 20 } });
