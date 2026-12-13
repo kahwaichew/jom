@@ -15,9 +15,16 @@ export interface CityPoolStore {
  * Marks a pool as building if it is missing, stale or stuck. Returns false when
  * a fresh pool exists or another build is running, so callers skip the work.
  */
-export async function claimBuild(store: CityPoolStore, key: string, city: string, country: string, now = new Date()): Promise<boolean> {
+export async function claimBuild(
+  store: CityPoolStore,
+  key: string,
+  city: string,
+  country: string,
+  now = new Date(),
+  opts: { aiAvailable?: boolean } = {},
+): Promise<boolean> {
   const existing = await store.get(key);
-  if (!needsBuild(existing, now.getTime())) return false;
+  if (!needsBuild(existing, now.getTime(), opts)) return false;
   await store.save({
     cityKey: key,
     city,

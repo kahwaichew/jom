@@ -31,7 +31,7 @@ async function TripSpots({ params }: { params: PageProps<"/trips/[id]/spots">["p
       {(building || trip.status === "generating") && <AutoRefresh everyMs={3000} />}
 
       <p className="mt-4 text-sm text-mute">
-        Famous spots and day trips in {city}. Ticked ones are in your plan. Soon you can tick more and Jom fits them into the
+        Famous spots, places to eat and day trips in {city}. Ticked ones are in your plan. Soon you can tick more and Jom fits them into the
         best day for one AI edit.
       </p>
 
@@ -44,7 +44,7 @@ async function TripSpots({ params }: { params: PageProps<"/trips/[id]/spots">["p
       {building && (
         <section className="mt-4 flex items-center gap-3 rounded-2xl bg-lime-soft p-4 text-sm font-bold text-lime-text">
           <Loader2 className="size-5 shrink-0 animate-spin" />
-          Finding famous spots and day trips in {city} and checking each one on the map…
+          Finding famous spots, places to eat and day trips in {city} and checking each one on the map…
         </section>
       )}
       {pool?.status === "failed" && list.planned === 0 && (
@@ -59,6 +59,11 @@ async function TripSpots({ params }: { params: PageProps<"/trips/[id]/spots">["p
       {list.spots.length > 0 && (
         <Group title="Spots" count={list.spots.length}>
           <Rows rows={list.spots} />
+        </Group>
+      )}
+      {list.food.length > 0 && (
+        <Group title="Famous places to eat" count={list.food.length}>
+          <Rows rows={list.food} />
         </Group>
       )}
     </>

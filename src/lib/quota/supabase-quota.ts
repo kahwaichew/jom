@@ -36,10 +36,12 @@ export class SupabaseQuotaStore implements QuotaStore {
       .eq("refunded", false);
     if (error) throw new Error(`Could not read usage: ${error.message}`);
     const rows = data ?? [];
+    // Test accounts have their own limits (migration 20261217). Missing table or row: free tier.
+    const { data: override } = await this.db.from("quota_overrides").select("plans, ai_edits").eq("user_id", userId).maybeSingle();
     return {
-      tier: "free",
+      tier: override ? "tester" : "free",
       used: { plans: rows.filter((r) => r.meter === "plans").length, aiEdits: rows.filter((r) => r.meter === "ai_edits").length },
-      limits: MONTHLY_LIMITS.free,
+      limits: override ? { plans: override.plans, aiEdits: override.ai_edits } : MONTHLY_LIMITS.free,
       resetsOn: nextMonthStart(),
     };
   }
@@ -49,6 +51,7 @@ export class SupabaseQuotaStore implements QuotaStore {
     const { error } = await this.db.rpc("reserve_usage", {
       p_meter: DB_METER[meter],
       p_ref: ref,
+      // Ignored by the database since migration 20261217, which reads limits itself.
       p_limit: MONTHLY_LIMITS.free[meter],
     });
     if (error?.message.includes("quota_exceeded")) throw new QuotaExceededError();

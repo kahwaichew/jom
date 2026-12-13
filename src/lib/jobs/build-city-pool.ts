@@ -19,7 +19,8 @@ export async function runBuildCityPoolJob(
   { store, env = process.env, now = () => new Date() }: { store: CityPoolStore; env?: Env; now?: () => Date },
 ): Promise<void> {
   const key = cityKey(city, country);
-  if (!(await claimBuild(store, key, city, country, now()))) return;
+  const suggester = getSpotSuggester(env);
+  if (!(await claimBuild(store, key, city, country, now(), { aiAvailable: Boolean(suggester) }))) return;
   const log = (step: string, detail?: unknown) => console.info(`[pool ${key}] ${step}`, detail ?? "");
 
   const previous = await store.get(key);
@@ -33,7 +34,7 @@ export async function runBuildCityPoolJob(
         })
       : Promise.resolve(null);
     const [{ spots, usage }, freshPhoto] = await Promise.all([
-      buildSpotPool({ city, country }, { provider, suggester: getSpotSuggester(env), log }),
+      buildSpotPool({ city, country }, { provider, suggester, log }),
       photoTask,
     ]);
     photo = freshPhoto ?? photo;
@@ -55,4 +56,24 @@ async function fetchCityPhoto(city: string, country: string, env: Env, now: Date
   if (!env.GOOGLE_MAPS_API_KEY) return null;
   const found = await new GoogleProvider(env.GOOGLE_MAPS_API_KEY).cityPhoto(city, country);
   return found ? { ...found, fetchedAt: now.toISOString() } : null;
+}
+
+/**
+ * The city's spots for a plan: builds the pool if needed, or waits for a build
+ * already running (up to `waitMs`). Returns what is there, possibly nothing;
+ * the planner then searches by category instead.
+ */
+export async function ensureCityPool(
+  { city, country }: { city: string; country: string },
+  { store, env = process.env, waitMs = 90_000, pollMs = 2_000 }: { store: CityPoolStore; env?: Env; waitMs?: number; pollMs?: number },
+) {
+  const key = cityKey(city, country);
+  await runBuildCityPoolJob({ city, country }, { store, env });
+  const deadline = Date.now() + waitMs;
+  let pool = await store.get(key);
+  while (pool?.status === "building" && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, pollMs));
+    pool = await store.get(key);
+  }
+  return pool?.spots ?? [];
 }

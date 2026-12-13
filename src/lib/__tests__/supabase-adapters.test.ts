@@ -39,3 +39,26 @@ describe("SupabaseQuotaStore.reserve", () => {
     await expect(store({ message: "boom" }).q.reserve("u1", "generate_plan", "t")).rejects.toThrow(/boom/);
   });
 });
+
+describe("SupabaseQuotaStore.snapshot", () => {
+  const db = (override: { plans: number; ai_edits: number } | null) => {
+    const chain = (data: unknown) => {
+      const c: Record<string, unknown> = {};
+      for (const k of ["select", "eq"]) c[k] = () => c;
+      c.maybeSingle = async () => ({ data, error: null });
+      c.then = (ok: (v: unknown) => unknown) => ok({ data: [{ meter: "plans" }], error: null });
+      return c;
+    };
+    return { from: (t: string) => chain(t === "quota_overrides" ? override : null) } as unknown as SupabaseClient;
+  };
+
+  it("uses a test account's own limits", async () => {
+    const s = await new SupabaseQuotaStore(db({ plans: 1000, ai_edits: 500 })).snapshot("u1");
+    expect(s).toMatchObject({ tier: "tester", used: { plans: 1 }, limits: { plans: 1000, aiEdits: 500 } });
+  });
+
+  it("falls back to the free tier without an override", async () => {
+    const s = await new SupabaseQuotaStore(db(null)).snapshot("u1");
+    expect(s).toMatchObject({ tier: "free", limits: { plans: 3, aiEdits: 20 } });
+  });
+});

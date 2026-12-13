@@ -51,10 +51,14 @@ export const POOL_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 /** A build that has not finished after this long is treated as dead and may restart. */
 export const BUILD_TIMEOUT_MS = 10 * 60 * 1000;
 
-export function needsBuild(pool: CityPool | null, now = Date.now()): boolean {
+/** A pool built while the AI was unavailable is rebuilt once it is back, after this long. */
+export const NO_AI_MAX_AGE_MS = 60 * 60 * 1000;
+
+export function needsBuild(pool: CityPool | null, now = Date.now(), { aiAvailable = false } = {}): boolean {
   if (!pool) return true;
   const age = now - Date.parse(pool.updatedAt);
   if (pool.status === "building") return age > BUILD_TIMEOUT_MS;
   if (pool.status === "failed") return age > BUILD_TIMEOUT_MS;
+  if (aiAvailable && !pool.spots.some((s) => s.source === "ai")) return age > NO_AI_MAX_AGE_MS;
   return age > POOL_MAX_AGE_MS;
 }

@@ -46,7 +46,7 @@ describe("spot pool", () => {
       "Petronas Twin Towers": { place: towers, hours: ["Monday: 9:00 AM – 9:00 PM"] },
       "KLCC Towers": { place: towers }, // same place under another name
       "Batu Caves": { place: place("p2", "Batu Caves") },
-      "Jalan Alor": { place: place("p3", "Jalan Alor", "food") }, // food is chosen later, along routes
+      "Jalan Alor": { place: place("p3", "Jalan Alor", "food") }, // famous food street: a spot too
       "Genting Highlands": { place: place("p4", "Genting Highlands", "play") },
     };
     const names = ["Petronas Twin Towers", "KLCC Towers", "Batu Caves", "Made-up Palace", "Jalan Alor"];
@@ -57,7 +57,7 @@ describe("spot pool", () => {
     const { spots, usage } = await buildSpotPool({ city: "Kuala Lumpur", country: "MY" }, { provider, suggester: suggester(many) });
 
     const ids = spots.map((x) => x.place.providerPlaceId);
-    expect(ids).toEqual(["p1", "p2", "p4", "r0", "r1", "r2", "r3", "r4", "r5"]);
+    expect(ids).toEqual(["p1", "p2", "p3", "p4", "r0", "r1", "r2", "r3", "r4", "r5"]);
     expect(spots[0]).toMatchObject({ source: "ai", why: "Why Petronas Twin Towers", hours: ["Monday: 9:00 AM – 9:00 PM"] });
     expect(spots.find((x) => x.place.providerPlaceId === "p4")?.kind).toBe("day_trip");
     expect(usage?.costUsd).toBe(0.001);
@@ -91,6 +91,15 @@ describe("pool store and job", () => {
     expect(needsBuild(pool({ updatedAt: ago(31 * 864e5) }), now)).toBe(true);
     expect(needsBuild(pool({ status: "building", updatedAt: ago(60_000) }), now)).toBe(false);
     expect(needsBuild(pool({ status: "building", updatedAt: ago(11 * 60_000) }), now)).toBe(true);
+  });
+
+  it("rebuilds a pool made without the AI once the AI is back", () => {
+    const now = Date.parse("2026-12-13T12:00:00Z");
+    const searchOnly = pool({ updatedAt: new Date(now - 2 * 3600_000).toISOString(), spots: [{ kind: "spot", place: place("s", "Square"), why: "", source: "search" }] });
+    expect(needsBuild(searchOnly, now)).toBe(false);
+    expect(needsBuild(searchOnly, now, { aiAvailable: true })).toBe(true);
+    const withAi = { ...searchOnly, spots: [{ ...searchOnly.spots[0], source: "ai" as const }] };
+    expect(needsBuild(withAi, now, { aiAvailable: true })).toBe(false);
   });
 
   it("lets only one build run at a time", async () => {
@@ -151,19 +160,21 @@ describe("spot list", () => {
     }) as unknown as Plan;
 
   it("ticks spots the plan visits, puts them first, and adds plan stops missing from the pool", () => {
-    const pool = [spot("a", "Merdeka Square"), spot("b", "Batu Caves"), spot("c", "Genting", "day_trip")];
+    const pool = [spot("a", "Merdeka Square"), spot("b", "Batu Caves"), spot("c", "Genting", "day_trip"), { ...spot("jl", "Jalan Alor"), place: place("jl", "Jalan Alor", "food") }];
     const list = spotListModel(pool, plan([
       { day: 2, place: place("b", "Batu Caves") },
       { day: 1, place: place("zz", "merdeka square!") }, // same place, other id
       { day: 1, place: place("x", "Central Market") },
-      { day: 1, place: place("f", "Lunch spot", "food"), kind: "meal" },
+      { day: 1, place: place("f", "Lunch spot", "food"), kind: "meal" }, // ordinary meal: not listed
+      { day: 2, place: place("jl", "Jalan Alor", "food"), kind: "meal" }, // famous place to eat from the pool: ticked
     ]));
     expect(list.spots.map((r) => [r.spot.place.name, r.inPlan, r.days])).toEqual([
       ["Merdeka Square", true, [1]],
       ["Batu Caves", true, [2]],
       ["Central Market", true, [1]],
     ]);
+    expect(list.food.map((r) => [r.spot.place.name, r.inPlan, r.days])).toEqual([["Jalan Alor", true, [2]]]);
     expect(list.dayTrips.map((r) => r.inPlan)).toEqual([false]);
-    expect(list.planned).toBe(3);
+    expect(list.planned).toBe(4);
   });
 });

@@ -59,6 +59,17 @@ Do these in order. Keys go in `.env.local` and in Vercel (**Project > Settings >
 1. **Authentication > Sign In / Providers > Google**: turn it on, paste the Client ID and Client secret, save.
 2. **Authentication > URL Configuration**: Site URL = your production URL. Redirect URLs: add `http://localhost:3000/**` and `https://*-<your-vercel-team>.vercel.app/**` (preview deploys) plus your production URL with `/**`.
 
+### Test accounts (no monthly limit)
+Free accounts get 3 plans and 20 AI edits a month. To lift that for a tester, sign in once with that account, then run in the Supabase **SQL Editor** (needs migration `20261217000000_quota_overrides.sql`):
+
+```sql
+insert into public.quota_overrides (user_id, plans, ai_edits, note)
+select id, 1000, 1000, 'test account' from auth.users where email = 'tester@example.com'
+on conflict (user_id) do update set plans = excluded.plans, ai_edits = excluded.ai_edits;
+```
+
+Remove it with `delete from public.quota_overrides where user_id = (select id from auth.users where email = 'tester@example.com');`. Users can read their own limits but never change them.
+
 ## Map keys (unlock any city)
 
 | Key | Unlocks | Where |
