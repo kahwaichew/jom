@@ -5,7 +5,9 @@ import { Minus, Plus, Sparkles, X } from "lucide-react";
 import { createTrip } from "@/app/actions";
 import type { Budget, Focus, Pace } from "@/lib/domain/schemas";
 import { coverageFor, notCoveredMessage, type CoverageInfo } from "@/lib/maps/coverage";
-import { BUDGETS, COUNTRIES, DIETARY, FOCUSES, PACES } from "./options";
+import type { Destination } from "@/lib/maps/destinations";
+import { DestinationSearch } from "./DestinationSearch";
+import { BUDGETS, DIETARY, FOCUSES, PACES } from "./options";
 
 type Props = {
   confirm: { title: string; detail: string; allowed: boolean };
@@ -15,9 +17,9 @@ type Props = {
 };
 
 export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Props) {
-  const sampleCities = coverage.sampleCities;
-  const [city, setCity] = useState("");
-  const [country, setCountry] = useState("JP");
+  const [destination, setDestination] = useState<Destination | null>(null);
+  const city = destination?.city ?? "";
+  const country = destination?.country ?? "";
   const [startDate, setStartDate] = useState(defaultStartDate);
   const [days, setDays] = useState(4);
   const [adults, setAdults] = useState(2);
@@ -33,13 +35,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Pr
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [pending, startTransition] = useTransition();
 
-  const notCovered = city.trim() !== "" && coverageFor(city, country, coverage) === "none";
-
-  const pickCity = (value: string) => {
-    setCity(value);
-    const match = sampleCities.find((c) => c.city.toLowerCase() === value.trim().toLowerCase());
-    if (match) setCountry(match.country);
-  };
+  const notCovered = destination !== null && coverageFor(city, country, coverage) === "none";
 
   const toggleFocus = (f: Focus) =>
     setFocus((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : cur.length >= 4 ? cur : [...cur, f]));
@@ -62,48 +58,25 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Pr
       className="mt-6 grid gap-5 lg:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (notCovered) return;
+        if (!destination || notCovered) return;
         setSheetOpen(true);
       }}
     >
       <Card title="Where and when">
-        <label className="block">
-          <span className="text-sm font-bold">City</span>
-          <input
-            required
-            list="jom-cities"
-            value={city}
-            onChange={(e) => pickCity(e.target.value)}
-            placeholder="Tokyo, Seoul, Shanghai…"
-            className="mt-1 h-12 w-full rounded-xl bg-mist px-3 font-semibold outline-none ring-1 ring-line focus:ring-2 focus:ring-forest"
-            aria-invalid={!!fieldErrors.city || notCovered}
-            aria-describedby={notCovered ? "city-coverage" : undefined}
+        <div className="block">
+          <span className="text-sm font-bold">Where to?</span>
+          <DestinationSearch
+            value={destination}
+            onChange={setDestination}
+            invalid={!!fieldErrors.city || !!fieldErrors.country || notCovered}
+            describedBy={notCovered ? "city-coverage" : undefined}
           />
-          <datalist id="jom-cities">
-            {sampleCities.map((c) => (
-              <option key={c.city} value={c.city} />
-            ))}
-          </datalist>
           {notCovered && (
             <p id="city-coverage" role="status" className="mt-1.5 text-sm font-semibold text-coral-text">
               {notCoveredMessage(city, coverage)}
             </p>
           )}
-        </label>
-        <label className="mt-3 block">
-          <span className="text-sm font-bold">Country</span>
-          <select
-            value={country}
-            onChange={(e) => setCountry(e.target.value)}
-            className="mt-1 h-12 w-full rounded-xl bg-mist px-3 font-semibold outline-none ring-1 ring-line focus:ring-2 focus:ring-forest"
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        </div>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="block">
             <span className="text-sm font-bold">First day</span>
