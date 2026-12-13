@@ -12,8 +12,7 @@ import { isSupabaseEnabled } from "@/lib/supabase/env";
  */
 export default function Landing({ searchParams }: PageProps<"/">) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-between bg-lime px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-16 text-forest">
-      <div />
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-10 bg-lime px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-12 text-forest sm:gap-12">
       <div className="flex flex-col items-center">
         <h1 className="sr-only">Jom</h1>
         <JomLogo className="w-56 text-white sm:w-72" />
