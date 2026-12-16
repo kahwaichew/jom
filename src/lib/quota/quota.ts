@@ -3,12 +3,13 @@
  * The UI shows this text on a confirm sheet before anything runs (Chew's rule:
  * no AI spend without an explicit tap).
  */
-export type AiAction = "generate_plan" | "edit_plan" | "replan_day" | "add_links";
+export type AiAction = "generate_plan" | "edit_plan" | "add_stay" | "replan_day" | "add_links";
 export type Meter = "plans" | "aiEdits";
 
 export const ACTION_METER: Record<AiAction, Meter> = {
   generate_plan: "plans",
   edit_plan: "aiEdits",
+  add_stay: "aiEdits",
   replan_day: "aiEdits",
   add_links: "aiEdits",
 };
@@ -16,9 +17,39 @@ export const ACTION_METER: Record<AiAction, Meter> = {
 export const ACTION_LABEL: Record<AiAction, string> = {
   generate_plan: "Generate plan",
   edit_plan: "Edit with AI",
+  add_stay: "Add your hotel",
   replan_day: "Replan this day",
   add_links: "Add saved links to this trip",
 };
+
+/**
+ * How many units an action uses at most. Adding a booked hotel far from Jom's
+ * suggested area re-plans several days, so it costs 5 AI edits; one within
+ * 2 km of it costs 1 (Chew's calls, Dec 16; see stayUnits). Everything else 1.
+ */
+export const ACTION_UNITS: Partial<Record<AiAction, number>> = { add_stay: 5 };
+export const unitsFor = (action: AiAction) => ACTION_UNITS[action] ?? 1;
+
+/** Ledger refs for an action's units: the first is the ref itself, so 1-unit actions are unchanged. */
+export const unitRefs = (ref: string, units: number) => Array.from({ length: units }, (_, i) => (i === 0 ? ref : `${ref}#${i + 1}`));
+
+/** Reserves every unit of an action, or none: if one fails, the ones taken are given back. */
+export async function reserveUnits(store: QuotaStore, userId: string, action: AiAction, ref: string, units = unitsFor(action)): Promise<void> {
+  const taken: string[] = [];
+  try {
+    for (const r of unitRefs(ref, units)) {
+      await store.reserve(userId, action, r);
+      taken.push(r);
+    }
+  } catch (e) {
+    await Promise.all(taken.map((r) => store.refund(userId, r).catch(() => {})));
+    throw e;
+  }
+}
+
+export async function refundUnits(store: QuotaStore, userId: string, ref: string, units: number): Promise<void> {
+  await Promise.all(unitRefs(ref, units).map((r) => store.refund(userId, r)));
+}
 
 /** "tester": an account with limits set by hand in `quota_overrides`, for testing. */
 export type Tier = "free" | "plus" | "trip_pass" | "tester";
@@ -49,7 +80,7 @@ export function remaining(s: QuotaSnapshot, meter: Meter): number {
 }
 
 /** "Generate plan: uses 1 of your 3 free plans this month (2 left after this)". */
-export function confirmCopy(action: AiAction, s: QuotaSnapshot): { title: string; detail: string; allowed: boolean } {
+export function confirmCopy(action: AiAction, s: QuotaSnapshot, units = unitsFor(action)): { title: string; detail: string; allowed: boolean } {
   const meter = ACTION_METER[action];
   const left = remaining(s, meter);
   const noun = meter === "plans" ? "plan" : "AI edit";
@@ -61,12 +92,19 @@ export function confirmCopy(action: AiAction, s: QuotaSnapshot): { title: string
       allowed: false,
     };
   }
+  if (left < units) {
+    return {
+      title: ACTION_LABEL[action],
+      detail: `This uses ${units} ${noun}s and you have ${left} left this month. They reset on ${s.resetsOn}.`,
+      allowed: false,
+    };
+  }
   if (s.tier === "tester") {
-    return { title: ACTION_LABEL[action], detail: `Test account: ${left} ${noun}s left this month.`, allowed: true };
+    return { title: ACTION_LABEL[action], detail: `Test account: uses ${units}, ${left} ${noun}s left this month.`, allowed: true };
   }
   return {
     title: ACTION_LABEL[action],
-    detail: `Uses 1 of your ${s.limits[meter]} ${tierWord}${noun}s this month (${left - 1} left after this).`,
+    detail: `Uses ${units} of your ${s.limits[meter]} ${tierWord}${noun}s this month (${left - units} left after this).`,
     allowed: true,
   };
 }

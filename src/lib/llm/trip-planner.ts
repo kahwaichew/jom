@@ -38,7 +38,8 @@ export type TripPlannerInput = {
   days: { day: number; date: string; weekday: string; city: string }[];
   /** The trip's cities in order, with their days. One entry for a one-city trip. */
   legs: { city: string; country: string; firstDay: number; days: number }[];
-  bookedStays: BookedStay[];
+  /** With the hotel's position when the map found it. */
+  bookedStays: (BookedStay & { lat?: number; lng?: number })[];
   tickets: Ticket[];
   places: PlannerPlace[];
 };
@@ -58,14 +59,17 @@ export const TripPlannerOutput = z.object({
           placeId: z.string().describe("The id of a place from the input, or an empty string for a place you name yourself"),
           name: z.string().describe("The place's name as on Google Maps"),
           category: PlaceCategory,
-          kind: z.enum(["visit", "meal"]),
+          kind: z.enum(["visit", "meal", "stay"]).describe("stay: checking in or out of a booked hotel (name = the hotel's name as given, placeId empty)"),
+          stayAction: z.enum(["none", "check_in", "check_out"]).describe("For kind stay: check_in or check_out. Otherwise none."),
           start: z.string().describe("HH:MM, 24-hour local time"),
           end: z.string().describe("HH:MM, 24-hour local time"),
-          travelMin: z.number().int().describe("Minutes to get here from the previous stop (or from the stay, for the first stop)"),
+          travelMin: z.number().int().describe("Minutes to get here from the previous stop (for the first stop: from where the traveller slept, or from the arrival station or airport)"),
           travelMode: TravelMode,
           note: z.string().describe("One practical sentence, at most 160 characters"),
         }),
       ),
+      returnMin: z.number().int().describe("Minutes from the last stop back to tonight's stay. 0 on the last day or when the day ends at the stay."),
+      returnMode: TravelMode,
     }),
   ),
   stays: z.array(
@@ -101,7 +105,7 @@ You receive:
 Also, when given:
 - legs: the trip's cities in order, with the days for each. Spend each leg's days in or around that city, and use only places from that city (each place says its city).
 - tickets: trains, flights, buses or ferries the traveller already has. Plan around them exactly: no stops while travelling; reach a train station or ferry about 30 to 45 minutes early and an airport 2 to 3 hours early for flights; on arrival allow time to reach the stay. Mention the departure in that day's notes. Between two cities with no ticket, plan a sensible transfer (usually a morning train or flight), put it in that day's notes, and keep that day light.
-- bookedStays: hotels or homestays the traveller already booked, with check-in and check-out dates. They are the base for those nights: list each as a stay with booked true and its name as areaName, start and end those days near it, and only suggest stays for the nights not covered.
+- bookedStays: hotels or homestays the traveller already booked, with check-in and check-out dates and, when known, where they are. They are the base for those nights: list each as a stay with booked true and its name as areaName, and only suggest stays for the nights not covered. Put each booked hotel into the days as stops of kind stay, named exactly as given: a check_in stop on the check-in day (about 15:00, or on arrival to drop bags when the traveller arrives earlier, before the first sight) and a check_out stop on the check-out day (in the morning, by about 11:00, or before leaving for the station or airport). Give each a short duration (15 to 30 minutes) and a practical note. Count real travel from the hotel to each day's first stop and back from the last stop (returnMin), and route each day so it does not zigzag far from the hotel.
 
 Plan the way a seasoned traveller does, in this order:
 1. Plot every candidate on a mental map. Include every saved place. From the famous spots and day trips, choose those that suit this traveller's focus, pace, budget and party; famous must-sees usually belong in a first visit. Popular day trips (the kind sold as one-day tours on Klook or KKday) are worth a day on trips of about 3 days or more, if they suit the traveller.

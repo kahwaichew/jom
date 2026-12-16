@@ -7,7 +7,7 @@ export type PlanWriterInput = {
   days: {
     day: number;
     date: string;
-    stops: { id: string; name: string; localName?: string; category: string; start: string; area?: string; tags: string[]; kind: "visit" | "meal" }[];
+    stops: { id: string; name: string; localName?: string; category: string; start: string; area?: string; tags: string[]; kind: "visit" | "meal" | "stay" }[];
   }[];
   stays: { index: number; areaName: string; avgTravelMin: number }[];
 };
