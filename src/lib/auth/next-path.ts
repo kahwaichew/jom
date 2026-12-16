@@ -17,7 +17,10 @@ export function signInUrl(next = "/trips", error?: string): string {
   return s ? `/?${s}` : "/";
 }
 
+/** Privacy and terms must be readable signed out (Google OAuth branding needs them). */
+const LEGAL_PAGES = new Set(["/privacy", "/terms"]);
+
 /** Pages anyone can open. Every other page needs a signed-in account (ADR 0010). */
 export function isPublicPath(pathname: string): boolean {
-  return pathname === "/" || pathname.startsWith("/auth/");
+  return pathname === "/" || pathname.startsWith("/auth/") || LEGAL_PAGES.has(pathname);
 }
