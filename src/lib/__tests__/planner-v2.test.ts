@@ -136,7 +136,8 @@ describe("generatePlan from a spot pool", () => {
     expect(plan.warnings.join(" ")).toMatch(/could not find Made-up Diner/);
     expect(plan.stays).toMatchObject([{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, blurb: "Central" }]);
     expect(plan.title).toBe("Tokyo, 2 days");
-    expect(plan.days.map((d) => d.notes)).toEqual([["Book the cable car ahead."], []]);
+    // The trip warning names Ba Na Hills, so it moves to Ba Na Hills' day.
+    expect(plan.days.map((d) => d.notes)).toEqual([["Book the cable car ahead.", "Book Ba Na Hills cable car tickets ahead."], []]);
     expect(usage.costUsd).toBeCloseTo(0.04);
   });
 

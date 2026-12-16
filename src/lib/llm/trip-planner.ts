@@ -78,7 +78,7 @@ export const TripPlannerOutput = z.object({
       blurb: z.string().describe("One or two sentences on why this base suits the plan"),
     }),
   ),
-  warnings: z.array(z.string()).describe("Things to know for the whole trip only (transport cards, cash, weather, places too far for this trip). Day-specific notes go in that day's notes. Empty if none."),
+  warnings: z.array(z.string()).describe("General tips for the whole trip only: weather and season, cash and payment, SIM or eSIM, transport cards and ride-hailing apps, visas, tipping, plugs, places too far for this trip. Never a note about a place in the plan: that goes in the notes of its day. Empty if none."),
 });
 export type TripPlannerOutput = z.infer<typeof TripPlannerOutput>;
 
@@ -120,7 +120,7 @@ Rules:
 - Times are 24-hour HH:MM local time, and nothing runs past midnight.
 - Plain, friendly English; keep local-script names as they are.
 - Any note about a place in the plan (booking, tickets, queues, dress code, closures, diet or allergy risk there) goes in the notes of the day that place is on, never in warnings.
-- Put what the traveller must act on in the day's notes when it is about that day (allergy or diet risks at its stops, places to book, closures you planned around), and in warnings only when it is about the whole trip (places too far for this trip, transport cards, cash). Keep each note to one sentence.`;
+- Put what the traveller must act on in the day's notes when it is about that day (allergy or diet risks at its stops, places to book, closures you planned around), and in warnings only general tips for the whole trip (weather and season, cash and payment, SIM, transport cards and ride-hailing apps, visas, tipping, plugs, places too far for this trip). Keep each note to one sentence.`;
 
 export class AnthropicTripPlanner implements TripPlanner {
   readonly name: string;
