@@ -6,6 +6,7 @@ import { centroid, haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
 import { hhmm, lookUp, lookupKey, round, searchFood } from "./ai-plan";
+import { bookedInPlan, matchStay, placeProvider, stayDays, stayNights, stayPlace } from "./booked-stays";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -28,6 +29,13 @@ export function findStop(plan: Plan, stopId: string): PlanStop | undefined {
  */
 export function editScope(plan: Plan, request: EditRequest): number[] {
   const allDays = plan.days.map((d) => d.day);
+  if (request.kind === "add_stay") {
+    const { stay } = request;
+    if (stay.checkOut <= stay.checkIn) throw new EditError("Check-out must be after check-in.");
+    const days = stayDays(stay, plan.days.map((d) => d.date));
+    if (stayNights(stay, plan.days.map((d) => d.date)).length === 0) throw new EditError("Those nights are not part of this trip.");
+    return days;
+  }
   if (request.kind === "ask") {
     if (request.day === undefined) return allDays;
     if (!allDays.includes(request.day)) throw new EditError("That day is not in this trip.");
@@ -47,8 +55,13 @@ export function editScope(plan: Plan, request: EditRequest): number[] {
 /** The request in plain words, for Claude. */
 export function describeRequest(plan: Plan, request: EditRequest): string {
   if (request.kind === "ask") return request.day ? `On Day ${request.day}: ${request.text}` : request.text;
+  if (request.kind === "add_stay") {
+    const { name, checkIn, checkOut } = request.stay;
+    return `The traveller booked "${name}" (see newStay) for the nights from ${checkIn} to ${checkOut}. Add a check_in stop and a check_out stop there, start and end each of those days from this hotel with real travel times, and re-plan the routes of those days if the hotel is far from where they go (keep saved and kept stops).`;
+  }
   const stop = findStop(plan, request.stopId);
   const name = stop?.place.name ?? "this stop";
+  if (stop?.kind === "stay") return `Change the ${stop.stayAction === "check_out" ? "check-out" : "check-in"} at "${name}" on Day ${stop.day}.`;
   const day = stop?.day ?? 1;
   switch (request.kind) {
     case "replace":
@@ -91,6 +104,19 @@ export async function editWithClaude(
   const legs = tripLegs(prefs);
   const legOfDay = (day: number) => legs.findLast((l) => l.firstDay <= day) ?? legs[0];
   const cityOfDay = (day: number) => plan.days.find((d) => d.day === day)?.city || legOfDay(day).city;
+  const dates = plan.days.map((d) => d.date);
+
+  // Booked hotels: those in the plan, and the one being added.
+  const hotels = bookedInPlan(plan.stays).map((h) => ({ name: h.name, location: h.location }));
+  let newStay: { name: string; checkIn: string; checkOut: string; lat: number; lng: number; nights: number[] } | undefined;
+  if (request.kind === "add_stay") {
+    const { stay } = request;
+    const nights = stayNights(stay, dates);
+    const at = await deps.provider.geocode(stay.name, legOfDay(nights[0] ?? 1).country).catch(() => null);
+    if (!at) throw new EditError(`Jom couldn't find ${stay.name} on the map. Try its full name or address.`);
+    newStay = { ...stay, lat: round(at.lat, 5), lng: round(at.lng, 5), nights };
+    hotels.unshift({ name: stay.name, location: at });
+  }
 
   // Places already in the plan, with whether the traveller saved them.
   const inPlan = new Map<string, { place: Place; stop: PlanStop }>();
@@ -142,6 +168,7 @@ export async function editWithClaude(
     name: s.place.name,
     category: s.place.category,
     kind: s.kind,
+    stayAction: s.stayAction,
     start: s.start,
     end: s.end,
     travelMin: s.travelMin,
@@ -169,6 +196,7 @@ export async function editWithClaude(
     })),
     stays: plan.stays.map((s) => ({ areaName: s.areaName, days: s.days, booked: s.booked })),
     bookedStays,
+    newStay,
     tickets,
     places,
   });
@@ -178,7 +206,7 @@ export async function editWithClaude(
   const usedElsewhere = new Set(plan.days.filter((d) => !scope.includes(d.day)).flatMap((d) => d.stops.map((s) => s.place.providerPlaceId)));
   const named = output.days
     .filter((d) => scope.includes(d.day))
-    .flatMap((d) => d.stops.filter((s) => !inPlan.has(s.placeId) && !candidates.has(s.placeId)).map((s) => ({ name: s.name, leg: { city: cityOfDay(d.day), country: legOfDay(d.day).country } })));
+    .flatMap((d) => d.stops.filter((s) => s.kind !== "stay" && !inPlan.has(s.placeId) && !candidates.has(s.placeId)).map((s) => ({ name: s.name, leg: { city: cityOfDay(d.day), country: legOfDay(d.day).country } })));
   const found = await lookUp(named, deps.provider);
   const notFound = new Set<string>();
   const used = new Set<string>();
@@ -189,6 +217,25 @@ export async function editWithClaude(
     if (!drafted) return old;
     const stops: PlanStop[] = [];
     for (const s of drafted.stops) {
+      if (s.kind === "stay") {
+        const hotel = matchStay(s.name, hotels);
+        if (!hotel || s.stayAction === "none") continue;
+        stops.push({
+          id: "",
+          day: old.day,
+          order: 0,
+          start: hhmm(s.start),
+          end: hhmm(s.end),
+          kind: "stay",
+          stayAction: s.stayAction,
+          place: stayPlace(hotel.name, hotel.location, placeProvider(deps.provider.id)),
+          origin: "saved",
+          note: s.note,
+          travelMin: Math.max(0, Math.round(s.travelMin)),
+          travelMode: s.travelMode,
+        });
+        continue;
+      }
       const existing = inPlan.get(s.placeId);
       const candidate = candidates.get(s.placeId);
       const hit = existing || candidate ? null : found.get(lookupKey(s.name, cityOfDay(old.day)));
@@ -227,15 +274,15 @@ export async function editWithClaude(
       ...s,
       id: `d${old.day}-s${i}`,
       order: i,
-      travelMin: i === 0 ? undefined : s.travelMin,
-      travelMode: i === 0 ? undefined : s.travelMode,
+
     }));
-    return { ...old, theme: drafted.theme || old.theme, notes: drafted.notes, stops: numbered };
+    const back = drafted.returnMin > 0 && old.day < plan.days.length ? { returnMin: Math.round(drafted.returnMin), returnMode: drafted.returnMode } : { returnMin: undefined, returnMode: undefined };
+    return { ...old, theme: drafted.theme || old.theme, notes: drafted.notes, stops: numbered, ...back };
   });
 
   const signature = (p: Pick<Plan, "days">) =>
     JSON.stringify(p.days.filter((d) => scope.includes(d.day)).map((d) => d.stops.map((s) => [s.place.providerPlaceId, s.start, s.end])));
-  if (signature({ days }) === signature(plan)) {
+  if (!newStay && signature({ days }) === signature(plan)) {
     throw new EditError(output.summary || "Claude found nothing to change for that request.");
   }
 
@@ -244,9 +291,33 @@ export async function editWithClaude(
     const names = [...notFound].slice(0, 3).join(", ");
     warnings.push(`Jom could not find ${names} on the map, so ${notFound.size > 1 ? "they were" : "it was"} left out of this edit.`);
   }
-  const proposal = Plan.parse({ ...plan, days, warnings: [...new Set(warnings)] });
+  const proposal = Plan.parse({ ...plan, days, stays: newStay ? withStay(plan.stays, newStay, days) : plan.stays, warnings: [...new Set(warnings)] });
   const changes = output.changes
     .filter((c) => scope.includes(c.day) && !notFound.has(c.name))
     .map((c) => ({ ...c, reason: c.reason.slice(0, 200) }));
   return { proposal, changes, summary: output.summary, usage };
+}
+
+/** The plan's stays with a newly booked hotel covering its nights; other stays keep only the nights left. */
+function withStay(stays: Plan["stays"], hotel: { name: string; lat: number; lng: number; nights: number[] }, days: Plan["days"]): Plan["stays"] {
+  const kept = stays.map((s) => ({ ...s, days: s.days.filter((d) => !hotel.nights.includes(d)) })).filter((s) => s.days.length > 0);
+  const firstLegs = days.filter((d) => hotel.nights.includes(d.day + 1) || hotel.nights.includes(d.day)).map((d) => d.stops.find((s) => s.kind !== "stay")?.travelMin).filter((m): m is number => m !== undefined);
+  const avg = firstLegs.length ? Math.round(firstLegs.reduce((a, b) => a + b, 0) / firstLegs.length) : 0;
+  const booked = { areaName: hotel.name, center: { lat: hotel.lat, lng: hotel.lng }, avgTravelMin: avg, days: hotel.nights, blurb: "Your booking.", booked: true };
+  return [...kept, booked].sort((a, b) => a.days[0] - b.days[0]);
+}
+
+/** Within this distance of the stay Jom suggested, adding a booked hotel barely changes the plan. */
+export const NEAR_SUGGESTED_KM = 2;
+
+/**
+ * AI edits for adding a booked hotel: 1 when it is within 2 km of a stay Jom
+ * suggested for those nights (little to re-plan), otherwise 5 (Chew, Dec 16).
+ */
+export function stayUnits(plan: Plan, stay: { checkIn: string; checkOut: string }, at: { lat: number; lng: number }): { units: number; nearKm: number | null } {
+  const nights = stayNights(stay, plan.days.map((d) => d.date));
+  const suggested = plan.stays.filter((s) => !s.booked && s.days.some((d) => nights.includes(d)));
+  if (suggested.length === 0) return { units: 5, nearKm: null };
+  const nearKm = Math.min(...suggested.map((s) => haversineM(s.center, at) / 1000));
+  return { units: nearKm <= NEAR_SUGGESTED_KM ? 1 : 5, nearKm: round(nearKm, 1) };
 }

@@ -97,7 +97,7 @@ describe("generatePlan from a spot pool", () => {
   });
   type DraftStop = TripPlannerOutput["days"][number]["stops"][number];
   const stop = (placeId: string, name: string, start: string, end: string, extra: Partial<DraftStop> = {}): DraftStop => ({
-    placeId, name, category: "sight", kind: "visit", start, end, travelMin: 15, travelMode: "taxi", note: `Note for ${name}`, ...extra,
+    placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 15, travelMode: "taxi", note: `Note for ${name}`, ...extra,
   });
   const banaHills: Place = { provider: "curated", providerPlaceId: "bana", name: "Ba Na Hills", category: "play", location: { lat: 35.70, lng: 139.70 }, tags: [] };
   const fullDay = spot({ ...banaHills, durationMin: 480, tags: ["full-day"] }, { visitMin: 480, length: "full_day", bestTime: "morning" });
@@ -115,8 +115,8 @@ describe("generatePlan from a spot pool", () => {
     const planner = fakePlanner((input) => ({
       title: "Tokyo, 2 days",
       days: [
-        { day: 1, theme: "Cable cars and views", city: "Tokyo", notes: ["Book the cable car ahead."], stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
-        { day: 2, theme: "Old town", city: "Tokyo", notes: [], stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
+        { day: 1, theme: "Cable cars and views", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: ["Book the cable car ahead."], stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
+        { day: 2, theme: "Old town", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
       ],
       stays: [{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", booked: false, blurb: "Central" }],
       warnings: [`Book ${input.places.find((p) => p.id === "bana")!.name} cable car tickets ahead.`],
@@ -165,8 +165,12 @@ describe("generatePlan from a spot pool", () => {
       const planner = fakePlanner((input) => ({
         title: "Tokyo and Seoul, 4 days",
         days: input.days.map((d) => ({
-          day: d.day, theme: "", city: d.city, notes: d.day === 3 ? ["Flight HND to GMP at 09:00."] : [],
-          stops: [d.city === "Tokyo" ? stop(t.providerPlaceId, t.name, "10:00", "11:00") : stop(k.providerPlaceId, k.name, "14:00", "15:00")].filter((_, i) => d.day !== 2 || i > 0),
+          day: d.day, theme: "", city: d.city, notes: d.day === 3 ? ["Flight HND to GMP at 09:00."] : [], returnMin: d.day === 1 ? 25 : 0, returnMode: "transit" as const,
+          stops: [
+            ...(d.day === 1 ? [stop("", "Hotel Gracery Shinjuku", "09:00", "09:20", { kind: "stay", stayAction: "check_in", note: "Drop your bags." })] : []),
+            ...(d.day === 1 ? [stop("", "Made-up Inn", "21:00", "21:10", { kind: "stay", stayAction: "check_in" })] : []),
+            ...[d.city === "Tokyo" ? stop(t.providerPlaceId, t.name, "10:00", "11:00") : stop(k.providerPlaceId, k.name, "14:00", "15:00")].filter(() => d.day !== 2),
+          ],
         })),
         stays: [
           { areaName: "Hotel Gracery Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", booked: true, blurb: "Your hotel." },
@@ -174,7 +178,11 @@ describe("generatePlan from a spot pool", () => {
         ],
         warnings: [],
       }), seen);
-      const { plan } = await generatePlan({ prefs: multi(), spotPools }, deps(planner));
+      const curated = new CuratedProvider();
+      const provider = Object.assign(curated, {
+        geocode: async (text: string) => (text.includes("Gracery") ? { lat: 35.6946, lng: 139.7016 } : CuratedProvider.prototype.geocode.call(curated, text)),
+      });
+      const { plan } = await generatePlan({ prefs: multi(), spotPools }, { ...deps(planner), provider });
       const input = seen[0];
       expect(input.legs).toEqual([{ city: "Tokyo", country: "JP", firstDay: 1, days: 2 }, { city: "Seoul", country: "KR", firstDay: 3, days: 2 }]);
       expect(input.days.map((d) => d.city)).toEqual(["Tokyo", "Tokyo", "Seoul", "Seoul"]);
@@ -184,6 +192,14 @@ describe("generatePlan from a spot pool", () => {
       expect(plan.days.map((d) => d.city)).toEqual(["Tokyo", "Tokyo", "Seoul", "Seoul"]);
       expect(plan.stays[0]).toMatchObject({ areaName: "Hotel Gracery Shinjuku", booked: true, days: [1, 2] });
       expect(plan.days[2].notes).toEqual(["Flight HND to GMP at 09:00."]);
+      // Claude saw where the hotel is; its check-in is a stop on Day 1, and a made-up hotel is dropped.
+      expect(input.bookedStays[0]).toMatchObject({ lat: 35.6946, lng: 139.7016 });
+      const checkIn = plan.days[0].stops[0];
+      expect(checkIn).toMatchObject({ kind: "stay", stayAction: "check_in", origin: "saved", note: "Drop your bags." });
+      expect(checkIn.place).toMatchObject({ name: "Hotel Gracery Shinjuku", location: { lat: 35.6946, lng: 139.7016 } });
+      expect(plan.days[0].stops.some((x) => x.place.name === "Made-up Inn")).toBe(false);
+      expect(plan.days[0].returnMin).toBe(25);
+      expect(plan.stays[0].center).toEqual({ lat: 35.6946, lng: 139.7016 });
     });
 
     it("without Claude, plans each city in order and uses the booked stay", async () => {

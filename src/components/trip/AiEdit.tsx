@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowRightLeft, Clock, MoreHorizontal, Pin, PinOff, RefreshCw, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { ArrowRightLeft, BedDouble, Clock, MoreHorizontal, Pin, PinOff, RefreshCw, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { applyEdit, discardEdit, undoEdit } from "@/app/edit-actions";
 import type { EditRequest, PendingEdit, Plan, PlanStop } from "@/lib/domain/schemas";
 import { Spinner } from "@/components/ui/Spinner";
 import { AutoRefresh } from "./AutoRefresh";
 
 /** A paid edit waiting for the cost sheet: the request and how to describe it there. */
-export type PaidEdit = { request: EditRequest; label: string };
+export type PaidEdit = { request: EditRequest; label: string; confirm?: { title: string; detail: string; allowed: boolean } };
 
 const CHANGE_WORD = { added: "Added", removed: "Removed", moved: "Moved", replaced: "Replaced", retimed: "New times" } as const;
 
@@ -297,5 +297,76 @@ export function UndoButton({ tripId, disabled }: { tripId: string; disabled: boo
         <Undo2 className="size-3.5" /> Undo last edit
       </button>
     </span>
+  );
+}
+
+/** "Booked your hotel?": the traveller adds a hotel booked after planning. Uses 5 AI edits (Claude re-plans those days). */
+export function AddStay({ dates, day, disabled, onAdd }: { dates: string[]; day: number; disabled: boolean; onAdd: (edit: PaidEdit) => void }) {
+  const [open, setOpen] = useState(false);
+  const last = dates[dates.length - 1];
+  const nextDay = (d: string) => {
+    const x = new Date(`${d}T00:00:00Z`);
+    x.setUTCDate(x.getUTCDate() + 1);
+    return x.toISOString().slice(0, 10);
+  };
+  const [name, setName] = useState("");
+  const [checkIn, setCheckIn] = useState(dates[day - 1] ?? dates[0]);
+  const [checkOut, setCheckOut] = useState(last > (dates[day - 1] ?? dates[0]) ? last : nextDay(last));
+  const ready = name.trim().length >= 2 && checkOut > checkIn;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-2 rounded-2xl bg-card p-3 text-left text-sm font-semibold text-forest ring-1 ring-line disabled:opacity-50"
+      >
+        <BedDouble className="size-4" /> Booked your hotel? Add it to the plan
+        <span className="ml-auto text-xs font-medium text-mute">1 or 5 AI edits</span>
+      </button>
+    );
+  }
+  const field = "mt-0.5 h-11 w-full min-w-0 rounded-lg bg-mist px-2 text-sm font-semibold outline-none ring-1 ring-line focus:ring-2 focus:ring-forest";
+  return (
+    <form
+      className="grid gap-2 rounded-2xl bg-card p-3 ring-1 ring-line"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready || disabled) return;
+        const n = name.trim();
+        onAdd({ request: { kind: "add_stay", stay: { name: n, checkIn, checkOut } }, label: `Add ${n}, ${checkIn} to ${checkOut}` });
+        setOpen(false);
+      }}
+    >
+      <p className="flex items-center gap-2 text-sm font-bold text-forest">
+        <BedDouble className="size-4" /> Add your hotel
+      </p>
+      <p className="text-xs text-mute">
+        Jom adds check-in and check-out and re-plans those days around your hotel. 1 AI edit if it is within 2 km of the area Jom suggested, 5 if it is
+        further away. You see the cost before anything is used.
+      </p>
+      <label className="block min-w-0">
+        <span className="text-xs font-bold text-mute">Hotel name or address</span>
+        <input value={name} maxLength={160} onChange={(e) => setName(e.target.value)} placeholder="Hotel Gracery Shinjuku" className={field} />
+      </label>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+        <label className="block min-w-0">
+          <span className="text-xs font-bold text-mute">Check-in</span>
+          <input type="date" value={checkIn} min={dates[0]} max={last} onChange={(e) => setCheckIn(e.target.value)} className={field} />
+        </label>
+        <label className="block min-w-0">
+          <span className="text-xs font-bold text-mute">Check-out</span>
+          <input type="date" value={checkOut} min={nextDay(checkIn)} max={nextDay(last)} onChange={(e) => setCheckOut(e.target.value)} className={field} />
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setOpen(false)} className="h-11 flex-1 rounded-xl font-bold text-forest ring-1 ring-line">
+          Cancel
+        </button>
+        <button type="submit" disabled={!ready || disabled} className="h-11 flex-1 rounded-xl bg-lime text-sm font-extrabold text-forest disabled:opacity-50">
+          {disabled ? "Checking…" : "Check the cost"}
+        </button>
+      </div>
+    </form>
   );
 }

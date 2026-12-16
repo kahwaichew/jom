@@ -153,11 +153,13 @@ export const PlanStop = z.object({
   order: z.number().int().min(0),
   start: z.string(), // "HH:MM"
   end: z.string(),
-  kind: z.enum(["visit", "meal"]),
+  /** stay: checking in or out of a booked hotel (stayAction says which). */
+  kind: z.enum(["visit", "meal", "stay"]),
+  stayAction: z.enum(["check_in", "check_out"]).optional(),
   place: Place,
   origin: StopOrigin,
   note: z.string().default(""),
-  /** Minutes of travel from the previous stop, and how. */
+  /** Minutes of travel from the previous stop (for the first stop: from the night's stay), and how. */
   travelMin: z.number().int().nonnegative().optional(),
   travelMode: z.enum(["walk", "transit", "taxi"]).optional(),
   /** False when Jom had no real opening hours and used typical ones: "check before you go". */
@@ -191,6 +193,9 @@ export const Plan = z.object({
       stops: z.array(PlanStop),
       /** Things to know for this day only: bookings, closures, diet at a stop. */
       notes: z.array(z.string()).default([]),
+      /** Minutes from the last stop back to the night's stay, and how. Missing when unknown. */
+      returnMin: z.number().int().nonnegative().optional(),
+      returnMode: z.enum(["walk", "transit", "taxi"]).optional(),
     }),
   ),
   stays: z.array(StaySuggestion),
@@ -206,6 +211,8 @@ export const EditRequest = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("remove"), stopId: z.string() }),
   z.object({ kind: z.literal("move"), stopId: z.string(), toDay: z.number().int().min(1) }),
   z.object({ kind: z.literal("more_time"), stopId: z.string() }),
+  /** A hotel booked after the plan was made: Claude fits the days around it (costs more, see ACTION_UNITS). */
+  z.object({ kind: z.literal("add_stay"), stay: BookedStay }),
 ]);
 export type EditRequest = z.infer<typeof EditRequest>;
 
@@ -226,6 +233,8 @@ export const PendingEdit = z.object({
   /** The days the edit may change. */
   days: z.array(z.number().int().min(1)),
   createdAt: z.string(),
+  /** AI edits reserved for it: 1, or 5 for adding a hotel. */
+  units: z.number().int().min(1).default(1),
   proposal: z.lazy(() => Plan).optional(),
   changes: z.array(EditChange).default([]),
   summary: z.string().default(""),

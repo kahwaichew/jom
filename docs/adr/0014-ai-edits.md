@@ -18,3 +18,9 @@ Plans are made by Claude (ADR 0013), so travellers need a way to change them. Ma
 - Estimated cost per edit: about US$0.02 to 0.04 (whole plan in, one or two days out, low effort).
 - Undo restores the whole earlier plan, including which stops were kept at that time.
 - Later: Add a place (search or saved places), realtime updates instead of polling.
+
+## Addendum (Dec 16): booked hotels in the days, and adding one later
+- Every booked hotel is part of the daily plan: a check-in stop and a check-out stop (`PlanStop.kind = "stay"`, `stayAction`), travel from the hotel to the first stop (`travelMin` on the first stop) and back from the last (`Plan.days[].returnMin`). Claude gets each booked hotel's position and plans these; code keeps only stops at hotels the traveller booked, placed where the map found them.
+- "Booked your hotel? Add it to the plan" adds a hotel after planning as an AI edit (`add_stay`). Claude re-plans the days it touches (its nights and the check-out day), and the hotel becomes the stay for its nights.
+- Price (Chew, Dec 16): 1 AI edit if the hotel is within 2 km of the stay Jom suggested for those nights, because little changes; 5 if it is further away, because the days are re-planned. A booking made through our affiliate link can't be confirmed per user in real time, so distance is the rule. The hotel is found on the map before the cost sheet, which shows the price. All units are reserved together and refunded together.
+- The "Tips for the whole trip" section is removed from the plan screen (Chew's call). Notes about a place still show on that place's day.

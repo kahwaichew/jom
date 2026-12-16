@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, Pin, Plane, Ship, TrainFront } from "lucide-react";
-import { requestEdit, toggleKeep } from "@/app/edit-actions";
+import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, TrainFront } from "lucide-react";
+import { quoteStay, requestEdit, toggleKeep } from "@/app/edit-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
 import { splitNotes } from "@/lib/plan-notes";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
-import { AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
+import { AddStay, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
 import { dayColor } from "./day-colors";
 import { PlaceIcon } from "./PlaceIcon";
 import { PlanMap } from "./PlanMap";
@@ -37,6 +37,20 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
   const [paid, setPaid] = useState<PaidEdit | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [starting, startEdit] = useTransition();
+  const [quoting, startQuote] = useTransition();
+  // Adding a hotel: find it on the map first, so the cost sheet shows 1 or 5 AI edits.
+  const addStay = (paidEdit: PaidEdit) =>
+    startQuote(async () => {
+      if (paidEdit.request.kind !== "add_stay") return;
+      const q = await quoteStay(tripId, paidEdit.request.stay);
+      if (q.error || !q.confirm) {
+        setEditError(q.error ?? "Jom couldn't check that hotel.");
+        return;
+      }
+      setEditError(null);
+      const where = q.nearKm == null ? "Jom will re-plan those days around it." : q.units === 1 ? `It is ${q.nearKm} km from the area Jom suggested, so only small changes are needed.` : `It is ${q.nearKm} km from the area Jom suggested, so those days will be re-planned around it.`;
+      setPaid({ ...paidEdit, label: `${paidEdit.label}. ${where}`, confirm: q.confirm });
+    });
   // Keep is free and shown at once; the server catches up in the background.
   const [keptNow, setKeptNow] = useState<{ plan: Plan; kept: Record<string, boolean> }>({ plan: fromServer, kept: {} });
   if (keptNow.plan !== fromServer) setKeptNow({ plan: fromServer, kept: {} });
@@ -64,7 +78,10 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
   const plan = previewing?.proposal ?? saved;
   const busy = Boolean(edit && edit.status !== "failed");
   const current = plan.days.find((d) => d.day === day) ?? plan.days[0];
-  const stay = plan.stays.find((s) => s.days.includes(current.day)) ?? plan.stays[0];
+  // Where the day starts (last night's stay) and ends (tonight's). The card shows tonight's, or last night's on the last day.
+  const morningStay = plan.stays.find((s) => s.days.includes(current.day - 1));
+  const tonightStay = plan.stays.find((s) => s.days.includes(current.day));
+  const stay = tonightStay ?? morningStay ?? plan.stays[0];
   const notes = splitNotes(plan);
   const dayNotes = notes.byDay.get(current.day) ?? [];
   const multiCity = new Set(plan.days.map((d) => d.city).filter(Boolean)).size > 1;
@@ -112,19 +129,6 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
       <div className="grid content-start gap-3">
         {edit && <EditBanner tripId={tripId} edit={edit} />}
         {editError && <p className="rounded-xl bg-mist p-3 text-sm font-semibold text-coral-text ring-1 ring-line">{editError}</p>}
-        {notes.trip.length > 0 && (
-          <details className="group rounded-2xl bg-card p-3 text-sm ring-1 ring-line">
-            <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-forest">
-              <Info className="size-4" /> Tips for the whole trip ({notes.trip.length})
-              <ChevronRight className="ml-auto size-4 text-mute transition-transform group-open:rotate-90" />
-            </summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              {notes.trip.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </details>
-        )}
         {dayChips}
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-extrabold">{current.theme || `Day ${current.day}`}</h2>
@@ -133,6 +137,8 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
             {shortDate(current.date)}
           </span>
         </div>
+
+        {editConfirm && !previewing && <AddStay dates={plan.days.map((d) => d.date)} day={current.day} disabled={busy || quoting} onAdd={addStay} />}
 
         {stay && (
           <Link
@@ -161,6 +167,9 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
             return (
               <li key={s.id}>
                 {here.map((t) => <TicketCard key={t.departAt + t.from} ticket={t} />)}
+                {i === 0 && here.length === 0 && s.kind !== "stay" && morningStay && s.travelMin !== undefined && (
+                  <TravelLeg stop={s} label={`from ${stayLabel(morningStay)}`} />
+                )}
                 {i > 0 && here.length === 0 && s.travelMin !== undefined && <TravelLeg stop={s} />}
                 <StopCard
                   stop={s}
@@ -169,7 +178,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
                   ticketUrl={previewing ? undefined : ticketLinks[s.id]}
                   badge={badgeFor(s)}
                   menu={
-                    editConfirm && !previewing ? (
+                    editConfirm && !previewing && s.kind !== "stay" ? (
                       <StopMenu stop={s} plan={saved} disabled={busy} onEdit={setPaid} onKeep={keep} />
                     ) : undefined
                   }
@@ -177,6 +186,11 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
               </li>
             );
           })}
+          {tonightStay && current.returnMin !== undefined && current.stops.length > 0 && current.stops[current.stops.length - 1].kind !== "stay" && (
+            <li>
+              <TravelLeg stop={{ travelMin: current.returnMin, travelMode: current.returnMode }} label={`back to ${stayLabel(tonightStay)}`} />
+            </li>
+          )}
           {dayTickets
             .filter((t) => current.stops.length === 0 || t.departAt.slice(11) > current.stops[current.stops.length - 1].start)
             .map((t) => (
@@ -222,10 +236,10 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
 
       {paid && editConfirm && (
         <ConfirmSheet
-          title={editConfirm.title}
-          detail={editConfirm.detail}
+          title={(paid.confirm ?? editConfirm).title}
+          detail={(paid.confirm ?? editConfirm).detail}
           footnote="You see the changes before anything is saved. If the edit fails or changes nothing, it is not counted."
-          allowed={editConfirm.allowed}
+          allowed={(paid.confirm ?? editConfirm).allowed}
           pending={starting}
           onCancel={() => setPaid(null)}
           onConfirm={confirmEdit}
@@ -258,12 +272,15 @@ function DayChip({ label, on, color, onClick }: { label: string; on: boolean; co
   );
 }
 
-function TravelLeg({ stop }: { stop: PlanStop }) {
+const stayLabel = (s: Plan["stays"][number]) => (s.booked ? s.areaName : `your stay near ${s.areaName}`);
+
+function TravelLeg({ stop, label }: { stop: Pick<PlanStop, "travelMin" | "travelMode">; label?: string }) {
   const Icon = stop.travelMode === "walk" ? Footprints : stop.travelMode === "taxi" ? CarTaxiFront : Bus;
   const how = stop.travelMode === "walk" ? "walk" : stop.travelMode === "taxi" ? "by taxi or ride-hailing" : "by metro or bus";
   return (
     <div className="ml-[22px] flex items-center gap-2 border-l-2 border-dashed border-line py-1.5 pl-4 text-xs text-mute">
       <Icon className="size-3.5" /> {stop.travelMin} min {how}
+      {label ? ` ${label}` : ""}
     </div>
   );
 }
@@ -295,10 +312,17 @@ function StopCard({
       >
         {index + 1}
       </span>
-      <PlaceIcon category={stop.place.category} />
+      {stop.kind === "stay" ? (
+        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-forest text-lime" aria-hidden="true">
+          {stop.stayAction === "check_out" ? <LogOut className="size-5" /> : <LogIn className="size-5" />}
+        </span>
+      ) : (
+        <PlaceIcon category={stop.place.category} />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           <h3 className="min-w-0 flex-1 font-bold leading-tight">
+            {stop.kind === "stay" && (stop.stayAction === "check_out" ? "Check out: " : "Check in: ")}
             {stop.place.name} {stop.place.localName && <span className="font-semibold">{stop.place.localName}</span>}
           </h3>
           {menu}
@@ -312,9 +336,15 @@ function StopCard({
         </p>
         {stop.note && <p className="mt-1 text-sm">{stop.note}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-          <span className={`rounded-full px-2 py-0.5 font-bold ${stop.origin === "saved" ? "bg-coral-soft text-coral-text" : "bg-lime-soft text-lime-text"}`}>
-            {stop.origin === "saved" ? "From your saves" : "Suggested by Jom"}
-          </span>
+          {stop.kind === "stay" ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-forest px-2 py-0.5 font-bold text-lime">
+              <BedDouble className="size-3" /> Your booking
+            </span>
+          ) : (
+            <span className={`rounded-full px-2 py-0.5 font-bold ${stop.origin === "saved" ? "bg-coral-soft text-coral-text" : "bg-lime-soft text-lime-text"}`}>
+              {stop.origin === "saved" ? "From your saves" : "Suggested by Jom"}
+            </span>
+          )}
           {badge === "new" && <span className="rounded-full bg-forest px-2 py-0.5 font-bold text-lime">New in this edit</span>}
           {stop.kept && (
             <span className="inline-flex items-center gap-1 rounded-full bg-mist px-2 py-0.5 font-bold text-forest ring-1 ring-line">

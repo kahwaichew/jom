@@ -1,6 +1,7 @@
 import { type LatLng, type Place, Plan, type PlanStop, tripLegs } from "@/lib/domain/schemas";
 import type { PlannerPlace, TripPlanner } from "@/lib/llm/trip-planner";
 import { placeNotes } from "@/lib/plan-notes";
+import { locateStays, matchStay, placeProvider, stayPlace } from "./booked-stays";
 import { centroid, haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
@@ -98,11 +99,14 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
 
   // 2. Claude plans.
   const { legs: _legs, bookedStays, tickets, ...rest } = prefs;
+  // Booked hotels on the map, so Claude can route each day from and back to them.
+  const dayOfDate = (d: string) => Math.max(1, dates.filter((x) => x <= d).length);
+  const hotels = await locateStays(bookedStays, (s) => legOfDay(dayOfDate(s.checkIn)).country, deps.provider);
   const { output, usage } = await deps.tripPlanner.plan({
     prefs: rest,
     days: dates.map((date, i) => ({ day: i + 1, date, weekday: weekdays[i], city: legOfDay(i + 1).city })),
     legs: legs.map(({ city, country, firstDay, days }) => ({ city, country, firstDay, days })),
-    bookedStays,
+    bookedStays: hotels.map(({ location, ...s }) => (location ? { ...s, lat: round(location.lat, 4), lng: round(location.lng, 4) } : s)),
     tickets,
     places,
   });
@@ -110,7 +114,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
 
   // 3. Check every place exists on the map, searching in the city of the day it is planned on.
   const warnings: string[] = [];
-  const named = output.days.flatMap((d) => d.stops.filter((s) => !byId.has(s.placeId)).map((s) => ({ name: s.name, leg: legOfDay(d.day) })));
+  const named = output.days.flatMap((d) => d.stops.filter((s) => s.kind !== "stay" && !byId.has(s.placeId)).map((s) => ({ name: s.name, leg: legOfDay(d.day) })));
   const found = await lookUp(named, deps.provider);
   const notFound = new Set<string>();
 
@@ -121,6 +125,27 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     const stops: PlanStop[] = [];
     const used = new Set<string>();
     for (const s of drafted?.stops ?? []) {
+      if (s.kind === "stay") {
+        // Check-in and check-out at a booked hotel; one Claude made up is dropped.
+        const hotel = matchStay(s.name, hotels);
+        if (!hotel?.location || s.stayAction === "none") continue;
+        const place = stayPlace(hotel.name, hotel.location, placeProvider(deps.provider.id));
+        stops.push({
+          id: `d${day}-s${stops.length}`,
+          day,
+          order: stops.length,
+          start: hhmm(s.start),
+          end: hhmm(s.end),
+          kind: "stay",
+          stayAction: s.stayAction,
+          place,
+          origin: "saved",
+          note: s.note,
+          travelMin: Math.max(0, Math.round(s.travelMin)),
+          travelMode: s.travelMode,
+        });
+        continue;
+      }
       const known = byId.get(s.placeId);
       const hit = known ? null : found.get(lookupKey(s.name, leg.city));
       const place = known?.place ?? (hit ? { ...hit.place, category: s.category } : null);
@@ -140,12 +165,14 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
         place,
         origin: known?.saved ? "saved" : "suggested",
         note: s.note,
-        travelMin: stops.length === 0 ? undefined : Math.max(0, Math.round(s.travelMin)),
-        travelMode: stops.length === 0 ? undefined : s.travelMode,
+        // For the first stop: from where the traveller slept.
+        travelMin: Math.max(0, Math.round(s.travelMin)),
+        travelMode: s.travelMode,
         hoursChecked: s.kind === "visit" ? Boolean(known?.hours ?? hit?.hours ?? place.opens) : undefined,
       });
     }
-    return { day, date, theme: drafted?.theme ?? "", city: drafted?.city || leg.city, stops, notes: drafted?.notes ?? [] };
+    const back = drafted && drafted.returnMin > 0 && day < prefs.days ? { returnMin: Math.round(drafted.returnMin), returnMode: drafted.returnMode } : {};
+    return { day, date, theme: drafted?.theme ?? "", city: drafted?.city || leg.city, stops, notes: drafted?.notes ?? [], ...back };
   });
   const planned = days.filter((d) => d.stops.length > 0).length;
   if (planned < Math.ceil(prefs.days / 2)) throw new Error(`Claude's plan covered only ${planned} of ${prefs.days} days.`);
@@ -162,8 +189,8 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
       const stayDays = s.days.filter((d) => d >= 1 && d <= prefs.days);
       const leg = legOfDay(stayDays[0] ?? 1);
       const stopsThere = days.filter((d) => stayDays.includes(d.day)).flatMap((d) => d.stops.map((x) => x.place.location));
-      const query = s.booked ? s.areaName : `${s.areaName}, ${leg.city}`;
-      const located = await deps.provider.geocode(query, leg.country).catch(() => null);
+      const hotel = s.booked ? matchStay(s.areaName, hotels) : undefined;
+      const located = hotel?.location ?? (await deps.provider.geocode(s.booked ? s.areaName : `${s.areaName}, ${leg.city}`, leg.country).catch(() => null));
       return {
         areaName: s.areaName,
         center: located ?? (stopsThere.length ? centroid(stopsThere) : leg.center),

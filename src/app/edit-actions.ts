@@ -1,11 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { EditRequest, type Trip } from "@/lib/domain/schemas";
+import { BookedStay, EditRequest, type Trip, tripLegs } from "@/lib/domain/schemas";
 import { enqueue } from "@/lib/jobs/queue";
 import { getTripEditor } from "@/lib/llm/trip-editor";
-import { EditError, editScope } from "@/lib/planner/ai-edit";
-import { QuotaExceededError } from "@/lib/quota/quota";
+import { resolveProvider } from "@/lib/maps/registry";
+import { stayNights } from "@/lib/planner/booked-stays";
+import { EditError, editScope, stayUnits } from "@/lib/planner/ai-edit";
+import { type AiAction, confirmCopy, QuotaExceededError, refundUnits, remaining, reserveUnits } from "@/lib/quota/quota";
 import { currentUserId } from "@/lib/session/user";
 import { requestStores } from "@/lib/store";
 import { supabaseEnv } from "@/lib/supabase/env";
@@ -27,6 +29,35 @@ async function ownTrip(tripId: string) {
   return { userId, trip: trip as Trip & { plan: NonNullable<Trip["plan"]> }, ...stores };
 }
 
+/** Where a booked hotel is, and what adding it costs: 1 AI edit near Jom's suggested area, else 5. */
+async function priceStay(trip: Trip & { plan: NonNullable<Trip["plan"]> }, stay: BookedStay) {
+  const nights = stayNights(stay, trip.plan.days.map((d) => d.date));
+  const legs = tripLegs(trip.preferences);
+  const leg = legs.findLast((l) => l.firstDay <= (nights[0] ?? 1)) ?? legs[0];
+  const at = await resolveProvider(leg.country).provider.geocode(stay.name, leg.country).catch(() => null);
+  if (!at) throw new EditError(`Jom couldn't find ${stay.name} on the map. Try its full name or address.`);
+  return stayUnits(trip.plan, stay, at);
+}
+
+export type StayQuote = { error?: string; units?: number; nearKm?: number | null; confirm?: { title: string; detail: string; allowed: boolean } };
+
+/** Shown on the cost sheet before adding a hotel: finds it on the map and says what it costs. Free. */
+export async function quoteStay(tripId: string, input: unknown): Promise<StayQuote> {
+  const parsed = BookedStay.safeParse(input);
+  if (!parsed.success) return { error: "Please enter the hotel's name and dates." };
+  if (parsed.data.checkOut <= parsed.data.checkIn) return { error: "Check-out must be after check-in." };
+  const own = await ownTrip(tripId);
+  if ("error" in own) return own;
+  try {
+    editScope(own.trip.plan, { kind: "add_stay", stay: parsed.data });
+    const { units, nearKm } = await priceStay(own.trip, parsed.data);
+    return { units, nearKm, confirm: confirmCopy("add_stay", await own.quota.snapshot(own.userId), units) };
+  } catch (e) {
+    if (e instanceof EditError) return { error: e.message };
+    throw e;
+  }
+}
+
 const isRunning = (t: Trip) => t.edit?.status === "running" && Date.now() - Date.parse(t.edit.createdAt) < STUCK_MS;
 
 /**
@@ -46,26 +77,31 @@ export async function requestEdit(tripId: string, input: unknown): Promise<EditA
   if (env.enabled && !env.secretKey) return { error: "Jom is not fully set up yet (SUPABASE_SECRET_KEY is missing)." };
 
   let days: number[];
+  let units = 1;
   try {
     days = editScope(trip.plan, parsed.data);
+    if (parsed.data.kind === "add_stay") units = (await priceStay(trip, parsed.data.stay)).units;
   } catch (e) {
     if (e instanceof EditError) return { error: e.message };
     throw e;
   }
   const editId = crypto.randomUUID();
+  const action: AiAction = parsed.data.kind === "add_stay" ? "add_stay" : "edit_plan";
+  const tooFew = { error: units > 1 ? `This uses ${units} AI edits, and you don't have that many left this month.` : "You have used all your AI edits this month." };
+  if (remaining(await quota.snapshot(userId), "aiEdits") < units) return tooFew;
   try {
-    await quota.reserve(userId, "edit_plan", editId);
+    await reserveUnits(quota, userId, action, editId, units);
   } catch (e) {
-    if (e instanceof QuotaExceededError) return { error: "You have used all your AI edits this month." };
+    if (e instanceof QuotaExceededError) return tooFew;
     throw e;
   }
   try {
     await trips.update(tripId, {
-      edit: { id: editId, status: "running", request: parsed.data, days, createdAt: new Date().toISOString(), changes: [], summary: "" },
+      edit: { id: editId, status: "running", request: parsed.data, days, units, createdAt: new Date().toISOString(), changes: [], summary: "" },
     });
   } catch (e) {
     // For example, the AI edits migration has not been run yet: give the edit back.
-    await quota.refund(userId, editId).catch(() => {});
+    await refundUnits(quota, userId, editId, units).catch(() => {});
     console.error("[edit] could not start", e);
     return { error: "Jom couldn't start this edit, so it was not counted. Please try again later." };
   }

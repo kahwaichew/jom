@@ -4,7 +4,7 @@ import { CuratedProvider } from "@/lib/maps/providers/curated";
 import { resolveProvider } from "@/lib/maps/registry";
 import type { MapProvider } from "@/lib/maps/types";
 import { EditError, editWithClaude } from "@/lib/planner/ai-edit";
-import type { QuotaStore } from "@/lib/quota/quota";
+import { type QuotaStore, refundUnits } from "@/lib/quota/quota";
 import type { CityPoolStore } from "@/lib/spots/store";
 import { type CityPool, cityKey } from "@/lib/spots/types";
 import type { TripRepository } from "@/lib/store/trips";
@@ -50,7 +50,7 @@ export async function runEditPlanJob(tripId: string, editId: string, deps: Deps)
     const message = e instanceof EditError ? e.message : "Something went wrong with this edit.";
     console.error(`[edit ${editId}] failed`, e);
     await trips.update(tripId, { edit: { ...edit, status: "failed", error: `${message} Your AI edit was not used.` } });
-    await quota.refund(trip.ownerId, editId);
+    await refundUnits(quota, trip.ownerId, editId, edit.units);
   }
 }
 

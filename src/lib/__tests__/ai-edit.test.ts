@@ -4,8 +4,9 @@ import { type Place, Plan, type PlanStop, Trip, TripPreferences } from "@/lib/do
 import { runEditPlanJob } from "@/lib/jobs/edit-plan";
 import type { TripEditor, TripEditorInput, TripEditorOutput } from "@/lib/llm/trip-editor";
 import { CuratedProvider } from "@/lib/maps/providers/curated";
-import { describeRequest, EditError, editScope, editWithClaude } from "@/lib/planner/ai-edit";
-import { MemoryQuotaStore } from "@/lib/quota/quota";
+import { DemoTripEditor } from "@/lib/llm/trip-editor";
+import { describeRequest, EditError, editScope, editWithClaude, stayUnits } from "@/lib/planner/ai-edit";
+import { confirmCopy, MemoryQuotaStore, reserveUnits } from "@/lib/quota/quota";
 import { MemoryCityPoolStore } from "@/lib/spots/store";
 import { MemoryTripRepository } from "@/lib/store/trips";
 
@@ -28,7 +29,7 @@ const plan = Plan.parse({
 
 type DraftStop = TripEditorOutput["days"][number]["stops"][number];
 const draft = (placeId: string, name: string, start: string, end: string): DraftStop => ({
-  placeId, name, category: "sight", kind: "visit", start, end, travelMin: 10, travelMode: "transit", note: `Note ${name}`,
+  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "transit", note: `Note ${name}`,
 });
 const fakeEditor = (make: (input: TripEditorInput) => TripEditorOutput, seen: TripEditorInput[] = []): TripEditor => ({
   name: "fake",
@@ -72,8 +73,8 @@ describe("editWithClaude", () => {
       () => ({
         // Claude drops the kept stop, adds a real café and a made-up place, and tries to rewrite Day 2 too.
         days: [
-          { day: 1, theme: "Slow Old Tokyo", city: "Tokyo", notes: ["Cafés open at 10."], stops: [draft("", "Real Café", "10:00", "11:00"), draft("", "Made-up Bar", "12:30", "13:00")] },
-          { day: 2, theme: "Should not change", city: "Tokyo", notes: [], stops: [] },
+          { day: 1, theme: "Slow Old Tokyo", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: ["Cafés open at 10."], stops: [draft("", "Real Café", "10:00", "11:00"), draft("", "Made-up Bar", "12:30", "13:00")] },
+          { day: 2, theme: "Should not change", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], stops: [] },
         ],
         changes: [
           { day: 1, change: "replaced", name: "Real Café", reason: "Slower start" },
@@ -100,7 +101,7 @@ describe("editWithClaude", () => {
 
   it("does not let an edit reuse a place from a day it cannot change", async () => {
     const editor = fakeEditor(() => ({
-      days: [{ day: 1, theme: "", city: "Tokyo", notes: [], stops: [draft(c.providerPlaceId, c.name, "09:00", "10:00"), draft(b.providerPlaceId, b.name, "11:00", "12:00")] }],
+      days: [{ day: 1, theme: "", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], stops: [draft(c.providerPlaceId, c.name, "09:00", "10:00"), draft(b.providerPlaceId, b.name, "11:00", "12:00")] }],
       changes: [],
       summary: "",
     }));
@@ -110,7 +111,7 @@ describe("editWithClaude", () => {
 
   it("fails when nothing changed, so the edit is refunded", async () => {
     const editor = fakeEditor(() => ({
-      days: [{ day: 2, theme: "New Tokyo", city: "Tokyo", notes: [], stops: [draft(c.providerPlaceId, c.name, "09:00", "11:00")] }],
+      days: [{ day: 2, theme: "New Tokyo", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], stops: [draft(c.providerPlaceId, c.name, "09:00", "11:00")] }],
       changes: [],
       summary: "Day 2 already has plenty of time there.",
     }));
@@ -134,7 +135,7 @@ describe("edit-plan job", () => {
   it("leaves a proposal to preview and keeps the AI edit used", async () => {
     const s = await setup();
     const editor = fakeEditor(() => ({
-      days: [{ day: 1, theme: "Old Tokyo", city: "Tokyo", notes: [], stops: [draft(b.providerPlaceId, b.name, "11:00", "12:00")] }],
+      days: [{ day: 1, theme: "Old Tokyo", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], stops: [draft(b.providerPlaceId, b.name, "11:00", "12:00")] }],
       changes: [{ day: 1, change: "removed", name: a.name, reason: "You asked" }],
       summary: `Removed ${a.name}.`,
     }));
@@ -154,5 +155,46 @@ describe("edit-plan job", () => {
     expect(trip?.edit).toMatchObject({ status: "failed" });
     expect(trip?.edit?.error).toContain("not used");
     expect((await s.quota.snapshot("u1")).used.aiEdits).toBe(0);
+  });
+});
+
+describe("adding a booked hotel", () => {
+  const stay = { name: "Hotel Gracery Shinjuku", checkIn: "2027-03-15", checkOut: "2027-03-16" }; // night of Day 1, out on Day 2
+  const near = { lat: a.location.lat + 0.005, lng: a.location.lng }; // ~0.6 km from the suggested area
+  const far = { lat: a.location.lat + 0.1, lng: a.location.lng }; // ~11 km
+
+  it("touches the nights and the check-out day, and costs 1 near Jom's area or 5 further away", () => {
+    expect(editScope(plan, { kind: "add_stay", stay })).toEqual([1, 2]);
+    expect(() => editScope(plan, { kind: "add_stay", stay: { ...stay, checkIn: "2027-04-01", checkOut: "2027-04-02" } })).toThrow(/not part of this trip/);
+    expect(stayUnits(plan, stay, near).units).toBe(1);
+    expect(stayUnits(plan, stay, far)).toMatchObject({ units: 5, nearKm: 11.1 });
+  });
+
+  it("adds check-in and check-out stops and makes the hotel the stay for its nights", async () => {
+    const provider = Object.assign(new CuratedProvider(), { geocode: async () => near });
+    const result = await editWithClaude(prefs, plan, { kind: "add_stay", stay }, [1, 2], { provider, curated: new CuratedProvider(), editor: new DemoTripEditor(), spotPools: [] });
+    const [day1, day2] = result.proposal.days;
+    expect(day1.stops.at(-1)).toMatchObject({ kind: "stay", stayAction: "check_in", place: { name: stay.name, location: near } });
+    expect(day2.stops[0]).toMatchObject({ kind: "stay", stayAction: "check_out" });
+    expect(result.proposal.stays).toEqual([
+      expect.objectContaining({ areaName: stay.name, booked: true, days: [1], center: near }),
+      expect.objectContaining({ areaName: "Shinjuku", days: [2] }),
+    ]);
+  });
+
+  it("fails without charging when the hotel is not on the map", async () => {
+    const provider = Object.assign(new CuratedProvider(), { geocode: async () => null });
+    await expect(editWithClaude(prefs, plan, { kind: "add_stay", stay }, [1, 2], { provider, curated: new CuratedProvider(), editor: new DemoTripEditor(), spotPools: [] })).rejects.toThrow(/couldn't find/);
+  });
+
+  it("reserves all 5 AI edits or none, and the cost sheet says so", async () => {
+    const quota = new MemoryQuotaStore();
+    for (let i = 0; i < 7; i++) await quota.reserve("u1", "edit_plan", `e${i}`);
+    expect(confirmCopy("add_stay", await quota.snapshot("u1"), 5)).toMatchObject({ allowed: false });
+    await expect(reserveUnits(quota, "u1", "add_stay", "stay1", 5)).rejects.toThrow();
+    expect((await quota.snapshot("u1")).used.aiEdits).toBe(7);
+    await reserveUnits(quota, "u1", "add_stay", "stay2", 1);
+    expect((await quota.snapshot("u1")).used.aiEdits).toBe(8);
+    expect(confirmCopy("add_stay", await quota.snapshot("u1"), 1).detail).toContain("Uses 1 of your 10 free AI edits");
   });
 });

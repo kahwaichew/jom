@@ -11,7 +11,8 @@ export type EditorStop = {
   placeId: string;
   name: string;
   category: string;
-  kind: "visit" | "meal";
+  kind: "visit" | "meal" | "stay";
+  stayAction?: "check_in" | "check_out";
   start: string;
   end: string;
   travelMin?: number;
@@ -34,6 +35,8 @@ export type TripEditorInput = {
   plan: { day: number; date: string; weekday: string; city: string; theme: string; notes: string[]; stops: EditorStop[] }[];
   stays: { areaName: string; days: number[]; booked?: boolean }[];
   bookedStays: BookedStay[];
+  /** A hotel the traveller just booked, with where it is: the reason for this edit. */
+  newStay?: { name: string; checkIn: string; checkOut: string; lat: number; lng: number; nights: number[] };
   tickets: Ticket[];
   /** Real places not in the plan yet that may be added: famous spots, day trips and places to eat nearby. */
   places: PlannerPlace[];
@@ -120,37 +123,63 @@ export class AnthropicTripEditor implements TripEditor {
 
 /**
  * A stand-in for local demos without a key (JOM_DEMO_EDITS=1): removes the
- * named stop for "Remove", otherwise gives the named (or first) stop 30 more
- * minutes and pushes the rest of the day back.
+ * named stop for "Remove", adds check-in and check-out stops for a new hotel,
+ * otherwise gives the named (or first) stop 30 more minutes and pushes the
+ * rest of the day back.
  */
 export class DemoTripEditor implements TripEditor {
   readonly name = "demo";
   async edit(input: TripEditorInput) {
     const named = input.request.match(/"([^"]+)"/)?.[1];
     const removing = input.request.startsWith("Remove");
+    const hotel = input.newStay;
     const changes: TripEditorOutput["changes"] = [];
+    const toDraft = (s: EditorStop, start = s.start, end = s.end): DraftStop => ({
+      placeId: s.placeId, name: s.name, category: s.category as DraftStop["category"], kind: s.kind, stayAction: s.stayAction ?? "none", start, end,
+      travelMin: s.travelMin ?? 0, travelMode: (s.travelMode ?? "walk") as DraftStop["travelMode"], note: s.note ?? "",
+    });
     const days = input.plan
       .filter((d) => input.editableDays.includes(d.day))
       .map((d) => {
-        let shift = 0;
-        const target = d.stops.find((s) => s.name === named) ?? d.stops.find((s) => !s.kept);
-        const stops = d.stops.flatMap((s) => {
-          if (s === target && removing) {
-            changes.push({ day: d.day, change: "removed", name: s.name, reason: "You asked to take it off." });
-            return [];
+        let stops: DraftStop[];
+        if (hotel) {
+          stops = d.stops.map((s) => toDraft(s));
+          const stay = (stayAction: "check_in" | "check_out", start: string, end: string): DraftStop => ({
+            placeId: "", name: hotel.name, category: "sight", kind: "stay", stayAction, start, end, travelMin: 15, travelMode: "taxi",
+            note: stayAction === "check_in" ? "Check in and drop your bags." : "Check out and leave your bags at the front desk if needed.",
+          });
+          if (d.date === hotel.checkIn) {
+            stops.push(stay("check_in", "15:00", "15:30"));
+            changes.push({ day: d.day, change: "added", name: `${hotel.name} check-in`, reason: "Your hotel is now part of the day." });
           }
-          const start = addMin(s.start, shift);
-          if (s === target) shift += 30;
-          const end = addMin(s.end, shift);
-          if (s === target) changes.push({ day: d.day, change: "retimed", name: s.name, reason: "30 more minutes here; later stops start a bit later." });
-          return [{ placeId: s.placeId, name: s.name, category: s.category as DraftStop["category"], kind: s.kind, start, end, travelMin: s.travelMin ?? 0, travelMode: (s.travelMode ?? "walk") as DraftStop["travelMode"], note: s.note ?? "" }];
-        });
-        return { day: d.day, theme: d.theme, city: d.city, notes: d.notes, stops };
+          if (d.date === hotel.checkOut) {
+            stops.unshift(stay("check_out", "08:30", "09:00"));
+            changes.push({ day: d.day, change: "added", name: `${hotel.name} check-out`, reason: "Check out before the day starts." });
+          }
+          stops.sort((a, b) => a.start.localeCompare(b.start));
+        } else {
+          let shift = 0;
+          const target = d.stops.find((s) => s.name === named) ?? d.stops.find((s) => !s.kept);
+          stops = d.stops.flatMap((s) => {
+            if (s === target && removing) {
+              changes.push({ day: d.day, change: "removed", name: s.name, reason: "You asked to take it off." });
+              return [];
+            }
+            const start = addMin(s.start, shift);
+            if (s === target) shift += 30;
+            const end = addMin(s.end, shift);
+            if (s === target) changes.push({ day: d.day, change: "retimed", name: s.name, reason: "30 more minutes here; later stops start a bit later." });
+            return [toDraft(s, start, end)];
+          });
+        }
+        return { day: d.day, theme: d.theme, city: d.city, notes: d.notes, stops, returnMin: 20, returnMode: "taxi" as const };
       });
-    return {
-      output: { days, changes, summary: removing ? `Took ${named} off and kept the rest of the day as it was.` : "Gave you more time and moved the rest of the day back." },
-      usage: { model: "demo", inputTokens: 0, outputTokens: 0, costUsd: 0 },
-    };
+    const summary = hotel
+      ? `Added ${hotel.name}: check-in and check-out are in your days now.`
+      : removing
+        ? `Took ${named} off and kept the rest of the day as it was.`
+        : "Gave you more time and moved the rest of the day back.";
+    return { output: { days, changes, summary }, usage: { model: "demo", inputTokens: 0, outputTokens: 0, costUsd: 0 } };
   }
 }
 type DraftStop = TripEditorOutput["days"][number]["stops"][number];
