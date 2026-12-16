@@ -49,10 +49,13 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
           <input
             name="url"
             inputMode="url"
-            placeholder="Paste a RedNote or Instagram share link"
+            placeholder="Paste what the Share button copies"
             className="mt-1.5 h-11 w-full rounded-xl bg-mist px-3 text-sm outline-none ring-1 ring-line focus:ring-2 focus:ring-forest"
           />
         </label>
+        <p className="text-xs text-mute">
+          Jom can&apos;t open the post, so add screenshots of it or copy its caption. The link takes you back to it later.
+        </p>
         <label className="block">
           <span className="text-sm font-bold">Caption or notes</span>
           <textarea
@@ -186,7 +189,9 @@ function ImportResult({ result }: { result: ImportState }) {
         ))}
         {!saved.length && !already.length && !missing.length && (
           <li className="text-mute">
-            Jom didn&apos;t spot any places in that post.
+            {result.onlyTitle
+              ? "The share link only carries the post's title, which doesn't name a place. Add screenshots of the post (or its caption) with the link and try again."
+              : "Jom didn't spot any places in that post."}
           </li>
         )}
       </ul>

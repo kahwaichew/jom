@@ -12,7 +12,9 @@ import {
   MAX_IMAGES,
   MONTHLY_IMPORTS,
   SOURCE_LABEL,
+  shareTitle,
   sourceKindOf,
+  stripShareBoilerplate,
 } from "@/lib/saved/types";
 import { currentUserId } from "@/lib/session/user";
 import { savedStore } from "@/lib/store";
@@ -24,6 +26,8 @@ export type ImportState = {
   already?: string[];
   notFound?: { name: string; city: string }[];
   from?: string;
+  /** Only the share title was given: if nothing was found, suggest screenshots. */
+  onlyTitle?: boolean;
 };
 
 /**
@@ -41,7 +45,9 @@ export async function importSaved(form: FormData): Promise<ImportState> {
     ? (findUrl(linkField) ??
       (linkField.startsWith("http") ? linkField : undefined))
     : findUrl(pasted);
-  const text = pasted.replace(url ?? "\u0000", "").trim();
+  // Share-button text in either box keeps its title (often the only words a share gives).
+  const title = linkField ? shareTitle(linkField, url) : "";
+  const text = [title, stripShareBoilerplate(pasted, url)].filter(Boolean).join("\n");
   const cityHint =
     String(form.get("city") ?? "")
       .trim()
@@ -63,7 +69,7 @@ export async function importSaved(form: FormData): Promise<ImportState> {
   if (!files.length && text.length < 3) {
     return {
       error: url
-        ? "Jom doesn't open RedNote or Instagram links itself. Paste the post's caption or add screenshots of it, and keep the link so you can go back to the post."
+        ? "A share link alone doesn't say which places are in the post, and Jom doesn't open RedNote or Instagram itself. Add screenshots of the post (or copy its caption) with the link, and Jom will find the places."
         : "Paste a caption or a few place names, or add screenshots.",
     };
   }
@@ -126,6 +132,7 @@ export async function importSaved(form: FormData): Promise<ImportState> {
         .map((f) => f.place.name),
       notFound: result.notFound,
       from: SOURCE_LABEL[kind],
+      onlyTitle: images.length === 0 && pasted.trim() === "" && Boolean(title),
     };
   } catch (e) {
     console.error(`[import ${importId}] failed`, e);
