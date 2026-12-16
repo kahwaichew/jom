@@ -114,8 +114,8 @@ export async function undoEdit(tripId: string): Promise<EditActionState> {
   return {};
 }
 
-/** Pins or unpins a stop so AI edits leave it alone. Free. */
-export async function toggleKeep(tripId: string, stopId: string): Promise<EditActionState> {
+/** Pins or unpins a stop so AI edits leave it alone. Free. Sets the state given, so a double tap can't flip it back. */
+export async function toggleKeep(tripId: string, stopId: string, kept: boolean): Promise<EditActionState> {
   const own = await ownTrip(tripId);
   if ("error" in own) return own;
   const { trip, trips } = own;
@@ -126,7 +126,7 @@ export async function toggleKeep(tripId: string, stopId: string): Promise<EditAc
     stops: d.stops.map((s) => {
       if (s.id !== stopId) return s;
       found = true;
-      return { ...s, kept: !s.kept || undefined };
+      return { ...s, kept: kept || undefined };
     }),
   }));
   if (!found) return { error: "That stop is no longer in the plan." };

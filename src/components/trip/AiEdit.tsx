@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { ArrowRightLeft, Clock, MoreHorizontal, Pin, PinOff, RefreshCw, Sparkles, Trash2, Undo2 } from "lucide-react";
-import { applyEdit, discardEdit, toggleKeep, undoEdit } from "@/app/edit-actions";
+import { applyEdit, discardEdit, undoEdit } from "@/app/edit-actions";
 import type { EditRequest, PendingEdit, Plan, PlanStop } from "@/lib/domain/schemas";
 import { Spinner } from "@/components/ui/Spinner";
 import { AutoRefresh } from "./AutoRefresh";
@@ -146,23 +146,22 @@ export function AskJom({ day, disabled, onAsk }: { day: number; disabled: boolea
 
 /** The ⋯ menu on a stop: Keep is free, the rest use 1 AI edit each. */
 export function StopMenu({
-  tripId,
   stop,
   plan,
   disabled,
   onEdit,
+  onKeep,
 }: {
-  tripId: string;
   stop: PlanStop;
   plan: Plan;
   disabled: boolean;
   onEdit: (edit: PaidEdit) => void;
+  /** Pins or unpins the stop. Free; the plan updates at once. */
+  onKeep: (stopId: string, kept: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"menu" | "replace" | "move">("menu");
   const [hint, setHint] = useState("");
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
   const name = stop.place.name;
   const close = () => {
     setOpen(false);
@@ -195,14 +194,10 @@ export function StopMenu({
                 type="button"
                 role="menuitem"
                 className={item}
-                disabled={pending}
-                onClick={() =>
-                  start(async () => {
-                    const r = await toggleKeep(tripId, stop.id);
-                    setError(r.error ?? null);
-                    if (!r.error) close();
-                  })
-                }
+                onClick={() => {
+                  close();
+                  onKeep(stop.id, !stop.kept);
+                }}
               >
                 {stop.kept ? <PinOff className="size-4" /> : <Pin className="size-4" />}
                 {stop.kept ? "Unkeep" : "Keep"} <span className="ml-auto text-xs font-medium text-mute">free</span>
@@ -225,7 +220,6 @@ export function StopMenu({
               <button type="button" role="menuitem" className={item} onClick={() => paid({ request: { kind: "more_time", stopId: stop.id }, label: `More time at ${name}` })}>
                 <Clock className="size-4" /> More time here <Cost />
               </button>
-              {error && <p className="px-2.5 py-1 text-xs font-semibold text-coral-text">{error}</p>}
             </>
           )}
           {step === "replace" && (
