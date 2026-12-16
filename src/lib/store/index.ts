@@ -6,6 +6,7 @@ import { createRequestClient, createSystemClient } from "@/lib/supabase/server";
 import { memoryCityPoolStore, SupabaseCityPoolStore, type CityPoolStore } from "@/lib/spots/store";
 import { SupabaseTripRepository } from "./supabase-trips";
 import { memoryTripRepository, type TripRepository } from "./trips";
+import { memorySavedStore, type SavedStore, SupabaseSavedStore } from "@/lib/saved/store";
 
 export type Stores = { trips: TripRepository; quota: QuotaStore };
 
@@ -32,4 +33,17 @@ export function systemStores(): Stores {
 export function cityPoolStore(): CityPoolStore {
   if (!isSupabaseEnabled()) return memoryCityPoolStore();
   return new SupabaseCityPoolStore(createSystemClient());
+}
+
+/** Saved places as the signed-in user; the shared extraction cache is written with the secret key. */
+export async function savedStore(): Promise<SavedStore> {
+  if (!isSupabaseEnabled()) return memorySavedStore();
+  const db = await createRequestClient();
+  return new SupabaseSavedStore(db, supabaseEnv().secretKey ? createSystemClient() : undefined);
+}
+
+/** Saved places for background jobs (planning), which filter by owner in code. */
+export function systemSavedStore(): SavedStore {
+  if (!isSupabaseEnabled()) return memorySavedStore();
+  return new SupabaseSavedStore(createSystemClient());
 }

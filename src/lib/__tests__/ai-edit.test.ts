@@ -119,6 +119,37 @@ describe("editWithClaude", () => {
   });
 });
 
+describe("add a place", () => {
+  const deps = (editor: TripEditor) => ({ provider: new CuratedProvider(), curated: new CuratedProvider(), editor, spotPools: [] });
+
+  it("scopes to the chosen day, or every day, and refuses a place already in the trip", () => {
+    expect(editScope(plan, { kind: "add_place", place: d, day: 2 })).toEqual([2]);
+    expect(editScope(plan, { kind: "add_place", place: d })).toEqual([1, 2]);
+    expect(() => editScope(plan, { kind: "add_place", place: a })).toThrow(/already in this trip/);
+    expect(describeRequest(plan, { kind: "add_place", place: d, day: 2 })).toContain(`Add "${d.name}" (placeId ${d.providerPlaceId}`);
+  });
+
+  it("offers the picked place to Claude and marks it as the traveller's", async () => {
+    const seen: TripEditorInput[] = [];
+    const editor = fakeEditor(
+      () => ({
+        days: [{ day: 2, theme: "New Tokyo", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], stops: [draft(c.providerPlaceId, c.name, "09:00", "11:00"), draft(d.providerPlaceId, d.name, "11:30", "13:00")] }],
+        changes: [{ day: 2, change: "added", name: d.name, reason: "You picked it." }],
+        summary: "Added it.",
+      }),
+      seen,
+    );
+    const result = await editWithClaude(prefs, plan, { kind: "add_place", place: d, day: 2 }, [2], deps(editor));
+    expect(seen[0].places.find((p) => p.id === d.providerPlaceId)).toMatchObject({ source: "saved", name: d.name });
+    expect(result.proposal.days[1].stops.find((s) => s.place.providerPlaceId === d.providerPlaceId)).toMatchObject({ origin: "saved", start: "11:30" });
+  });
+
+  it("works with the demo editor", async () => {
+    const result = await editWithClaude(prefs, plan, { kind: "add_place", place: d, day: 1 }, [1], deps(new DemoTripEditor()));
+    expect(result.proposal.days[0].stops.map((s) => s.place.name)).toContain(d.name);
+  });
+});
+
 describe("edit-plan job", () => {
   const setup = async () => {
     const trips = new MemoryTripRepository();

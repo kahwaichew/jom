@@ -3,7 +3,7 @@ import { getPlanWriter } from "@/lib/llm";
 import { getTripPlanner } from "@/lib/llm/trip-planner";
 import { resolveProvider } from "@/lib/maps/registry";
 import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
-import { cityPoolStore, systemStores } from "@/lib/store";
+import { cityPoolStore, systemSavedStore, systemStores } from "@/lib/store";
 import { ensureCityPool } from "./build-city-pool";
 
 const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
@@ -33,8 +33,21 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
         }),
       })),
     );
+    // The traveller's saved places in the trip's cities must be in the plan.
+    const saved = systemSavedStore();
+    const savedPlaces = (
+      await Promise.all(
+        tripLegs(trip.preferences).map((leg) =>
+          saved.forCity(trip.ownerId, leg.city, leg.country).catch((e: unknown) => {
+            log("saved places unavailable", { city: leg.city, error: e instanceof Error ? e.message : e });
+            return [];
+          }),
+        ),
+      )
+    ).flatMap((list) => list.map((s) => s.place));
+    log("saved places", { count: savedPlaces.length });
     const { plan, usage } = await generatePlan(
-      { prefs: trip.preferences, spotPool: spotPools[0].spots, spotPools },
+      { prefs: trip.preferences, spotPool: spotPools[0].spots, spotPools, savedPlaces },
       {
         provider,
         writer: getPlanWriter(),

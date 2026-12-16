@@ -9,6 +9,7 @@ import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
 import { splitNotes } from "@/lib/plan-notes";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
+import { AddPlace, type SavedForTrip } from "./AddPlace";
 import { AddStay, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
 import { dayColor } from "./day-colors";
 import { PlaceIcon } from "./PlaceIcon";
@@ -30,9 +31,13 @@ type Props = {
   canUndo?: boolean;
   /** Cost sheet copy for 1 AI edit. Without it, AI edits are hidden. */
   editConfirm?: { title: string; detail: string; allowed: boolean };
+  /** The traveller's saved places in this trip's cities that are not in the plan yet. */
+  saved?: SavedForTrip[];
+  /** The trip's cities with their first day, to search the right one. */
+  legs?: { city: string; country: string; firstDay: number }[];
 };
 
-export function PlanView({ tripId, plan: fromServer, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm }: Props) {
+export function PlanView({ tripId, plan: fromServer, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm, saved: savedPlaces = [], legs = [] }: Props) {
   const [day, setDay] = useState<number | "all">(mode === "map" ? "all" : initialDay);
   const [paid, setPaid] = useState<PaidEdit | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
@@ -78,6 +83,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
   const plan = previewing?.proposal ?? saved;
   const busy = Boolean(edit && edit.status !== "failed");
   const current = plan.days.find((d) => d.day === day) ?? plan.days[0];
+  const leg = legs.findLast((l) => l.firstDay <= current.day) ?? legs[0];
   // Where the day starts (last night's stay) and ends (tonight's). The card shows tonight's, or last night's on the last day.
   const morningStay = plan.stays.find((s) => s.days.includes(current.day - 1));
   const tonightStay = plan.stays.find((s) => s.days.includes(current.day));
@@ -211,6 +217,14 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
         {editConfirm && !previewing && (
           <>
             <AskJom day={current.day} disabled={busy} onAsk={setPaid} />
+            <AddPlace
+              day={current.day}
+              city={leg?.city ?? current.city ?? ""}
+              country={leg?.country ?? country}
+              saved={savedPlaces.filter((s) => !leg || s.city.toLowerCase() === leg.city.toLowerCase())}
+              disabled={busy}
+              onAdd={setPaid}
+            />
             {canUndo && (
               <div className="flex justify-end">
                 <UndoButton tripId={tripId} disabled={busy} />

@@ -213,6 +213,8 @@ export const EditRequest = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("more_time"), stopId: z.string() }),
   /** A hotel booked after the plan was made: Claude fits the days around it (costs more, see ACTION_UNITS). */
   z.object({ kind: z.literal("add_stay"), stay: BookedStay }),
+  /** A place the traveller picked (from Saved or a map search): Claude fits it in. No day: Claude picks the best one. */
+  z.object({ kind: z.literal("add_place"), place: z.lazy(() => Place), day: z.number().int().min(1).optional() }),
 ]);
 export type EditRequest = z.infer<typeof EditRequest>;
 
