@@ -1,6 +1,11 @@
 import type { LatLng, Place, PlaceCategory } from "@/lib/domain/schemas";
 import { estimateTravel } from "../geo";
-import type { MapProvider, RouteMode, RouteResult, SearchPlacesInput } from "../types";
+import type {
+  MapProvider,
+  RouteMode,
+  RouteResult,
+  SearchPlacesInput,
+} from "../types";
 
 const CATEGORY_QUERY: Record<PlaceCategory, string> = {
   food: "맛집",
@@ -14,12 +19,28 @@ const CATEGORY_QUERY: Record<PlaceCategory, string> = {
   viewpoint: "전망대",
 };
 
-type NaverItem = { title: string; link: string; category: string; roadAddress: string; mapx: string; mapy: string };
+type NaverItem = {
+  title: string;
+  link: string;
+  category: string;
+  roadAddress: string;
+  mapx: string;
+  mapy: string;
+};
+
+/** NAVER API HUB (NAVER Cloud). The old openapi.naver.com Search API stopped issuing keys on 31 Jul 2026. */
+const LOCAL_SEARCH_URL = "https://naverapihub.apigw.ntruss.com/search/v1/local";
+
+/** NAVER gives WGS-84 either in degrees or scaled by 1e7 (older Search API); accept both. */
+export function naverCoord(v: string): number {
+  const n = Number(v);
+  return Math.abs(n) > 1000 ? n / 1e7 : n;
+}
 
 /**
- * NAVER adapter for South Korea. Place search uses the NAVER Search API (local),
- * which returns at most 5 results per call and WGS-84 coordinates scaled by 1e7.
- * Directions (NAVER Cloud Maps) come later; routes use the local estimate.
+ * NAVER adapter for South Korea. Place search uses NAVER API HUB local search,
+ * which returns at most 5 results per call. Keys are the HUB Application's
+ * Client ID and Client Secret. Routes use the local estimate for now.
  */
 export class NaverProvider implements MapProvider {
   readonly id = "naver" as const;
@@ -30,11 +51,21 @@ export class NaverProvider implements MapProvider {
 
   async searchPlaces(input: SearchPlacesInput): Promise<Place[]> {
     const query = `${input.city} ${input.query ?? CATEGORY_QUERY[input.category]}`;
-    const params = new URLSearchParams({ query, display: "5", sort: "comment" });
-    const res = await fetch(`https://openapi.naver.com/v1/search/local.json?${params}`, {
-      headers: { "X-Naver-Client-Id": this.clientId, "X-Naver-Client-Secret": this.clientSecret },
+    const params = new URLSearchParams({
+      query,
+      display: "5",
+      sort: "comment",
     });
-    if (!res.ok) throw new Error(`NAVER local search failed: ${res.status}`);
+    const res = await fetch(`${LOCAL_SEARCH_URL}?${params}`, {
+      headers: {
+        "X-NCP-APIGW-API-KEY-ID": this.clientId,
+        "X-NCP-APIGW-API-KEY": this.clientSecret,
+      },
+    });
+    if (!res.ok)
+      throw new Error(
+        `NAVER local search failed: ${res.status} ${(await res.text()).slice(0, 200)}`,
+      );
     const json = (await res.json()) as { items?: NaverItem[] };
     return (json.items ?? []).map((it) => {
       const name = it.title.replace(/<[^>]+>/g, "");
@@ -44,7 +75,7 @@ export class NaverProvider implements MapProvider {
         name,
         localName: name,
         category: input.category,
-        location: { lat: Number(it.mapy) / 1e7, lng: Number(it.mapx) / 1e7 },
+        location: { lat: naverCoord(it.mapy), lng: naverCoord(it.mapx) },
         area: it.roadAddress,
         tags: [],
       };
@@ -58,11 +89,15 @@ export class NaverProvider implements MapProvider {
 
   async route(from: LatLng, to: LatLng, mode: RouteMode): Promise<RouteResult> {
     const est = estimateTravel(from, to);
-    return { minutes: est.minutes, meters: est.meters, mode: mode === "drive" ? "drive" : est.mode === "walk" ? "walk" : "transit" };
+    return {
+      minutes: est.minutes,
+      meters: est.meters,
+      mode:
+        mode === "drive" ? "drive" : est.mode === "walk" ? "walk" : "transit",
+    };
   }
 
   async geocode(): Promise<LatLng | null> {
     return null;
   }
-
 }

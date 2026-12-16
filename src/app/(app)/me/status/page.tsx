@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { CircleCheck, CircleX } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CardSkeleton } from "@/components/ui/Skeleton";
-import { type Check, checkClaude, configChecks } from "@/lib/health";
+import { type Check, checkClaude, mapChecks } from "@/lib/health";
 import { SupabaseQuotaStore } from "@/lib/quota/supabase-quota";
 import { currentViewer } from "@/lib/session/user";
 import { isSupabaseEnabled } from "@/lib/supabase/env";
@@ -26,7 +26,7 @@ export default function StatusPage() {
 async function Checks() {
   const viewer = await currentViewer();
   if (!viewer) return null;
-  const checks = [await checkClaude(), await limitsCheck(viewer.id, viewer.email), ...configChecks()];
+  const checks = [await checkClaude(), await limitsCheck(viewer.id, viewer.email), ...(await mapChecks())];
   return (
     <ul className="mt-6 grid gap-3">
       {checks.map((c) => (
