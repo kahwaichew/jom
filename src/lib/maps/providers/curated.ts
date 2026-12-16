@@ -1,7 +1,12 @@
 import type { LatLng, Place } from "@/lib/domain/schemas";
 import { CURATED_CITIES, findCuratedCity } from "@/fixtures/cities";
 import { estimateTravel, haversineM } from "../geo";
-import type { MapProvider, RouteMode, RouteResult, SearchPlacesInput } from "../types";
+import type {
+  MapProvider,
+  RouteMode,
+  RouteResult,
+  SearchPlacesInput,
+} from "../types";
 
 /**
  * Hand-checked starter lists per city. Used two ways:
@@ -18,7 +23,10 @@ export class CuratedProvider implements MapProvider {
     let results = city.places.filter((p) => p.category === input.category);
     if (q) {
       results = results.filter(
-        (p) => p.name.toLowerCase().includes(q) || p.tags.some((t) => t.includes(q)) || p.localName?.includes(q),
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.tags.some((t) => t.includes(q)) ||
+          p.localName?.includes(q),
       );
     }
     if (input.near && input.radiusM) {
@@ -44,11 +52,15 @@ export class CuratedProvider implements MapProvider {
 
   async route(from: LatLng, to: LatLng, mode: RouteMode): Promise<RouteResult> {
     const est = estimateTravel(from, to);
-    return { minutes: est.minutes, meters: est.meters, mode: mode === "drive" ? "drive" : est.mode === "walk" ? "walk" : "transit" };
+    return {
+      minutes: est.minutes,
+      meters: est.meters,
+      mode:
+        mode === "drive" ? "drive" : est.mode === "walk" ? "walk" : "transit",
+    };
   }
 
   async geocode(text: string): Promise<LatLng | null> {
     return findCuratedCity(text)?.center ?? null;
   }
-
 }
