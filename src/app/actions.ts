@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { signInUrl } from "@/lib/auth/next-path";
 import { TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import { enqueue } from "@/lib/jobs/queue";
-import { QuotaExceededError } from "@/lib/quota/quota";
+import { MAX_TRIP_DAYS, QuotaExceededError } from "@/lib/quota/quota";
 import { CURATED_CITIES } from "@/fixtures/cities";
 import { coverageFor, notCoveredMessage } from "@/lib/maps/coverage";
 import { liveProviders } from "@/lib/maps/registry";
@@ -47,6 +47,10 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
   if (!userId) redirect(signInUrl("/trips/new"));
   const tripId = crypto.randomUUID();
   const { trips, quota } = await requestStores();
+  const { tier } = await quota.snapshot(userId);
+  if (parsed.data.days > MAX_TRIP_DAYS[tier]) {
+    return { error: `${tier === "free" ? "The free plan" : "Your plan"} covers trips of up to ${MAX_TRIP_DAYS[tier]} days.`, fieldErrors: { days: ["Too long"] } };
+  }
   try {
     await quota.reserve(userId, "generate_plan", tripId);
   } catch (e) {

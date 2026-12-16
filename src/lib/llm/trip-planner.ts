@@ -119,6 +119,7 @@ Rules:
 - Every day of the trip appears once, in order, with its city, with its stops in visiting order and times that do not overlap: each stop starts no earlier than the previous one ends plus its travelMin.
 - Times are 24-hour HH:MM local time, and nothing runs past midnight.
 - Plain, friendly English; keep local-script names as they are.
+- Any note about a place in the plan (booking, tickets, queues, dress code, closures, diet or allergy risk there) goes in the notes of the day that place is on, never in warnings.
 - Put what the traveller must act on in the day's notes when it is about that day (allergy or diet risks at its stops, places to book, closures you planned around), and in warnings only when it is about the whole trip (places too far for this trip, transport cards, cash). Keep each note to one sentence.`;
 
 export class AnthropicTripPlanner implements TripPlanner {

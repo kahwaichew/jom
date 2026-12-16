@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, Pin, Plane, Ship, TrainFront } from "lucide-react";
-import { requestEdit } from "@/app/edit-actions";
+import { requestEdit, toggleKeep } from "@/app/edit-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
@@ -32,11 +32,33 @@ type Props = {
   editConfirm?: { title: string; detail: string; allowed: boolean };
 };
 
-export function PlanView({ tripId, plan: saved, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm }: Props) {
+export function PlanView({ tripId, plan: fromServer, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm }: Props) {
   const [day, setDay] = useState<number | "all">(mode === "map" ? "all" : initialDay);
   const [paid, setPaid] = useState<PaidEdit | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [starting, startEdit] = useTransition();
+  // Keep is free and shown at once; the server catches up in the background.
+  const [keptNow, setKeptNow] = useState<{ plan: Plan; kept: Record<string, boolean> }>({ plan: fromServer, kept: {} });
+  if (keptNow.plan !== fromServer) setKeptNow({ plan: fromServer, kept: {} });
+  const [, startKeep] = useTransition();
+  const kept = keptNow.plan === fromServer ? keptNow.kept : {};
+  const saved: Plan = Object.keys(kept).length
+    ? { ...fromServer, days: fromServer.days.map((d) => ({ ...d, stops: d.stops.map((s) => (s.id in kept ? { ...s, kept: kept[s.id] || undefined } : s)) })) }
+    : fromServer;
+  const keep = (stopId: string, next: boolean) => {
+    setKeptNow((cur) => ({ plan: cur.plan, kept: { ...cur.kept, [stopId]: next } }));
+    startKeep(async () => {
+      const r = await toggleKeep(tripId, stopId, next);
+      if (r.error) {
+        setEditError(r.error);
+        setKeptNow((cur) => {
+          const rest = { ...cur.kept };
+          delete rest[stopId];
+          return { plan: cur.plan, kept: rest };
+        });
+      }
+    });
+  };
   // While an edit waits for review, the plan shows the proposal.
   const previewing = mode === "plan" && edit?.status === "ready" && edit.proposal ? edit : null;
   const plan = previewing?.proposal ?? saved;
@@ -135,7 +157,7 @@ export function PlanView({ tripId, plan: saved, country, ticketLinks, providerLa
                   badge={badgeFor(s)}
                   menu={
                     editConfirm && !previewing ? (
-                      <StopMenu tripId={tripId} stop={s} plan={saved} disabled={busy} onEdit={setPaid} />
+                      <StopMenu stop={s} plan={saved} disabled={busy} onEdit={setPaid} onKeep={keep} />
                     ) : undefined
                   }
                 />

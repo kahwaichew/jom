@@ -59,9 +59,16 @@ export async function requestEdit(tripId: string, input: unknown): Promise<EditA
     if (e instanceof QuotaExceededError) return { error: "You have used all your AI edits this month." };
     throw e;
   }
-  await trips.update(tripId, {
-    edit: { id: editId, status: "running", request: parsed.data, days, createdAt: new Date().toISOString(), changes: [], summary: "" },
-  });
+  try {
+    await trips.update(tripId, {
+      edit: { id: editId, status: "running", request: parsed.data, days, createdAt: new Date().toISOString(), changes: [], summary: "" },
+    });
+  } catch (e) {
+    // For example, the AI edits migration has not been run yet: give the edit back.
+    await quota.refund(userId, editId).catch(() => {});
+    console.error("[edit] could not start", e);
+    return { error: "Jom couldn't start this edit, so it was not counted. Please try again later." };
+  }
   enqueue("edit-plan", { tripId, editId });
   refresh();
   return {};
@@ -107,8 +114,8 @@ export async function undoEdit(tripId: string): Promise<EditActionState> {
   return {};
 }
 
-/** Pins or unpins a stop so AI edits leave it alone. Free. */
-export async function toggleKeep(tripId: string, stopId: string): Promise<EditActionState> {
+/** Pins or unpins a stop so AI edits leave it alone. Free. Sets the state given, so a double tap can't flip it back. */
+export async function toggleKeep(tripId: string, stopId: string, kept: boolean): Promise<EditActionState> {
   const own = await ownTrip(tripId);
   if ("error" in own) return own;
   const { trip, trips } = own;
@@ -119,7 +126,7 @@ export async function toggleKeep(tripId: string, stopId: string): Promise<EditAc
     stops: d.stops.map((s) => {
       if (s.id !== stopId) return s;
       found = true;
-      return { ...s, kept: !s.kept || undefined };
+      return { ...s, kept: kept || undefined };
     }),
   }));
   if (!found) return { error: "That stop is no longer in the plan." };

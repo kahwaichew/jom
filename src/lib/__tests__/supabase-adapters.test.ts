@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { QuotaExceededError } from "@/lib/quota/quota";
 import { SupabaseQuotaStore } from "@/lib/quota/supabase-quota";
-import { rowToTrip } from "@/lib/store/supabase-trips";
+import { rowToTrip, SupabaseTripRepository } from "@/lib/store/supabase-trips";
 
 describe("rowToTrip", () => {
   it("maps a database row to a validated Trip", () => {
@@ -65,5 +65,28 @@ describe("SupabaseQuotaStore.snapshot", () => {
   it("falls back to the free tier without an override", async () => {
     const s = await new SupabaseQuotaStore(db(null)).snapshot("u1");
     expect(s).toMatchObject({ tier: "free", limits: { plans: 3, aiEdits: 10 } });
+  });
+});
+
+describe("SupabaseTripRepository before the AI edits migration", () => {
+  it("still lists trips when trips.versions and trips.edit do not exist", async () => {
+    const asked: string[] = [];
+    const row = { id: "t1", owner_id: "u1", status: "ready", preferences: { city: "Tokyo", country: "JP", startDate: "2027-04-01", days: 3 }, plan: null, error: null, usage: null, created_at: "2026-12-12T00:00:00Z" };
+    const query = (cols: string) => {
+      asked.push(cols);
+      const result = cols.includes("versions")
+        ? { data: null, error: { code: "42703", message: "column trips.versions does not exist" } }
+        : { data: [row], error: null };
+      const q = { eq: () => q, order: () => q, returns: () => Promise.resolve(result) };
+      return q;
+    };
+    const db = { from: () => ({ select: query }) } as unknown as ConstructorParameters<typeof SupabaseTripRepository>[0];
+    const repo = new SupabaseTripRepository(db);
+    const trips = await repo.listByOwner("u1");
+    expect(trips.map((t) => t.id)).toEqual(["t1"]);
+    expect(trips[0].versions).toEqual([]);
+    expect(asked).toHaveLength(2);
+    await repo.listByOwner("u1");
+    expect(asked).toHaveLength(3); // remembers, no second failing query
   });
 });

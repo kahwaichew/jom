@@ -5,7 +5,7 @@ import { NewTripForm } from "@/components/form/NewTripForm";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CURATED_CITIES } from "@/fixtures/cities";
 import { addDays } from "@/lib/planner/time";
-import { confirmCopy, emptySnapshot } from "@/lib/quota/quota";
+import { confirmCopy, emptySnapshot, MAX_TRIP_DAYS } from "@/lib/quota/quota";
 import { requestStores } from "@/lib/store";
 import { liveProviders } from "@/lib/maps/registry";
 import { currentUserId } from "@/lib/session/user";
@@ -33,6 +33,8 @@ async function FormWithQuota() {
   return (
     <NewTripForm
       confirm={copy}
+      maxDays={MAX_TRIP_DAYS[snapshot.tier]}
+      maxDaysLabel={snapshot.tier === "free" ? `Free plan: up to ${MAX_TRIP_DAYS.free}` : `Up to ${MAX_TRIP_DAYS[snapshot.tier]}`}
       defaultStartDate={addDays(today, 30)}
       minDate={today}
       coverage={{ liveProviders: liveProviders(), sampleCities: CURATED_CITIES.map((c) => ({ city: c.city, country: c.country })) }}
