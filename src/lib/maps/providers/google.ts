@@ -268,11 +268,16 @@ export class GoogleProvider implements MapProvider {
     });
     if (!res.ok) throw new Error(`Google Places search failed: ${res.status}`);
     const json = (await res.json()) as { places?: GooglePlace[] };
-    return (json.places ?? []).flatMap((p) =>
-      p.location && fitsCategory(input.category, p.types, p.primaryType)
+    return (json.places ?? []).flatMap((p) => {
+      if (!p.location) return [];
+      if (input.anyCategory) {
+        const own = categoryFromTypes(p.types, p.primaryType);
+        return own === null ? [] : [this.toPlace(p, own ?? "sight")];
+      }
+      return fitsCategory(input.category, p.types, p.primaryType)
         ? [this.toPlace(p, input.category)]
-        : [],
-    );
+        : [];
+    });
   }
 
   async getPlace(providerPlaceId: string): Promise<Place | null> {

@@ -9,6 +9,8 @@ export type SearchPlacesInput = {
   category: PlaceCategory;
   /** Free text such as "xiaolongbao" or "rooftop bar". */
   query?: string;
+  /** Free search ("Add a place"): keep results of any category, each with its own. */
+  anyCategory?: boolean;
   near?: LatLng;
   radiusM?: number;
   limit?: number;

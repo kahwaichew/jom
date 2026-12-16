@@ -36,6 +36,14 @@ export function editScope(plan: Plan, request: EditRequest): number[] {
     if (stayNights(stay, plan.days.map((d) => d.date)).length === 0) throw new EditError("Those nights are not part of this trip.");
     return days;
   }
+  if (request.kind === "add_place") {
+    if (plan.days.some((d) => d.stops.some((s) => s.place.providerPlaceId === request.place.providerPlaceId))) {
+      throw new EditError(`${request.place.name} is already in this trip.`);
+    }
+    if (request.day === undefined) return allDays;
+    if (!allDays.includes(request.day)) throw new EditError("That day is not in this trip.");
+    return [request.day];
+  }
   if (request.kind === "ask") {
     if (request.day === undefined) return allDays;
     if (!allDays.includes(request.day)) throw new EditError("That day is not in this trip.");
@@ -55,6 +63,10 @@ export function editScope(plan: Plan, request: EditRequest): number[] {
 /** The request in plain words, for Claude. */
 export function describeRequest(plan: Plan, request: EditRequest): string {
   if (request.kind === "ask") return request.day ? `On Day ${request.day}: ${request.text}` : request.text;
+  if (request.kind === "add_place") {
+    const { name, providerPlaceId } = request.place;
+    return `Add "${name}" (placeId ${providerPlaceId}, listed in places with source saved) to ${request.day ? `Day ${request.day}` : "the day where it fits the route best"}, at a time it is open, and adjust that day's times and travel so it still flows. Drop or shorten a suggested stop only if the day would be too full, and say which.`;
+  }
   if (request.kind === "add_stay") {
     const { name, checkIn, checkOut } = request.stay;
     return `The traveller booked "${name}" (see newStay) for the nights from ${checkIn} to ${checkOut}. Add a check_in stop and a check_out stop there, start and end each of those days from this hotel with real travel times, and re-plan the routes of those days if the hotel is far from where they go (keep saved and kept stops).`;
@@ -162,6 +174,33 @@ export async function editWithClaude(
     for (const p of food) add(p, "food_nearby");
   }
 
+  // "Add a place": the picked place is offered to Claude even if it is not near the day's stops.
+  if (request.kind === "add_place" && !candidates.has(request.place.providerPlaceId)) {
+    const p = request.place;
+    // The trip city with a stop nearest to the place.
+    const nearestDay = plan.days
+      .flatMap((d) => d.stops.map((s) => ({ day: d.day, m: haversineM(s.place.location, p.location) })))
+      .reduce((a, b) => (b.m < a.m ? b : a), { day: 1, m: Infinity }).day;
+    const leg = legOfDay(request.day ?? nearestDay);
+    const stopsThere = plan.days.filter((d) => cityOfDay(d.day) === leg.city).flatMap((d) => d.stops.map((s) => s.place.location));
+    candidates.set(p.providerPlaceId, { place: p });
+    places.push({
+      id: p.providerPlaceId,
+      name: p.name,
+      localName: p.localName,
+      source: "saved",
+      city: leg.city,
+      category: p.category,
+      rating: p.rating,
+      reviews: p.reviewCount,
+      priceLevel: p.priceLevel,
+      area: p.area,
+      lat: round(p.location.lat, 4),
+      lng: round(p.location.lng, 4),
+      kmFromCentre: stopsThere.length ? round(haversineM(centroid(stopsThere), p.location) / 1000, 1) : 0,
+    });
+  }
+
   const poolInfo = new Map(deps.spotPools.flatMap((p) => p.spots.map((s) => [s.place.providerPlaceId, s] as const)));
   const asEditorStop = (s: PlanStop): EditorStop => ({
     placeId: s.place.providerPlaceId,
@@ -254,7 +293,7 @@ export async function editWithClaude(
         end: hhmm(s.end),
         kind: s.kind,
         place,
-        origin: existing?.stop.origin ?? "suggested",
+        origin: existing?.stop.origin ?? (request.kind === "add_place" && place.providerPlaceId === request.place.providerPlaceId ? "saved" : "suggested"),
         note: s.note,
         travelMin: Math.max(0, Math.round(s.travelMin)),
         travelMode: s.travelMode,

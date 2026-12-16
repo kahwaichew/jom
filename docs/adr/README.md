@@ -19,3 +19,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0012](0012-planner-v2.md) | Planner v2: pick from the pool, route, meals, stay last | Fallback since 0013 |
 | [0013](0013-claude-plans-the-trip.md) | Claude plans the whole trip; code gathers and verifies | Accepted |
 | [0014](0014-ai-edits.md) | AI edits: affected days only, preview before saving | Accepted |
+| [0015](0015-saved-places-import.md) | Saved places from posts (no scraping), and Add place | Accepted |

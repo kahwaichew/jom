@@ -132,6 +132,8 @@ export class DemoTripEditor implements TripEditor {
   async edit(input: TripEditorInput) {
     const named = input.request.match(/"([^"]+)"/)?.[1];
     const removing = input.request.startsWith("Remove");
+    const addingId = input.request.startsWith("Add ") ? input.request.match(/placeId (\S+?),/)?.[1] : undefined;
+    const adding = addingId ? input.places.find((p) => p.id === addingId) : undefined;
     const hotel = input.newStay;
     const changes: TripEditorOutput["changes"] = [];
     const toDraft = (s: EditorStop, start = s.start, end = s.end): DraftStop => ({
@@ -157,6 +159,16 @@ export class DemoTripEditor implements TripEditor {
             changes.push({ day: d.day, change: "added", name: `${hotel.name} check-out`, reason: "Check out before the day starts." });
           }
           stops.sort((a, b) => a.start.localeCompare(b.start));
+        } else if (adding) {
+          stops = d.stops.map((s) => toDraft(s));
+          if (d.day === input.editableDays[0]) {
+            const last = stops.filter((s) => s.kind !== "stay").at(-1)?.end ?? "17:00";
+            stops.push({
+              placeId: adding.id, name: adding.name, category: adding.category as DraftStop["category"], kind: "visit", stayAction: "none",
+              start: addMin(last, 20), end: addMin(last, 80), travelMin: 20, travelMode: "transit", note: "You picked this one.",
+            });
+            changes.push({ day: d.day, change: "added", name: adding.name, reason: "Added at the end of the day, after your last stop." });
+          }
         } else {
           let shift = 0;
           const target = d.stops.find((s) => s.name === named) ?? d.stops.find((s) => !s.kept);
@@ -176,6 +188,8 @@ export class DemoTripEditor implements TripEditor {
       });
     const summary = hotel
       ? `Added ${hotel.name}: check-in and check-out are in your days now.`
+      : adding
+        ? `Added ${adding.name} to Day ${input.editableDays[0]}.`
       : removing
         ? `Took ${named} off and kept the rest of the day as it was.`
         : "Gave you more time and moved the rest of the day back.";

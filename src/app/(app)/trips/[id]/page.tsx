@@ -5,7 +5,8 @@ import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { TripStatus } from "@/components/trip/TripStatus";
 import { getTripEditor } from "@/lib/llm/trip-editor";
 import { confirmCopy } from "@/lib/quota/quota";
-import { requestStores } from "@/lib/store";
+import { tripLegs } from "@/lib/domain/schemas";
+import { requestStores, savedStore } from "@/lib/store";
 import { loadOwnTrip } from "@/lib/trips/load";
 import { planViewModel } from "@/lib/trips/view-model";
 
@@ -23,6 +24,16 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
   // AI edits show only when Claude is connected; the cost sheet needs this month's count.
   const editConfirm =
     trip.status === "ready" && getTripEditor() ? confirmCopy("edit_plan", await (await requestStores()).quota.snapshot(trip.ownerId)) : undefined;
+  const legs = tripLegs(trip.preferences);
+  // Saved places in this trip's cities that the plan doesn't have yet, for "Add a place".
+  const inPlan = new Set(trip.plan?.days.flatMap((d) => d.stops.map((s) => s.place.providerPlaceId)) ?? []);
+  const store = editConfirm ? await savedStore() : null;
+  const saved = store
+    ? (await Promise.all(legs.map((l) => store.forCity(trip.ownerId, l.city, l.country).catch(() => []))))
+        .flat()
+        .filter((s) => !inPlan.has(s.place.providerPlaceId))
+        .map((s) => ({ place: s.place, tip: s.tip, city: s.city }))
+    : [];
   return (
     <>
       <TripHeader trip={trip} />
@@ -36,6 +47,8 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
           edit={trip.edit}
           canUndo={trip.versions.length > 0}
           editConfirm={editConfirm}
+          saved={saved}
+          legs={legs.map((l) => ({ city: l.city, country: l.country, firstDay: l.firstDay }))}
           {...planViewModel(trip)}
         />
       ) : (

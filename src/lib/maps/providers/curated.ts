@@ -20,7 +20,9 @@ export class CuratedProvider implements MapProvider {
     const city = findCuratedCity(input.city);
     if (!city) return [];
     const q = input.query?.toLowerCase();
-    let results = city.places.filter((p) => p.category === input.category);
+    let results = input.anyCategory
+      ? city.places
+      : city.places.filter((p) => p.category === input.category);
     if (q) {
       results = results.filter(
         (p) =>
