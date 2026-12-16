@@ -19,9 +19,12 @@ type Props = {
   defaultStartDate: string;
   minDate: string;
   coverage: CoverageInfo;
+  /** Longest trip this account can plan. */
+  maxDays: number;
+  maxDaysLabel: string;
 };
 
-export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Props) {
+export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxDays, maxDaysLabel }: Props) {
   const [legs, setLegs] = useState<LegDraft[]>([{ key: 0, destination: null, days: 4 }]);
   const destination = legs[0].destination;
   const city = destination?.city ?? "";
@@ -100,7 +103,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Pr
               />
               {legs.length > 1 && (
                 <div className="mt-2">
-                  <Stepper label="Days here" value={leg.days} min={1} max={7} onChange={(n) => setLeg(leg.key, { days: n })} />
+                  <Stepper label="Days here" value={leg.days} min={1} max={maxDays} onChange={(n) => setLeg(leg.key, { days: n })} />
                 </div>
               )}
             </li>
@@ -133,12 +136,12 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Pr
             />
           </label>
           {legs.length === 1 ? (
-            <Stepper label="Days" value={days} min={1} max={7} onChange={(n) => setLeg(legs[0].key, { days: n })} hint="Free plan: up to 7" />
+            <Stepper label="Days" value={days} min={1} max={maxDays} onChange={(n) => setLeg(legs[0].key, { days: n })} hint={maxDaysLabel} />
           ) : (
             <div>
               <span className="text-sm font-bold">Days</span>
-              <p className={`mt-1 flex h-12 items-center px-1 font-extrabold ${days > 7 ? "text-coral-text" : ""}`}>{days} in total</p>
-              <span className="block text-[11px] text-mute">Free plan: up to 7</span>
+              <p className={`mt-1 flex h-12 items-center px-1 font-extrabold ${days > maxDays ? "text-coral-text" : ""}`}>{days} in total</p>
+              <span className="block text-[11px] text-mute">{maxDaysLabel}</span>
             </div>
           )}
         </div>
@@ -265,7 +268,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Pr
         <button
           type="submit"
           className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-lime text-base font-extrabold text-forest disabled:opacity-60"
-          disabled={pending || notCovered || !allPicked || days > 7}
+          disabled={pending || notCovered || !allPicked || days > maxDays}
         >
           <Sparkles className="size-5" /> Generate plan
         </button>

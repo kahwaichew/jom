@@ -59,9 +59,16 @@ export async function requestEdit(tripId: string, input: unknown): Promise<EditA
     if (e instanceof QuotaExceededError) return { error: "You have used all your AI edits this month." };
     throw e;
   }
-  await trips.update(tripId, {
-    edit: { id: editId, status: "running", request: parsed.data, days, createdAt: new Date().toISOString(), changes: [], summary: "" },
-  });
+  try {
+    await trips.update(tripId, {
+      edit: { id: editId, status: "running", request: parsed.data, days, createdAt: new Date().toISOString(), changes: [], summary: "" },
+    });
+  } catch (e) {
+    // For example, the AI edits migration has not been run yet: give the edit back.
+    await quota.refund(userId, editId).catch(() => {});
+    console.error("[edit] could not start", e);
+    return { error: "Jom couldn't start this edit, so it was not counted. Please try again later." };
+  }
   enqueue("edit-plan", { tripId, editId });
   refresh();
   return {};

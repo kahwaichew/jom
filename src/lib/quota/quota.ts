@@ -22,6 +22,9 @@ export const ACTION_LABEL: Record<AiAction, string> = {
 
 /** "tester": an account with limits set by hand in `quota_overrides`, for testing. */
 export type Tier = "free" | "plus" | "trip_pass" | "tester";
+/** Longest trip each tier can plan (Chew: free plan up to 8 days, Dec 16). */
+export const MAX_TRIP_DAYS: Record<Tier, number> = { free: 8, plus: 21, trip_pass: 21, tester: 21 };
+
 export const MONTHLY_LIMITS: Record<Tier, Record<Meter, number>> = {
   free: { plans: 3, aiEdits: 10 },
   plus: { plans: 20, aiEdits: 200 },
