@@ -1,3 +1,4 @@
+import { tripLegs } from "@/lib/domain/schemas";
 import { getPlanWriter } from "@/lib/llm";
 import { getTripPlanner } from "@/lib/llm/trip-planner";
 import { resolveProvider } from "@/lib/maps/registry";
@@ -21,13 +22,19 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
   const started = Date.now();
   try {
     const log = (step: string, detail?: unknown) => console.info(`[plan ${tripId}] ${step}`, detail ?? "");
-    // The pool is shared per city; a missing table or failed build just means no pool.
-    const spotPool = await ensureCityPool(trip.preferences, { store: cityPoolStore() }).catch((e: unknown) => {
-      log("pool unavailable", e instanceof Error ? e.message : e);
-      return [];
-    });
+    // Pools are shared per city; a missing table or failed build just means no pool for that city.
+    const spotPools = await Promise.all(
+      tripLegs(trip.preferences).map(async (leg) => ({
+        city: leg.city,
+        country: leg.country,
+        spots: await ensureCityPool(leg, { store: cityPoolStore() }).catch((e: unknown) => {
+          log("pool unavailable", { city: leg.city, error: e instanceof Error ? e.message : e });
+          return [];
+        }),
+      })),
+    );
     const { plan, usage } = await generatePlan(
-      { prefs: trip.preferences, spotPool },
+      { prefs: trip.preferences, spotPool: spotPools[0].spots, spotPools },
       {
         provider,
         writer: getPlanWriter(),

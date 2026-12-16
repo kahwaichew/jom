@@ -31,7 +31,7 @@ describe("SupabaseQuotaStore.reserve", () => {
   it("calls reserve_usage with the meter's free limit", async () => {
     const { rpc, q } = store(null);
     await q.reserve("u1", "replan_day", "edit-1");
-    expect(rpc).toHaveBeenCalledWith("reserve_usage", { p_meter: "ai_edits", p_ref: "edit-1", p_limit: 20 });
+    expect(rpc).toHaveBeenCalledWith("reserve_usage", { p_meter: "ai_edits", p_ref: "edit-1", p_limit: 10 });
   });
 
   it("turns the SQL quota error into QuotaExceededError", async () => {
@@ -64,6 +64,6 @@ describe("SupabaseQuotaStore.snapshot", () => {
 
   it("falls back to the free tier without an override", async () => {
     const s = await new SupabaseQuotaStore(db(null)).snapshot("u1");
-    expect(s).toMatchObject({ tier: "free", limits: { plans: 3, aiEdits: 20 } });
+    expect(s).toMatchObject({ tier: "free", limits: { plans: 3, aiEdits: 10 } });
   });
 });

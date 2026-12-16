@@ -15,5 +15,5 @@ export function planViewModel(trip: Trip) {
   const wanted = providerIdForCountry(trip.preferences.country);
   const { usingFallback } = resolveProvider(trip.preferences.country);
   const providerLabel = usingFallback ? `Schematic map · ${PROVIDER_NAME[wanted]} not connected` : `Places from ${PROVIDER_NAME[wanted]}`;
-  return { ticketLinks, providerLabel };
+  return { ticketLinks, providerLabel, tickets: trip.preferences.tickets ?? [] };
 }

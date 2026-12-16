@@ -3,17 +3,19 @@
  * The UI shows this text on a confirm sheet before anything runs (Chew's rule:
  * no AI spend without an explicit tap).
  */
-export type AiAction = "generate_plan" | "replan_day" | "add_links";
+export type AiAction = "generate_plan" | "edit_plan" | "replan_day" | "add_links";
 export type Meter = "plans" | "aiEdits";
 
 export const ACTION_METER: Record<AiAction, Meter> = {
   generate_plan: "plans",
+  edit_plan: "aiEdits",
   replan_day: "aiEdits",
   add_links: "aiEdits",
 };
 
 export const ACTION_LABEL: Record<AiAction, string> = {
   generate_plan: "Generate plan",
+  edit_plan: "Edit with AI",
   replan_day: "Replan this day",
   add_links: "Add saved links to this trip",
 };
@@ -21,7 +23,7 @@ export const ACTION_LABEL: Record<AiAction, string> = {
 /** "tester": an account with limits set by hand in `quota_overrides`, for testing. */
 export type Tier = "free" | "plus" | "trip_pass" | "tester";
 export const MONTHLY_LIMITS: Record<Tier, Record<Meter, number>> = {
-  free: { plans: 3, aiEdits: 20 },
+  free: { plans: 3, aiEdits: 10 },
   plus: { plans: 20, aiEdits: 200 },
   trip_pass: { plans: 3, aiEdits: 50 },
   tester: { plans: 1000, aiEdits: 1000 },

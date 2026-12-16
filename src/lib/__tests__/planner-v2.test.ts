@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { seoul } from "@/fixtures/cities/seoul";
 import { tokyo } from "@/fixtures/cities/tokyo";
 import { type Place, type PlanStop, TripPreferences } from "@/lib/domain/schemas";
 import { MockPlanWriter } from "@/lib/llm/mock";
@@ -114,10 +115,10 @@ describe("generatePlan from a spot pool", () => {
     const planner = fakePlanner((input) => ({
       title: "Tokyo, 2 days",
       days: [
-        { day: 1, theme: "Cable cars and views", stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
-        { day: 2, theme: "Old town", stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
+        { day: 1, theme: "Cable cars and views", city: "Tokyo", notes: ["Book the cable car ahead."], stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
+        { day: 2, theme: "Old town", city: "Tokyo", notes: [], stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
       ],
-      stays: [{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", blurb: "Central" }],
+      stays: [{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", booked: false, blurb: "Central" }],
       warnings: [`Book ${input.places.find((p) => p.id === "bana")!.name} cable car tickets ahead.`],
     }), seen);
     const { plan, usage } = await generatePlan({ prefs: prefs({ days: 2 }), spotPool: [...pool, fullDay] }, { ...deps(planner), provider });
@@ -135,7 +136,67 @@ describe("generatePlan from a spot pool", () => {
     expect(plan.warnings.join(" ")).toMatch(/could not find Made-up Diner/);
     expect(plan.stays).toMatchObject([{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, blurb: "Central" }]);
     expect(plan.title).toBe("Tokyo, 2 days");
+    expect(plan.days.map((d) => d.notes)).toEqual([["Book the cable car ahead."], []]);
     expect(usage.costUsd).toBeCloseTo(0.04);
+  });
+
+  describe("multi-city", () => {
+    const tokyoPool = pool;
+    const seoulPool = seoul.places.filter((p) => p.category !== "food").map((p) => spot(p));
+    const multi = (over: Partial<TripPreferences> = {}) =>
+      prefs({
+        days: 4,
+        legs: [{ city: "Tokyo", country: "JP", days: 2 }, { city: "Seoul", country: "KR", days: 2 }],
+        bookedStays: [{ name: "Hotel Gracery Shinjuku", checkIn: "2027-03-15", checkOut: "2027-03-17" }],
+        tickets: [{ mode: "flight", from: "Haneda", to: "Gimpo", departAt: "2027-03-17T09:00", arriveAt: "2027-03-17T11:30" }],
+        ...over,
+      });
+    const spotPools = [{ city: "Tokyo", country: "JP", spots: tokyoPool }, { city: "Seoul", country: "KR", spots: seoulPool }];
+
+    it("checks that the cities add up to the trip", () => {
+      expect(() => multi({ days: 5 })).toThrow(/add up to 4 days/);
+    });
+
+    it("gives Claude every city, the booked stay and the ticket, and keeps its booked base", async () => {
+      const seen: TripPlannerInput[] = [];
+      const t = tokyoPool.filter((x) => x.kind === "spot")[0].place;
+      const k = seoulPool[0].place;
+      const planner = fakePlanner((input) => ({
+        title: "Tokyo and Seoul, 4 days",
+        days: input.days.map((d) => ({
+          day: d.day, theme: "", city: d.city, notes: d.day === 3 ? ["Flight HND to GMP at 09:00."] : [],
+          stops: [d.city === "Tokyo" ? stop(t.providerPlaceId, t.name, "10:00", "11:00") : stop(k.providerPlaceId, k.name, "14:00", "15:00")].filter((_, i) => d.day !== 2 || i > 0),
+        })),
+        stays: [
+          { areaName: "Hotel Gracery Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", booked: true, blurb: "Your hotel." },
+          { areaName: "Myeongdong", days: [3, 4], avgTravelMin: 15, stayType: "hotel", booked: false, blurb: "Central." },
+        ],
+        warnings: [],
+      }), seen);
+      const { plan } = await generatePlan({ prefs: multi(), spotPools }, deps(planner));
+      const input = seen[0];
+      expect(input.legs).toEqual([{ city: "Tokyo", country: "JP", firstDay: 1, days: 2 }, { city: "Seoul", country: "KR", firstDay: 3, days: 2 }]);
+      expect(input.days.map((d) => d.city)).toEqual(["Tokyo", "Tokyo", "Seoul", "Seoul"]);
+      expect(input.tickets[0]).toMatchObject({ mode: "flight", departAt: "2027-03-17T09:00" });
+      expect(input.bookedStays[0].name).toBe("Hotel Gracery Shinjuku");
+      expect(new Set(input.places.filter((p) => p.source !== "food_nearby").map((p) => p.city))).toEqual(new Set(["Tokyo", "Seoul"]));
+      expect(plan.days.map((d) => d.city)).toEqual(["Tokyo", "Tokyo", "Seoul", "Seoul"]);
+      expect(plan.stays[0]).toMatchObject({ areaName: "Hotel Gracery Shinjuku", booked: true, days: [1, 2] });
+      expect(plan.days[2].notes).toEqual(["Flight HND to GMP at 09:00."]);
+    });
+
+    it("without Claude, plans each city in order and uses the booked stay", async () => {
+      const { plan } = await generatePlan({ prefs: multi(), spotPools }, deps());
+      const tokyoIds = new Set(tokyoPool.map((x) => x.place.providerPlaceId));
+      const seoulIds = new Set(seoulPool.map((x) => x.place.providerPlaceId));
+      const visits = (d: number) => plan.days[d - 1].stops.filter((x) => x.kind === "visit").map((x) => x.place.providerPlaceId);
+      expect([1, 2].every((d) => visits(d).length > 0 && visits(d).every((id) => tokyoIds.has(id)))).toBe(true);
+      expect([3, 4].every((d) => visits(d).length > 0 && visits(d).every((id) => seoulIds.has(id)))).toBe(true);
+      expect(plan.days.map((d) => d.day)).toEqual([1, 2, 3, 4]);
+      expect(plan.days[3].stops[0].id.startsWith("d4-")).toBe(true);
+      expect(plan.stays.find((x) => x.booked)).toMatchObject({ areaName: "Hotel Gracery Shinjuku", days: [1, 2] });
+      expect(plan.stays.every((x) => x.days.every((d) => d >= 1 && d <= 4))).toBe(true);
+    });
   });
 
   it("falls back to the code planner when Claude fails or plans too little", async () => {

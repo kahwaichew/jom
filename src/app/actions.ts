@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { signInUrl } from "@/lib/auth/next-path";
-import { TripPreferences } from "@/lib/domain/schemas";
+import { TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import { enqueue } from "@/lib/jobs/queue";
 import { QuotaExceededError } from "@/lib/quota/quota";
 import { CURATED_CITIES } from "@/fixtures/cities";
@@ -32,8 +32,9 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
 
   // Refuse cities Jom has no data for before any plan is reserved.
   const coverage = { liveProviders: liveProviders(), sampleCities: CURATED_CITIES.map((c) => ({ city: c.city, country: c.country })) };
-  if (coverageFor(parsed.data.city, parsed.data.country, coverage) === "none") {
-    return { error: notCoveredMessage(parsed.data.city, coverage), fieldErrors: { city: ["Not available yet"] } };
+  const uncovered = tripLegs(parsed.data).find((l) => coverageFor(l.city, l.country, coverage) === "none");
+  if (uncovered) {
+    return { error: notCoveredMessage(uncovered.city, coverage), fieldErrors: { city: ["Not available yet"] } };
   }
 
   const env = supabaseEnv();
@@ -62,6 +63,8 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
     plan: null,
     error: null,
     usage: null,
+    versions: [],
+    edit: null,
   });
   enqueue("generate-plan", { tripId });
   redirect(`/trips/${tripId}`);

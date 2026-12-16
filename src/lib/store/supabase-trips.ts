@@ -10,10 +10,12 @@ type TripRow = {
   plan: unknown;
   error: string | null;
   usage: unknown;
+  versions?: unknown;
+  edit?: unknown;
   created_at: string;
 };
 
-const COLUMNS = "id, owner_id, status, preferences, plan, error, usage, created_at";
+const COLUMNS = "id, owner_id, status, preferences, plan, error, usage, versions, edit, created_at";
 
 export function rowToTrip(r: TripRow): Trip {
   return Trip.parse({
@@ -25,6 +27,8 @@ export function rowToTrip(r: TripRow): Trip {
     plan: r.plan ?? null,
     error: r.error,
     usage: r.usage ?? null,
+    versions: r.versions ?? [],
+    edit: r.edit ?? null,
   });
 }
 
@@ -73,6 +77,8 @@ export class SupabaseTripRepository implements TripRepository {
     if (patch.error !== undefined) row.error = patch.error;
     if (patch.usage !== undefined) row.usage = patch.usage;
     if (patch.preferences !== undefined) row.preferences = patch.preferences;
+    if (patch.versions !== undefined) row.versions = patch.versions;
+    if (patch.edit !== undefined) row.edit = patch.edit;
     const { data, error } = await this.db.from("trips").update(row).eq("id", id).select(COLUMNS).single<TripRow>();
     if (error) throw new Error(`Could not update trip: ${error.message}`);
     return rowToTrip(data);

@@ -1,7 +1,8 @@
-import { type LatLng, type Place, Plan, type PlanStop } from "@/lib/domain/schemas";
+import { type LatLng, type Place, Plan, type PlanStop, tripLegs } from "@/lib/domain/schemas";
 import type { PlannerPlace, TripPlanner } from "@/lib/llm/trip-planner";
 import { centroid, haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
+import type { Spot } from "@/lib/spots/types";
 import type { PipelineInput, PipelineResult } from "./pipeline";
 import { addDays } from "./time";
 
@@ -17,12 +18,13 @@ const LOOKUPS_AT_ONCE = 5;
 
 /**
  * Claude plans the whole trip (ADR 0013): which places, which day, times,
- * meals, transport and where to stay. Code gathers the inputs (preferences,
- * saved places, the city's map-verified spot pool, places to eat found on the
- * map) and checks only that every place in the plan exists on the map: a
- * place Claude names itself is looked up, and dropped with a note if it is
- * not found (ADR 0011). Throws if the plan is unusable, so the caller can
- * fall back to the code planner.
+ * meals, transport and where to stay, across every city of the trip and around
+ * booked stays and tickets. Code gathers the inputs (preferences, saved places,
+ * each city's map-verified spot pool, places to eat found on the map) and
+ * checks only that every place in the plan exists on the map: a place Claude
+ * names itself is looked up, and dropped with a note if it is not found
+ * (ADR 0011). Throws if the plan is unusable, so the caller can fall back to
+ * the code planner.
  */
 export async function planWithClaude(input: PipelineInput, deps: Deps, center: LatLng): Promise<PipelineResult> {
   const { prefs } = input;
@@ -35,10 +37,20 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     return kept?.length ? kept : undefined;
   };
 
-  // 1. Gather real places: saved, the city's famous spots and day trips, and places to eat on the map.
+  // The trip's cities and where they are on the map.
+  const legs = await Promise.all(
+    tripLegs(prefs).map(async (leg, i) => ({
+      ...leg,
+      center: i === 0 ? center : ((await deps.provider.geocode(leg.city, leg.country).catch(() => null)) ?? center),
+    })),
+  );
+  const legOfDay = (day: number) => legs.findLast((l) => l.firstDay <= day) ?? legs[0];
+  const nearestLeg = (loc: LatLng) => legs.reduce((a, b) => (haversineM(b.center, loc) < haversineM(a.center, loc) ? b : a));
+
+  // 1. Gather real places: saved, each city's famous spots and day trips, and places to eat on the map.
   const byId = new Map<string, { place: Place; saved: boolean; hours?: string[] }>();
   const places: PlannerPlace[] = [];
-  const add = (place: Place, source: PlannerPlace["source"], extra: Partial<PlannerPlace> = {}, hours?: string[]) => {
+  const add = (place: Place, source: PlannerPlace["source"], city: (typeof legs)[number], extra: Partial<PlannerPlace> = {}, hours?: string[]) => {
     if (byId.has(place.providerPlaceId)) return;
     byId.set(place.providerPlaceId, { place, saved: source === "saved", hours });
     places.push({
@@ -46,6 +58,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
       name: place.name,
       localName: place.localName,
       source,
+      city: city.city,
       category: place.category,
       rating: place.rating,
       reviews: place.reviewCount,
@@ -53,44 +66,62 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
       area: place.area,
       lat: round(place.location.lat, 4),
       lng: round(place.location.lng, 4),
-      kmFromCentre: round(haversineM(center, place.location) / 1000, 1),
+      kmFromCentre: round(haversineM(city.center, place.location) / 1000, 1),
       hours: tripHours(hours),
       ...extra,
     });
   };
-  for (const p of input.savedPlaces ?? []) add(p, "saved");
-  for (const s of input.spotPool ?? []) {
-    add(s.place, s.kind, { why: s.why || undefined, visitMin: s.visitMin ?? s.place.durationMin, length: s.length, bestTime: s.bestTime, pairsWith: s.pairsWith?.length ? s.pairsWith : undefined }, s.hours);
-  }
-  const food = await searchFood(deps, prefs.city, prefs.country, center).catch((e: Error) => {
-    log("food-search-error", { message: e.message });
-    return [] as Place[];
+  const spotExtra = (s: Spot): Partial<PlannerPlace> => ({
+    why: s.why || undefined,
+    visitMin: s.visitMin ?? s.place.durationMin,
+    length: s.length,
+    bestTime: s.bestTime,
+    pairsWith: s.pairsWith?.length ? s.pairsWith : undefined,
   });
-  for (const p of food) add(p, "food_nearby");
-  log("ai-plan-inputs", { places: places.length, saved: input.savedPlaces?.length ?? 0, food: food.length });
+  for (const p of input.savedPlaces ?? []) add(p, "saved", nearestLeg(p.location));
+  const pools = input.spotPools ?? [{ city: prefs.city, country: prefs.country, spots: input.spotPool ?? [] }];
+  for (const pool of pools) {
+    const leg = legs.find((l) => l.city === pool.city && l.country === pool.country) ?? legs[0];
+    for (const s of pool.spots) add(s.place, s.kind, leg, spotExtra(s), s.hours);
+  }
+  const food = await Promise.all(
+    legs.map((leg) =>
+      searchFood(deps, leg.city, leg.country, leg.center).catch((e: Error) => {
+        log("food-search-error", { city: leg.city, message: e.message });
+        return [] as Place[];
+      }),
+    ),
+  );
+  food.forEach((list, i) => list.forEach((p) => add(p, "food_nearby", legs[i])));
+  log("ai-plan-inputs", { places: places.length, cities: legs.length, saved: input.savedPlaces?.length ?? 0 });
 
   // 2. Claude plans.
+  const { legs: _legs, bookedStays, tickets, ...rest } = prefs;
   const { output, usage } = await deps.tripPlanner.plan({
-    prefs,
-    days: dates.map((date, i) => ({ day: i + 1, date, weekday: weekdays[i] })),
+    prefs: rest,
+    days: dates.map((date, i) => ({ day: i + 1, date, weekday: weekdays[i], city: legOfDay(i + 1).city })),
+    legs: legs.map(({ city, country, firstDay, days }) => ({ city, country, firstDay, days })),
+    bookedStays,
+    tickets,
     places,
   });
   log("ai-planned", { model: usage.model, costUsd: usage.costUsd, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens });
 
-  // 3. Check every place exists on the map.
+  // 3. Check every place exists on the map, searching in the city of the day it is planned on.
   const warnings: string[] = [];
-  const named = output.days.flatMap((d) => d.stops).filter((s) => !byId.has(s.placeId));
-  const found = await lookUp(named.map((s) => s.name), deps.provider, prefs.city, prefs.country);
+  const named = output.days.flatMap((d) => d.stops.filter((s) => !byId.has(s.placeId)).map((s) => ({ name: s.name, leg: legOfDay(d.day) })));
+  const found = await lookUp(named, deps.provider);
   const notFound = new Set<string>();
 
   const days = dates.map((date, i) => {
     const day = i + 1;
+    const leg = legOfDay(day);
     const drafted = output.days.find((d) => d.day === day);
     const stops: PlanStop[] = [];
     const used = new Set<string>();
     for (const s of drafted?.stops ?? []) {
       const known = byId.get(s.placeId);
-      const hit = known ? null : found.get(s.name);
+      const hit = known ? null : found.get(lookupKey(s.name, leg.city));
       const place = known?.place ?? (hit ? { ...hit.place, category: s.category } : null);
       if (!place) {
         notFound.add(s.name);
@@ -113,7 +144,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
         hoursChecked: s.kind === "visit" ? Boolean(known?.hours ?? hit?.hours ?? place.opens) : undefined,
       });
     }
-    return { day, date, theme: drafted?.theme ?? "", stops };
+    return { day, date, theme: drafted?.theme ?? "", city: drafted?.city || leg.city, stops, notes: drafted?.notes ?? [] };
   });
   const planned = days.filter((d) => d.stops.length > 0).length;
   if (planned < Math.ceil(prefs.days / 2)) throw new Error(`Claude's plan covered only ${planned} of ${prefs.days} days.`);
@@ -124,18 +155,21 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   const missingSaved = (input.savedPlaces ?? []).filter((p) => !days.some((d) => d.stops.some((s) => s.place.providerPlaceId === p.providerPlaceId)));
   if (missingSaved.length > 0) warnings.push(`Not in this plan: ${missingSaved.map((p) => p.name).join(", ")}.`);
 
-  // 4. Stays: Claude's areas, placed on the map for the stay card.
+  // 4. Stays: Claude's choices (booked ones included), placed on the map for the stay card.
   const stays = await Promise.all(
     output.stays.map(async (s) => {
       const stayDays = s.days.filter((d) => d >= 1 && d <= prefs.days);
+      const leg = legOfDay(stayDays[0] ?? 1);
       const stopsThere = days.filter((d) => stayDays.includes(d.day)).flatMap((d) => d.stops.map((x) => x.place.location));
-      const located = await deps.provider.geocode(`${s.areaName}, ${prefs.city}`, prefs.country).catch(() => null);
+      const query = s.booked ? s.areaName : `${s.areaName}, ${leg.city}`;
+      const located = await deps.provider.geocode(query, leg.country).catch(() => null);
       return {
         areaName: s.areaName,
-        center: located ?? (stopsThere.length ? centroid(stopsThere) : center),
+        center: located ?? (stopsThere.length ? centroid(stopsThere) : leg.center),
         avgTravelMin: Math.max(0, Math.round(s.avgTravelMin)),
         days: stayDays,
         blurb: s.blurb,
+        booked: s.booked || undefined,
       };
     }),
   );
@@ -149,8 +183,8 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   return { plan, usage };
 }
 
-/** Well-rated places to eat around the city, so Claude can choose meals along each day's route. */
-async function searchFood(deps: Deps, city: string, country: string, near: LatLng): Promise<Place[]> {
+/** Well-rated places to eat around a city, so Claude can choose meals along each day's route. */
+export async function searchFood(deps: Pick<Deps, "provider" | "curated">, city: string, country: string, near: LatLng): Promise<Place[]> {
   const q = { city, country, category: "food" as const, near, radiusM: 12000, limit: 20 };
   const [a, b] = await Promise.all([
     deps.provider === deps.curated ? Promise.resolve([]) : deps.provider.searchPlaces(q),
@@ -159,28 +193,29 @@ async function searchFood(deps: Deps, city: string, country: string, near: LatLn
   return [...b, ...a];
 }
 
+export const lookupKey = (name: string, city: string) => `${city}\u0000${name}`;
+
 /** Looks up places Claude named itself. Without a name lookup (Amap, NAVER, starter lists) they cannot be checked. */
-async function lookUp(names: string[], provider: MapProvider, city: string, country: string) {
+export async function lookUp(named: { name: string; leg: { city: string; country: string } }[], provider: MapProvider) {
   const out = new Map<string, { place: Place; hours?: string[] }>();
   if (!provider.findPlace) return out;
   const findPlace = provider.findPlace.bind(provider);
-  const unique = [...new Set(names)];
+  const unique = [...new Map(named.map((n) => [lookupKey(n.name, n.leg.city), n])).values()];
   for (let i = 0; i < unique.length; i += LOOKUPS_AT_ONCE) {
     const batch = unique.slice(i, i + LOOKUPS_AT_ONCE);
-    const hits = await Promise.all(batch.map((n) => findPlace(n, city, country).catch(() => null)));
+    const hits = await Promise.all(batch.map((n) => findPlace(n.name, n.leg.city, n.leg.country).catch(() => null)));
     batch.forEach((n, j) => {
       const hit = hits[j];
-      if (hit) out.set(n, hit);
+      if (hit) out.set(lookupKey(n.name, n.leg.city), hit);
     });
   }
   return out;
 }
 
 /** "9:00" -> "09:00"; anything unreadable stays as it is. */
-function hhmm(t: string): string {
+export function hhmm(t: string): string {
   const m = t.trim().match(/^(\d{1,2}):(\d{2})/);
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : t;
 }
 
-const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;
-
+export const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;

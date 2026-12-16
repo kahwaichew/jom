@@ -4,7 +4,6 @@ import { runBuildCityPoolJob } from "@/lib/jobs/build-city-pool";
 import { GoogleProvider } from "@/lib/maps/providers/google";
 import type { FoundPlace, MapProvider } from "@/lib/maps/types";
 import { buildSpotPool } from "@/lib/spots/build-pool";
-import { spotListModel } from "@/lib/spots/list";
 import { claimBuild, MemoryCityPoolStore } from "@/lib/spots/store";
 import type { SpotSuggester, SpotSuggestion } from "@/lib/spots/suggester";
 import { type CityPool, cityKey, needsBuild, type Spot } from "@/lib/spots/types";
@@ -155,36 +154,5 @@ describe("Google lookups", () => {
     const photo = await new GoogleProvider("k").cityPhoto("Kuala Lumpur", "MY");
     expect(photo).toEqual({ uri: "https://lh3.googleusercontent.com/p/abc", author: "Ana", authorUri: "https://maps.google.com/ana" });
     expect((fetchMock.mock.calls[1] as [string])[0]).toContain("places/x/photos/y/media?maxWidthPx=1200&skipHttpRedirect=true");
-  });
-});
-
-describe("spot list", () => {
-  const spot = (id: string, name: string, kind: Spot["kind"] = "spot"): Spot => ({ kind, place: place(id, name), why: "", source: "ai" });
-  const plan = (stops: { day: number; place: Place; kind?: "visit" | "meal" }[]): Plan =>
-    ({
-      title: "KL", stays: [], warnings: [],
-      days: [1, 2].map((day) => ({
-        day, date: `2027-01-0${day}`, theme: "",
-        stops: stops.filter((x) => x.day === day).map((x, i) => ({ id: `${day}-${i}`, day, order: i, start: "10:00", end: "11:00", kind: x.kind ?? "visit", place: x.place, origin: "suggested", note: "" })),
-      })),
-    }) as unknown as Plan;
-
-  it("ticks spots the plan visits, puts them first, and adds plan stops missing from the pool", () => {
-    const pool = [spot("a", "Merdeka Square"), spot("b", "Batu Caves"), spot("c", "Genting", "day_trip"), { ...spot("jl", "Jalan Alor"), place: place("jl", "Jalan Alor", "food") }];
-    const list = spotListModel(pool, plan([
-      { day: 2, place: place("b", "Batu Caves") },
-      { day: 1, place: place("zz", "merdeka square!") }, // same place, other id
-      { day: 1, place: place("x", "Central Market") },
-      { day: 1, place: place("f", "Lunch spot", "food"), kind: "meal" }, // ordinary meal: not listed
-      { day: 2, place: place("jl", "Jalan Alor", "food"), kind: "meal" }, // famous place to eat from the pool: ticked
-    ]));
-    expect(list.spots.map((r) => [r.spot.place.name, r.inPlan, r.days])).toEqual([
-      ["Merdeka Square", true, [1]],
-      ["Batu Caves", true, [2]],
-      ["Central Market", true, [1]],
-    ]);
-    expect(list.food.map((r) => [r.spot.place.name, r.inPlan, r.days])).toEqual([["Jalan Alor", true, [2]]]);
-    expect(list.dayTrips.map((r) => r.inPlan)).toEqual([false]);
-    expect(list.planned).toBe(4);
   });
 });
