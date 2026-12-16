@@ -4,6 +4,9 @@ import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AccountCard } from "@/components/account/AccountCard";
+import { DeleteAccount } from "@/components/account/DeleteAccount";
+import { FeedbackButton } from "@/components/account/FeedbackButton";
+import { LegalLinks } from "@/components/legal/LegalPage";
 import { emptySnapshot, remaining } from "@/lib/quota/quota";
 import { currentViewer } from "@/lib/session/user";
 import { requestStores } from "@/lib/store";
@@ -56,6 +59,13 @@ async function Usage() {
     <Link href="/me/status" className="mt-4 inline-block text-sm font-bold text-forest underline-offset-2 hover:underline">
       Check AI and map status
     </Link>
+    {viewer && (
+      <section aria-label="Account" className="mt-8 grid gap-4 border-t border-line pt-6">
+        <FeedbackButton page="/me" />
+        <DeleteAccount />
+        <LegalLinks />
+      </section>
+    )}
     </>
   );
 }

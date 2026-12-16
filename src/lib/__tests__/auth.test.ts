@@ -21,6 +21,9 @@ describe("isPublicPath", () => {
   it("only lets the landing page and auth callbacks through", () => {
     expect(isPublicPath("/")).toBe(true);
     expect(isPublicPath("/auth/callback")).toBe(true);
+    expect(isPublicPath("/privacy")).toBe(true);
+    expect(isPublicPath("/terms")).toBe(true);
+    expect(isPublicPath("/privacy/x")).toBe(false);
     expect(isPublicPath("/trips")).toBe(false);
     expect(isPublicPath("/sign-in")).toBe(false);
   });

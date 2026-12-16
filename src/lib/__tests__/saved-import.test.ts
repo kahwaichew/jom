@@ -150,3 +150,13 @@ describe("saved post import", () => {
     ]);
   });
 });
+
+describe("share text", () => {
+  it("keeps the post title and drops the link and app boilerplate", async () => {
+    const { shareTitle, stripShareBoilerplate } = await import("@/lib/saved/types");
+    const share = "上海必吃小笼包🥟 http://xhslink.com/a/AbC123 复制本条信息，打开【小红书】App查看精彩内容！";
+    expect(shareTitle(share, "http://xhslink.com/a/AbC123")).toBe("上海必吃小笼包🥟");
+    expect(shareTitle("http://xhslink.com/a/AbC123", "http://xhslink.com/a/AbC123")).toBe("");
+    expect(stripShareBoilerplate("Day 1\nYu Garden\nhttp://xhslink.com/a/x")).toBe("Day 1\nYu Garden");
+  });
+});

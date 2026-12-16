@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import { Contact, LegalPage } from "@/components/legal/LegalPage";
+
+export const metadata: Metadata = { title: "Privacy policy", description: "What Jom collects, why, who helps run it, and how to delete your data." };
+
+/** Plain-language privacy policy (a draft for review, not legal advice). Public: Google's sign-in review links here. */
+export default function PrivacyPage() {
+  return (
+    <LegalPage title="Privacy policy" updated="16 December 2026">
+      <p>
+        Jom is a trip planner. This page explains what Jom keeps about you, why, who helps run it, and how to delete it. Jom is run from Singapore and follows
+        Singapore&apos;s Personal Data Protection Act (PDPA).
+      </p>
+
+      <h2>What Jom keeps</h2>
+      <ul>
+        <li>
+          <strong>Your account:</strong> your email address and, if you sign in with Google, your name and profile picture from Google. Jom never sees your
+          Google password.
+        </li>
+        <li>
+          <strong>Your trips:</strong> the destinations, dates, travellers, preferences, booked hotels and tickets you enter, and the plans Jom makes.
+        </li>
+        <li>
+          <strong>Your saved places:</strong> places you import, a short tip, and the link to the post if you give one. Screenshots you upload are read once to
+          find places and are not stored.
+        </li>
+        <li>
+          <strong>Usage:</strong> how many plans, AI edits and imports you used this month, so the free limits work.
+        </li>
+        <li>
+          <strong>Feedback</strong> you send, and basic technical data: anonymous page-view counts and error reports (with a trip id, not your plan text).
+        </li>
+      </ul>
+
+      <h2>Why</h2>
+      <p>
+        To plan and save your trips, keep you signed in, enforce the free limits, fix bugs and improve Jom. Jom does not sell your data and does not show
+        ads.
+      </p>
+
+      <h2>Who helps run Jom</h2>
+      <ul>
+        <li>
+          <strong>Supabase</strong> stores your account and trips (servers in Singapore).
+        </li>
+        <li>
+          <strong>Vercel</strong> hosts the app.
+        </li>
+        <li>
+          <strong>Anthropic (Claude)</strong> writes and edits plans and reads posts you import. It receives your trip preferences and the text or screenshots
+          you give it, not your email. Anthropic does not train its models on this data.
+        </li>
+        <li>
+          <strong>Google Maps, Amap and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
+        </li>
+        <li>
+          <strong>Resend</strong> sends sign-in emails. <strong>Sentry</strong> and <strong>Vercel Analytics</strong> receive error reports and anonymous
+          page-view counts.
+        </li>
+      </ul>
+      <p>Some of these services process data outside Singapore. Jom only uses providers that protect it to a comparable standard.</p>
+
+      <h2>Booking links</h2>
+      <p>
+        Hotel and ticket links open partner sites such as Booking.com, Trip.com or Klook. Jom may earn a commission. What you do on those sites is covered by
+        their own privacy policies.
+      </p>
+
+      <h2>How long Jom keeps it, and deleting it</h2>
+      <p>
+        Your data stays until you delete it. Delete a trip from its menu on the Trips page. To delete everything, use Delete my account on the Me page: your
+        account, trips and saved places are removed right away. Backups held by Supabase are cleared within their normal backup cycle.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        You can ask what Jom holds about you, ask for a copy, or ask for corrections. Contact <Contact />. Jom replies within 30 days.
+      </p>
+
+      <h2>Children</h2>
+      <p>Jom is for people aged 13 and over. Children can be included in a trip&apos;s travellers, but they should not have their own account.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes in a way that matters, Jom will tell you in the app before it takes effect.</p>
+    </LegalPage>
+  );
+}

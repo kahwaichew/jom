@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { FeedbackButton } from "@/components/account/FeedbackButton";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PlanView } from "@/components/trip/PlanView";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
@@ -54,6 +55,9 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
       ) : (
         <TripStatus trip={trip} />
       )}
+      <div className="mt-8 flex justify-center pb-4">
+        <FeedbackButton page={`/trips/${trip.id}`} />
+      </div>
     </>
   );
 }
