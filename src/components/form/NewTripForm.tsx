@@ -10,6 +10,7 @@ import type { Destination } from "@/lib/maps/destinations";
 type LegDraft = { key: number; destination: Destination | null; days: number };
 type StayDraft = { key: number; name: string; checkIn: string; checkOut: string };
 type TicketDraft = { key: number; mode: "train" | "flight" | "bus" | "ferry"; from: string; to: string; departAt: string; arriveAt: string };
+import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { DestinationSearch } from "./DestinationSearch";
 import { BUDGETS, DIETARY, FOCUSES, PACES } from "./options";
 
@@ -276,6 +277,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage }: Pr
           title={confirm.title}
           detail={confirm.detail}
           allowed={confirm.allowed}
+          footnote="If planning fails, the plan is not counted."
           pending={pending}
           onCancel={() => setSheetOpen(false)}
           onConfirm={submit}
@@ -364,53 +366,6 @@ function Stepper({
         </button>
       </div>
       {hint && <span className="mt-1 block text-[11px] text-mute">{hint}</span>}
-    </div>
-  );
-}
-
-/** Chew's rule: anything that spends AI shows its cost and waits for a tap. */
-function ConfirmSheet({
-  title,
-  detail,
-  allowed,
-  pending,
-  onCancel,
-  onConfirm,
-}: {
-  title: string;
-  detail: string;
-  allowed: boolean;
-  pending: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 md:items-center" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <div className="w-full max-w-md rounded-t-[28px] bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:rounded-[28px]">
-        <div className="flex items-start justify-between">
-          <h2 id="confirm-title" className="flex items-center gap-2 text-lg font-extrabold">
-            <Sparkles className="size-5 text-lime-text" /> {title}
-          </h2>
-          <button type="button" onClick={onCancel} aria-label="Close" className="grid size-9 place-items-center rounded-full ring-1 ring-line">
-            <X className="size-4" />
-          </button>
-        </div>
-        <p className="mt-2 text-sm text-mute">{detail}</p>
-        <p className="mt-1 text-xs text-mute">If planning fails, the plan is not counted.</p>
-        <div className="mt-5 flex gap-2">
-          <button type="button" onClick={onCancel} className="h-12 flex-1 rounded-[14px] font-bold text-forest ring-[1.5px] ring-line">
-            Not now
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={!allowed || pending}
-            className="h-12 flex-1 rounded-[14px] bg-lime font-extrabold text-forest disabled:opacity-50"
-          >
-            {pending ? "Starting…" : "Confirm"}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

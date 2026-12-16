@@ -162,6 +162,8 @@ export const PlanStop = z.object({
   travelMode: z.enum(["walk", "transit", "taxi"]).optional(),
   /** False when Jom had no real opening hours and used typical ones: "check before you go". */
   hoursChecked: z.boolean().optional(),
+  /** Pinned by the traveller: AI edits never change it. */
+  kept: z.boolean().optional(),
 });
 export type PlanStop = z.infer<typeof PlanStop>;
 
@@ -197,6 +199,40 @@ export const Plan = z.object({
 });
 export type Plan = z.infer<typeof Plan>;
 
+/** What the traveller asked an AI edit to do (ADR 0014). */
+export const EditRequest = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("ask"), text: z.string().trim().min(3).max(300), day: z.number().int().min(1).optional() }),
+  z.object({ kind: z.literal("replace"), stopId: z.string(), hint: z.string().trim().max(200).optional() }),
+  z.object({ kind: z.literal("remove"), stopId: z.string() }),
+  z.object({ kind: z.literal("move"), stopId: z.string(), toDay: z.number().int().min(1) }),
+  z.object({ kind: z.literal("more_time"), stopId: z.string() }),
+]);
+export type EditRequest = z.infer<typeof EditRequest>;
+
+export const EditChange = z.object({
+  day: z.number().int().min(1),
+  change: z.enum(["added", "removed", "moved", "replaced", "retimed"]),
+  name: z.string(),
+  reason: z.string(),
+});
+export type EditChange = z.infer<typeof EditChange>;
+
+/** An AI edit in progress, or waiting for the traveller to apply or discard it. */
+export const PendingEdit = z.object({
+  /** Also the usage ledger ref: one AI edit per id. */
+  id: z.string(),
+  status: z.enum(["running", "ready", "failed"]),
+  request: EditRequest,
+  /** The days the edit may change. */
+  days: z.array(z.number().int().min(1)),
+  createdAt: z.string(),
+  proposal: z.lazy(() => Plan).optional(),
+  changes: z.array(EditChange).default([]),
+  summary: z.string().default(""),
+  error: z.string().optional(),
+});
+export type PendingEdit = z.infer<typeof PendingEdit>;
+
 export const TripStatus = z.enum(["draft", "generating", "ready", "failed"]);
 export type TripStatus = z.infer<typeof TripStatus>;
 
@@ -212,5 +248,8 @@ export const Trip = z.object({
     .object({ inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number() })
     .nullable()
     .default(null),
+  /** Earlier plans, newest first, for Undo (at most 10). */
+  versions: z.array(Plan).default([]),
+  edit: PendingEdit.nullable().default(null),
 });
 export type Trip = z.infer<typeof Trip>;

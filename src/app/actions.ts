@@ -63,6 +63,8 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
     plan: null,
     error: null,
     usage: null,
+    versions: [],
+    edit: null,
   });
   enqueue("generate-plan", { tripId });
   redirect(`/trips/${tripId}`);

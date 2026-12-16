@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { runBuildCityPoolJob } from "./build-city-pool";
-import { cityPoolStore } from "@/lib/store";
+import { cityPoolStore, systemStores } from "@/lib/store";
+import { editPlanDeps, runEditPlanJob } from "./edit-plan";
 import { runGeneratePlanJob } from "./generate-plan";
 
 /**
@@ -12,6 +13,7 @@ import { runGeneratePlanJob } from "./generate-plan";
 export type Jobs = {
   "generate-plan": { tripId: string };
   "build-city-pool": { city: string; country: string };
+  "edit-plan": { tripId: string; editId: string };
 };
 export type JobName = keyof Jobs;
 
@@ -19,7 +21,10 @@ export function enqueue<N extends JobName>(name: N, payload: Jobs[N]): void {
   after(async () => {
     try {
       if (name === "generate-plan") await runGeneratePlanJob((payload as Jobs["generate-plan"]).tripId);
-      else if (name === "build-city-pool") await runBuildCityPoolJob(payload as Jobs["build-city-pool"], { store: cityPoolStore() });
+      else if (name === "edit-plan") {
+        const { tripId, editId } = payload as Jobs["edit-plan"];
+        await runEditPlanJob(tripId, editId, editPlanDeps(systemStores(), cityPoolStore()));
+      } else if (name === "build-city-pool") await runBuildCityPoolJob(payload as Jobs["build-city-pool"], { store: cityPoolStore() });
     } catch (e) {
       console.error(`[job ${name}] crashed`, e);
     }

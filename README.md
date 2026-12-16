@@ -60,7 +60,7 @@ Do these in order. Keys go in `.env.local` and in Vercel (**Project > Settings >
 2. **Authentication > URL Configuration**: Site URL = your production URL. Redirect URLs: add `http://localhost:3000/**` and `https://*-<your-vercel-team>.vercel.app/**` (preview deploys) plus your production URL with `/**`.
 
 ### Test accounts (no monthly limit)
-Free accounts get 3 plans and 20 AI edits a month. To lift that for a tester, sign in once with that account, then run in the Supabase **SQL Editor** (needs migration `20261217000000_quota_overrides.sql`):
+Free accounts get 3 plans and 10 AI edits a month. To lift that for a tester, sign in once with that account, then run in the Supabase **SQL Editor** (needs migration `20261217000000_quota_overrides.sql`):
 
 ```sql
 insert into public.quota_overrides (user_id, plans, ai_edits, note)

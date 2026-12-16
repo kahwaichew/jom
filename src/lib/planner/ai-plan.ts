@@ -184,7 +184,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
 }
 
 /** Well-rated places to eat around a city, so Claude can choose meals along each day's route. */
-async function searchFood(deps: Deps, city: string, country: string, near: LatLng): Promise<Place[]> {
+export async function searchFood(deps: Pick<Deps, "provider" | "curated">, city: string, country: string, near: LatLng): Promise<Place[]> {
   const q = { city, country, category: "food" as const, near, radiusM: 12000, limit: 20 };
   const [a, b] = await Promise.all([
     deps.provider === deps.curated ? Promise.resolve([]) : deps.provider.searchPlaces(q),
@@ -193,10 +193,10 @@ async function searchFood(deps: Deps, city: string, country: string, near: LatLn
   return [...b, ...a];
 }
 
-const lookupKey = (name: string, city: string) => `${city}\u0000${name}`;
+export const lookupKey = (name: string, city: string) => `${city}\u0000${name}`;
 
 /** Looks up places Claude named itself. Without a name lookup (Amap, NAVER, starter lists) they cannot be checked. */
-async function lookUp(named: { name: string; leg: { city: string; country: string } }[], provider: MapProvider) {
+export async function lookUp(named: { name: string; leg: { city: string; country: string } }[], provider: MapProvider) {
   const out = new Map<string, { place: Place; hours?: string[] }>();
   if (!provider.findPlace) return out;
   const findPlace = provider.findPlace.bind(provider);
@@ -213,9 +213,9 @@ async function lookUp(named: { name: string; leg: { city: string; country: strin
 }
 
 /** "9:00" -> "09:00"; anything unreadable stays as it is. */
-function hhmm(t: string): string {
+export function hhmm(t: string): string {
   const m = t.trim().match(/^(\d{1,2}):(\d{2})/);
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : t;
 }
 
-const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;
+export const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;
