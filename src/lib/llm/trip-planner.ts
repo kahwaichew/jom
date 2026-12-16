@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { PlaceCategory, type TripPreferences } from "@/lib/domain/schemas";
+import { type BookedStay, PlaceCategory, type Ticket, type TripPreferences } from "@/lib/domain/schemas";
 import { costUsd } from "./pricing";
 import type { LlmUsage } from "./types";
 
@@ -12,6 +12,8 @@ export type PlannerPlace = {
   localName?: string;
   /** saved: the traveller saved it (must be in the plan). spot / day_trip: from the city's famous list. food_nearby: a well-rated place to eat found on the map. */
   source: "saved" | "spot" | "day_trip" | "food_nearby";
+  /** Which of the trip's cities it belongs to. */
+  city: string;
   category: string;
   why?: string;
   rating?: number;
@@ -31,8 +33,13 @@ export type PlannerPlace = {
 };
 
 export type TripPlannerInput = {
-  prefs: TripPreferences;
-  days: { day: number; date: string; weekday: string }[];
+  /** Preferences without the lists repeated below. */
+  prefs: Omit<TripPreferences, "legs" | "bookedStays" | "tickets">;
+  days: { day: number; date: string; weekday: string; city: string }[];
+  /** The trip's cities in order, with their days. One entry for a one-city trip. */
+  legs: { city: string; country: string; firstDay: number; days: number }[];
+  bookedStays: BookedStay[];
+  tickets: Ticket[];
   places: PlannerPlace[];
 };
 
@@ -44,6 +51,7 @@ export const TripPlannerOutput = z.object({
     z.object({
       day: z.number().int(),
       theme: z.string().describe("3 to 6 words"),
+      city: z.string().describe("The trip city this day is spent in (the destination city on a travel day)"),
       notes: z.array(z.string()).describe("Things to know for this day only: bookings, closures planned around, diet or allergy risks at its stops. Empty if none."),
       stops: z.array(
         z.object({
@@ -66,6 +74,7 @@ export const TripPlannerOutput = z.object({
       days: z.array(z.number().int()).describe("The nights' days this base covers"),
       avgTravelMin: z.number().int().describe("Typical one-way minutes from this base to those days' stops"),
       stayType: z.enum(["hotel", "homestay", "resort", "hostel"]),
+      booked: z.boolean().describe("True for a stay the traveller already booked (areaName is then its name as given)"),
       blurb: z.string().describe("One or two sentences on why this base suits the plan"),
     }),
   ),
@@ -89,6 +98,11 @@ You receive:
 - days: each trip day with its date and weekday.
 - places: real places verified on the map, each with an id, coordinates, distance from the city centre, rating, opening hours on this trip's weekdays when known, and for famous spots typical visit minutes, whether it fills a half or a whole day, the best time to be there and the places it pairs with. source tells you what it is: saved (the traveller saved it), spot or day_trip (the city's famous list), food_nearby (well-rated places to eat found on the map).
 
+Also, when given:
+- legs: the trip's cities in order, with the days for each. Spend each leg's days in or around that city, and use only places from that city (each place says its city).
+- tickets: trains, flights, buses or ferries the traveller already has. Plan around them exactly: no stops while travelling; reach a train station or ferry about 30 to 45 minutes early and an airport 2 to 3 hours early for flights; on arrival allow time to reach the stay. Mention the departure in that day's notes. Between two cities with no ticket, plan a sensible transfer (usually a morning train or flight), put it in that day's notes, and keep that day light.
+- bookedStays: hotels or homestays the traveller already booked, with check-in and check-out dates. They are the base for those nights: list each as a stay with booked true and its name as areaName, start and end those days near it, and only suggest stays for the nights not covered.
+
 Plan the way a seasoned traveller does, in this order:
 1. Plot every candidate on a mental map. Include every saved place. From the famous spots and day trips, choose those that suit this traveller's focus, pace, budget and party; famous must-sees usually belong in a first visit. Popular day trips (the kind sold as one-day tours on Klook or KKday) are worth a day on trips of about 3 days or more, if they suit the traveller.
 2. Respect how long things really take. A hilltop resort with a cable car (Ba Na Hills), a theme park, a national park or a day trip takes most or all of a day: give it its own day and real hours (for example 08:30 to 17:00), with lunch inside, not an hour. A big museum takes 2 to 3 hours. A bridge or viewpoint 30 to 60 minutes. Use visitMin and length where given.
@@ -102,7 +116,7 @@ Plan the way a seasoned traveller does, in this order:
 
 Rules:
 - Use the id of a place from the input whenever the place is in the input. Use each id at most once in the trip.
-- Every day of the trip appears once, in order, with its stops in visiting order and times that do not overlap: each stop starts no earlier than the previous one ends plus its travelMin.
+- Every day of the trip appears once, in order, with its city, with its stops in visiting order and times that do not overlap: each stop starts no earlier than the previous one ends plus its travelMin.
 - Times are 24-hour HH:MM local time, and nothing runs past midnight.
 - Plain, friendly English; keep local-script names as they are.
 - Put what the traveller must act on in the day's notes when it is about that day (allergy or diet risks at its stops, places to book, closures you planned around), and in warnings only when it is about the whole trip (places too far for this trip, transport cards, cash). Keep each note to one sentence.`;

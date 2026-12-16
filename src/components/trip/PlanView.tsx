@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, Sparkles } from "lucide-react";
-import type { Plan, PlanStop } from "@/lib/domain/schemas";
+import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, Plane, Ship, Sparkles, TrainFront } from "lucide-react";
+import type { Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
 import { splitNotes } from "@/lib/plan-notes";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
@@ -17,16 +17,21 @@ type Props = {
   country: string;
   ticketLinks: Record<string, string>;
   providerLabel: string;
+  /** Trains, flights and buses the traveller booked: shown on their day, in time order. */
+  tickets?: Ticket[];
   initialDay?: number;
   mode: "plan" | "map";
 };
 
-export function PlanView({ tripId, plan, country, ticketLinks, providerLabel, initialDay = 1, mode }: Props) {
+export function PlanView({ tripId, plan, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode }: Props) {
   const [day, setDay] = useState<number | "all">(mode === "map" ? "all" : initialDay);
   const current = plan.days.find((d) => d.day === day) ?? plan.days[0];
   const stay = plan.stays.find((s) => s.days.includes(current.day)) ?? plan.stays[0];
   const notes = splitNotes(plan);
   const dayNotes = notes.byDay.get(current.day) ?? [];
+  const multiCity = new Set(plan.days.map((d) => d.city).filter(Boolean)).size > 1;
+  const dayTickets = tickets.filter((t) => t.departAt.slice(0, 10) === current.date).sort((a, b) => a.departAt.localeCompare(b.departAt));
+  const ticketsBefore = (start: string | null) => dayTickets.filter((t) => start === null || t.departAt.slice(11) <= start);
 
   const dayChips = (
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0" role="tablist" aria-label="Days">
@@ -54,7 +59,10 @@ export function PlanView({ tripId, plan, country, ticketLinks, providerLabel, in
         {dayChips}
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-extrabold">{current.theme || `Day ${current.day}`}</h2>
-          <span className="text-sm text-mute">{shortDate(current.date)}</span>
+          <span className="text-sm text-mute">
+            {multiCity && current.city ? `${current.city} · ` : ""}
+            {shortDate(current.date)}
+          </span>
         </div>
 
         {stay && (
@@ -66,21 +74,37 @@ export function PlanView({ tripId, plan, country, ticketLinks, providerLabel, in
               <BedDouble className="size-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <b className="block">Stay near {stay.areaName}</b>
-              <span className="text-xs text-mute">About {stay.avgTravelMin} min to your Day {stay.days[0]} to {stay.days[stay.days.length - 1]} stops</span>
+              <b className="block">{stay.booked ? `Your stay: ${stay.areaName}` : `Stay near ${stay.areaName}`}</b>
+              <span className="text-xs text-mute">
+                {stay.booked && !stay.avgTravelMin
+                  ? `Booked · nights of Day ${stay.days[0]}${stay.days.length > 1 ? ` to ${stay.days[stay.days.length - 1]}` : ""}`
+                  : `About ${stay.avgTravelMin} min to your Day ${stay.days[0]} to ${stay.days[stay.days.length - 1]} stops`}
+              </span>
             </span>
             <ChevronRight className="size-5 text-mute" />
           </Link>
         )}
 
         <ol className="grid gap-0">
-          {current.stops.map((s, i) => (
-            <li key={s.id}>
-              {i > 0 && s.travelMin !== undefined && <TravelLeg stop={s} />}
-              <StopCard stop={s} index={i} country={country} ticketUrl={ticketLinks[s.id]} />
-            </li>
-          ))}
-          {current.stops.length === 0 && (
+          {current.stops.map((s, i) => {
+            const prev = current.stops[i - 1];
+            const here = ticketsBefore(s.start).filter((t) => !prev || t.departAt.slice(11) > prev.start);
+            return (
+              <li key={s.id}>
+                {here.map((t) => <TicketCard key={t.departAt + t.from} ticket={t} />)}
+                {i > 0 && here.length === 0 && s.travelMin !== undefined && <TravelLeg stop={s} />}
+                <StopCard stop={s} index={i} country={country} ticketUrl={ticketLinks[s.id]} />
+              </li>
+            );
+          })}
+          {dayTickets
+            .filter((t) => current.stops.length === 0 || t.departAt.slice(11) > current.stops[current.stops.length - 1].start)
+            .map((t) => (
+              <li key={t.departAt + t.from}>
+                <TicketCard ticket={t} />
+              </li>
+            ))}
+          {current.stops.length === 0 && dayTickets.length === 0 && (
             <li className="rounded-2xl bg-card p-4 text-sm text-mute ring-1 ring-line">A free day. Add saved places or explore nearby.</li>
           )}
         </ol>
@@ -200,4 +224,27 @@ function StopCard({ stop, index, country, ticketUrl }: { stop: PlanStop; index: 
 function toMinutes(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
+}
+
+const TICKET_LABEL = { train: "Train", flight: "Flight", bus: "Bus", ferry: "Ferry" } as const;
+
+/** A booked train, flight, bus or ferry, in the day's timeline. */
+function TicketCard({ ticket }: { ticket: Ticket }) {
+  const Icon = ticket.mode === "flight" ? Plane : ticket.mode === "train" ? TrainFront : ticket.mode === "ferry" ? Ship : Bus;
+  return (
+    <div className="my-2 flex items-center gap-3 rounded-2xl bg-forest p-3 text-white">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lime text-forest">
+        <Icon className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <b className="block truncate">
+          {TICKET_LABEL[ticket.mode]}: {ticket.from} to {ticket.to}
+        </b>
+        <span className="text-xs text-white/75">
+          Departs {ticket.departAt.slice(11)}
+          {ticket.arriveAt ? ` · arrives ${ticket.arriveAt.slice(0, 10) === ticket.departAt.slice(0, 10) ? ticket.arriveAt.slice(11) : `${ticket.arriveAt.slice(11)} on ${shortDate(ticket.arriveAt.slice(0, 10))}`}` : ""} · booked
+        </span>
+      </span>
+    </div>
+  );
 }

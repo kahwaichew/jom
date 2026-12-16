@@ -40,6 +40,34 @@ export const LatLng = z.object({
 });
 export type LatLng = z.infer<typeof LatLng>;
 
+/** One city of a multi-city trip, in travel order. */
+export const TripLeg = z.object({
+  city: z.string().trim().min(1).max(80),
+  country: CountryCode,
+  days: z.number().int().min(1).max(21),
+});
+export type TripLeg = z.infer<typeof TripLeg>;
+
+/** A hotel or homestay the traveller already booked: the plan is built around it. */
+export const BookedStay = z.object({
+  /** Hotel name or address, as the traveller types it. */
+  name: z.string().trim().min(2).max(160),
+  checkIn: z.iso.date(),
+  checkOut: z.iso.date(),
+});
+export type BookedStay = z.infer<typeof BookedStay>;
+
+/** A train, flight, bus or ferry the traveller already has: fixed times the plan works around. */
+export const Ticket = z.object({
+  mode: z.enum(["train", "flight", "bus", "ferry"]),
+  from: z.string().trim().min(2).max(120),
+  to: z.string().trim().min(2).max(120),
+  /** Local time, "YYYY-MM-DDTHH:MM". */
+  departAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
+  arriveAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).optional(),
+});
+export type Ticket = z.infer<typeof Ticket>;
+
 /** What the traveller tells us on the trip setup form. Every field has a smart default. */
 export const TripPreferences = z
   .object({
@@ -56,9 +84,37 @@ export const TripPreferences = z
     /** Free text, for example "peanuts, shellfish". */
     allergies: z.string().trim().max(200).default(""),
     dietary: z.array(z.enum(["vegetarian", "vegan", "halal", "no-pork", "no-beef"])).default([]),
+    /** Multi-city trips: every city in order. Empty for one city (city and country above). */
+    legs: z.array(TripLeg).max(5).default([]),
+    bookedStays: z.array(BookedStay).max(10).default([]),
+    tickets: z.array(Ticket).max(10).default([]),
   })
-  .strict();
+  .strict()
+  .superRefine((p, ctx) => {
+    if (p.legs.length > 0) {
+      const total = p.legs.reduce((n, l) => n + l.days, 0);
+      if (total !== p.days) ctx.addIssue({ code: "custom", path: ["legs"], message: `The cities add up to ${total} days, not ${p.days}.` });
+      if (p.legs[0].city !== p.city || p.legs[0].country !== p.country) ctx.addIssue({ code: "custom", path: ["legs"], message: "The first city must match the trip's city." });
+    }
+    for (const [i, s] of p.bookedStays.entries()) {
+      if (s.checkOut <= s.checkIn) ctx.addIssue({ code: "custom", path: ["bookedStays", i, "checkOut"], message: "Check-out must be after check-in." });
+    }
+    for (const [i, t] of p.tickets.entries()) {
+      if (t.arriveAt && t.arriveAt < t.departAt) ctx.addIssue({ code: "custom", path: ["tickets", i, "arriveAt"], message: "Arrival must be after departure." });
+    }
+  });
 export type TripPreferences = z.infer<typeof TripPreferences>;
+
+/** The trip's cities in order, with their first trip day: one leg for a one-city trip. */
+export function tripLegs(p: Pick<TripPreferences, "city" | "country" | "days" | "legs">): (TripLeg & { firstDay: number })[] {
+  const legs = p.legs.length > 0 ? p.legs : [{ city: p.city, country: p.country, days: p.days }];
+  let day = 1;
+  return legs.map((l) => {
+    const out = { ...l, firstDay: day };
+    day += l.days;
+    return out;
+  });
+}
 
 /**
  * A real place, as returned by a map provider. Coordinates are always WGS-84,
@@ -116,6 +172,8 @@ export const StaySuggestion = z.object({
   avgTravelMin: z.number().int().nonnegative(),
   days: z.array(z.number().int().min(1)),
   blurb: z.string().default(""),
+  /** The traveller already booked this stay. */
+  booked: z.boolean().optional(),
 });
 export type StaySuggestion = z.infer<typeof StaySuggestion>;
 
@@ -126,6 +184,8 @@ export const Plan = z.object({
       day: z.number().int().min(1),
       date: z.iso.date(),
       theme: z.string().default(""),
+      /** The city this day is spent in (multi-city trips). */
+      city: z.string().optional(),
       stops: z.array(PlanStop),
       /** Things to know for this day only: bookings, closures, diet at a stop. */
       notes: z.array(z.string()).default([]),

@@ -7,7 +7,7 @@ import type { PlanWriter, PlanWriterInput } from "@/lib/llm/types";
 const input: PlanWriterInput = {
   prefs: {
     city: "Kuala Lumpur", country: "MY", startDate: "2027-01-10", days: 1, adults: 2, elders: 0, infants: 0,
-    pace: "normal", focus: ["food"], budget: "mid", allergies: "", dietary: [],
+    pace: "normal", focus: ["food"], budget: "mid", allergies: "", dietary: [], legs: [], bookedStays: [], tickets: [],
   } as PlanWriterInput["prefs"],
   days: [{ day: 1, date: "2027-01-10", stops: [{ id: "s1", name: "Batu Caves", category: "sight", start: "09:00", tags: [], kind: "visit" }] }],
   stays: [],

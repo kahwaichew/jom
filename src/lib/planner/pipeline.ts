@@ -1,4 +1,4 @@
-import { Plan, type Place, type PlaceCategory, type TripPreferences } from "@/lib/domain/schemas";
+import { Plan, type Place, type PlaceCategory, type StaySuggestion, TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import { findCuratedCity } from "@/fixtures/cities";
 import type { TripPlanner } from "@/lib/llm/trip-planner";
 import type { LlmUsage, PlanWriter } from "@/lib/llm/types";
@@ -13,6 +13,7 @@ import { planWithClaude } from "./ai-plan";
 import { buildSchedule, type Candidate } from "./schedule";
 import { suggestStays } from "./stay";
 import { chooseHub, withinReach } from "./reach";
+import { addDays } from "./time";
 import { transitLevel } from "./transport";
 
 export type PipelineDeps = {
@@ -35,6 +36,8 @@ export type PipelineInput = {
   savedPlaces?: Place[];
   /** The city's famous spots and day trips (AI-named, map-verified). Planner v2 picks from it. */
   spotPool?: Spot[];
+  /** Multi-city trips: each city's pool. When set, it is used instead of `spotPool`. */
+  spotPools?: { city: string; country: string; spots: Spot[] }[];
 };
 
 /** Below this many usable spots, the pool is too thin and the planner searches by category instead. */
@@ -76,6 +79,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
       log("trip-planner-error", { message: e instanceof Error ? e.message : String(e) });
     }
   }
+  if (prefs.legs.length > 1) return planLegsByCode(input, { ...deps, tripPlanner: null });
 
   // 1. Gather candidates: provider search per category plus curated lists.
   // Focus categories come first; a few general ones back-fill when a focus runs short.
@@ -191,7 +195,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
     warnings.push("Stops marked \"check before you go\" use typical opening hours, not confirmed ones.");
   }
   const dayTripIds = new Set(visits.filter((v) => v.dayTrip).map((v) => v.place.providerPlaceId));
-  const stays = suggestStays(schedule.days, cityInfo?.areas ?? [], { skipPlaceIds: dayTripIds });
+  const stays = await withBookedStays(suggestStays(schedule.days, cityInfo?.areas ?? [], { skipPlaceIds: dayTripIds }), prefs, deps.provider);
   log("scheduled", { days: schedule.days.length, stops: schedule.days.reduce((s, d) => s + d.stops.length, 0) });
 
   // 5. One LLM call writes titles, notes and blurbs, and checks allergies.
@@ -224,6 +228,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
       day: d.day,
       date: d.date,
       theme: themes.get(d.day) ?? "",
+      city: prefs.city,
       stops: d.stops.map((s) => ({ ...s, note: notes.get(s.id) ?? "" })),
     })),
     stays: stays.map((s, i) => ({ ...s, blurb: output.stays.find((x) => x.index === i)?.blurb ?? "" })),
@@ -278,4 +283,67 @@ function combineUsage(all: LlmUsage[]): LlmUsage {
     outputTokens: all.reduce((s, u) => s + u.outputTokens, 0),
     costUsd: all.reduce((s, u) => s + u.costUsd, 0),
   };
+}
+
+/**
+ * The code fallback for a multi-city trip: each city is planned on its own,
+ * then the days are joined in order. Tickets are shown on their days by the
+ * plan page; a note asks the traveller to plan the transfers.
+ */
+async function planLegsByCode(input: PipelineInput, deps: PipelineDeps): Promise<PipelineResult> {
+  const { prefs } = input;
+  const parts: PipelineResult[] = [];
+  for (const leg of tripLegs(prefs)) {
+    const legPrefs = TripPreferences.parse({
+      ...prefs,
+      city: leg.city,
+      country: leg.country,
+      days: leg.days,
+      startDate: addDays(prefs.startDate, leg.firstDay - 1),
+      legs: [],
+      bookedStays: prefs.bookedStays.filter((b) => b.checkOut > addDays(prefs.startDate, leg.firstDay - 1) && b.checkIn < addDays(prefs.startDate, leg.firstDay - 1 + leg.days)),
+      tickets: [],
+    });
+    const pool = input.spotPools?.find((p) => p.city === leg.city && p.country === leg.country)?.spots ?? [];
+    const part = await generatePlan({ prefs: legPrefs, savedPlaces: input.savedPlaces, spotPool: pool }, deps);
+    const shift = leg.firstDay - 1;
+    parts.push({
+      usage: part.usage,
+      plan: {
+        ...part.plan,
+        days: part.plan.days.map((d) => ({
+          ...d,
+          day: d.day + shift,
+          city: leg.city,
+          stops: d.stops.map((st) => ({ ...st, id: `d${d.day + shift}-${st.id.split("-")[1]}`, day: d.day + shift })),
+        })),
+        stays: part.plan.stays.map((st) => ({ ...st, days: st.days.map((x) => x + shift) })),
+        warnings: part.plan.warnings.map((w) => w.replace(/^Day (\d+):/, (_, n: string) => `Day ${Number(n) + shift}:`)),
+      },
+    });
+  }
+  const names = tripLegs(prefs).map((l) => l.city);
+  const plan = Plan.parse({
+    title: `${names.join(" to ")}, ${prefs.days} days`,
+    days: parts.flatMap((p) => p.plan.days),
+    stays: parts.flatMap((p) => p.plan.stays),
+    warnings: [...new Set([...parts.flatMap((p) => p.plan.warnings), "Plan the transfers between cities: check train and flight times before you book."])],
+  });
+  return { plan, usage: combineUsage(parts.map((p) => p.usage)) };
+}
+
+/** Booked stays replace suggestions for the nights they cover, placed on the map by name. */
+async function withBookedStays(stays: StaySuggestion[], prefs: TripPreferences, provider: MapProvider): Promise<StaySuggestion[]> {
+  if (prefs.bookedStays.length === 0) return stays;
+  const dates = Array.from({ length: prefs.days }, (_, i) => addDays(prefs.startDate, i));
+  const booked: StaySuggestion[] = [];
+  for (const b of prefs.bookedStays) {
+    const days = dates.flatMap((d, i) => (d >= b.checkIn && d < b.checkOut ? [i + 1] : []));
+    if (days.length === 0) continue;
+    const center = await provider.geocode(b.name, prefs.country).catch(() => null);
+    booked.push({ areaName: b.name, center: center ?? stays[0]?.center ?? { lat: 0, lng: 0 }, avgTravelMin: 0, days, blurb: "You booked this stay.", booked: true });
+  }
+  const covered = new Set(booked.flatMap((b) => b.days));
+  const rest = stays.map((s) => ({ ...s, days: s.days.filter((d) => !covered.has(d)) })).filter((s) => s.days.length > 0);
+  return [...booked, ...rest].sort((a, b) => a.days[0] - b.days[0]);
 }
