@@ -127,9 +127,12 @@ export const Plan = z.object({
       date: z.iso.date(),
       theme: z.string().default(""),
       stops: z.array(PlanStop),
+      /** Things to know for this day only: bookings, closures, diet at a stop. */
+      notes: z.array(z.string()).default([]),
     }),
   ),
   stays: z.array(StaySuggestion),
+  /** Things to know for the whole trip. Older plans put day notes here as "Day 2: ..." (split when shown). */
   warnings: z.array(z.string()).default([]),
 });
 export type Plan = z.infer<typeof Plan>;

@@ -44,6 +44,7 @@ export const TripPlannerOutput = z.object({
     z.object({
       day: z.number().int(),
       theme: z.string().describe("3 to 6 words"),
+      notes: z.array(z.string()).describe("Things to know for this day only: bookings, closures planned around, diet or allergy risks at its stops. Empty if none."),
       stops: z.array(
         z.object({
           placeId: z.string().describe("The id of a place from the input, or an empty string for a place you name yourself"),
@@ -68,7 +69,7 @@ export const TripPlannerOutput = z.object({
       blurb: z.string().describe("One or two sentences on why this base suits the plan"),
     }),
   ),
-  warnings: z.array(z.string()).describe("Things the traveller must know: allergies or diet at specific stops, closures, bookings, long transfers. Empty if none."),
+  warnings: z.array(z.string()).describe("Things to know for the whole trip only (transport cards, cash, weather, places too far for this trip). Day-specific notes go in that day's notes. Empty if none."),
 });
 export type TripPlannerOutput = z.infer<typeof TripPlannerOutput>;
 
@@ -104,7 +105,7 @@ Rules:
 - Every day of the trip appears once, in order, with its stops in visiting order and times that do not overlap: each stop starts no earlier than the previous one ends plus its travelMin.
 - Times are 24-hour HH:MM local time, and nothing runs past midnight.
 - Plain, friendly English; keep local-script names as they are.
-- Put anything the traveller must act on in warnings: allergy or diet risks at named stops, places that need booking, closures you planned around, places too far for this trip.`;
+- Put what the traveller must act on in the day's notes when it is about that day (allergy or diet risks at its stops, places to book, closures you planned around), and in warnings only when it is about the whole trip (places too far for this trip, transport cards, cash). Keep each note to one sentence.`;
 
 export class AnthropicTripPlanner implements TripPlanner {
   readonly name: string;

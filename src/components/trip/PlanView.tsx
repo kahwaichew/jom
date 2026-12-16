@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Sparkles, TriangleAlert } from "lucide-react";
+import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, Sparkles } from "lucide-react";
 import type { Plan, PlanStop } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
+import { splitNotes } from "@/lib/plan-notes";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { dayColor } from "./day-colors";
 import { PlaceIcon } from "./PlaceIcon";
@@ -24,6 +25,8 @@ export function PlanView({ tripId, plan, country, ticketLinks, providerLabel, in
   const [day, setDay] = useState<number | "all">(mode === "map" ? "all" : initialDay);
   const current = plan.days.find((d) => d.day === day) ?? plan.days[0];
   const stay = plan.stays.find((s) => s.days.includes(current.day)) ?? plan.stays[0];
+  const notes = splitNotes(plan);
+  const dayNotes = notes.byDay.get(current.day) ?? [];
 
   const dayChips = (
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0" role="tablist" aria-label="Days">
@@ -92,17 +95,31 @@ export function PlanView({ tripId, plan, country, ticketLinks, providerLabel, in
           <span className="ml-auto text-xs font-medium text-mute">1 AI edit · coming soon</span>
         </button>
 
-        {plan.warnings.length > 0 && (
-          <section className="rounded-2xl bg-coral-soft p-3 text-sm text-coral-text">
-            <h3 className="mb-1 flex items-center gap-2 font-bold">
-              <TriangleAlert className="size-4" /> Good to know
+        {dayNotes.length > 0 && (
+          <section className="rounded-2xl bg-mist p-3 text-sm ring-1 ring-line">
+            <h3 className="mb-1 flex items-center gap-2 font-bold text-forest">
+              <Info className="size-4" /> Good to know on Day {current.day}
             </h3>
-            <ul className="list-disc space-y-1 pl-5">
-              {plan.warnings.map((w) => (
+            <ul className="list-disc space-y-1 pl-5 text-ink">
+              {dayNotes.map((w) => (
                 <li key={w}>{w}</li>
               ))}
             </ul>
           </section>
+        )}
+
+        {notes.trip.length > 0 && (
+          <details className="group rounded-2xl bg-card p-3 text-sm ring-1 ring-line">
+            <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-forest">
+              <Info className="size-4" /> For the whole trip ({notes.trip.length})
+              <ChevronRight className="ml-auto size-4 text-mute transition-transform group-open:rotate-90" />
+            </summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {notes.trip.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </details>
         )}
       </div>
 

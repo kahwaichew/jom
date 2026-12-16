@@ -113,7 +113,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
         hoursChecked: s.kind === "visit" ? Boolean(known?.hours ?? hit?.hours ?? place.opens) : undefined,
       });
     }
-    return { day, date, theme: drafted?.theme ?? "", stops };
+    return { day, date, theme: drafted?.theme ?? "", stops, notes: drafted?.notes ?? [] };
   });
   const planned = days.filter((d) => d.stops.length > 0).length;
   if (planned < Math.ceil(prefs.days / 2)) throw new Error(`Claude's plan covered only ${planned} of ${prefs.days} days.`);

@@ -114,8 +114,8 @@ describe("generatePlan from a spot pool", () => {
     const planner = fakePlanner((input) => ({
       title: "Tokyo, 2 days",
       days: [
-        { day: 1, theme: "Cable cars and views", stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
-        { day: 2, theme: "Old town", stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
+        { day: 1, theme: "Cable cars and views", notes: ["Book the cable car ahead."], stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
+        { day: 2, theme: "Old town", notes: [], stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
       ],
       stays: [{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", blurb: "Central" }],
       warnings: [`Book ${input.places.find((p) => p.id === "bana")!.name} cable car tickets ahead.`],
@@ -135,6 +135,7 @@ describe("generatePlan from a spot pool", () => {
     expect(plan.warnings.join(" ")).toMatch(/could not find Made-up Diner/);
     expect(plan.stays).toMatchObject([{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, blurb: "Central" }]);
     expect(plan.title).toBe("Tokyo, 2 days");
+    expect(plan.days.map((d) => d.notes)).toEqual([["Book the cable car ahead."], []]);
     expect(usage.costUsd).toBeCloseTo(0.04);
   });
 
