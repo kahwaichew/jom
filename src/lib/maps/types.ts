@@ -32,12 +32,18 @@ export interface MapProvider {
   route(from: LatLng, to: LatLng, mode: RouteMode): Promise<RouteResult>;
   geocode(text: string, country: string): Promise<LatLng | null>;
   /** Finds one named place. Optional: providers without it are searched by category instead. */
-  findPlace?(name: string, city: string, country: string): Promise<FoundPlace | null>;
+  findPlace?(
+    name: string,
+    city: string,
+    country: string,
+  ): Promise<FoundPlace | null>;
 }
 
 export class ProviderNotConfiguredError extends Error {
   constructor(provider: ProviderId, envVar: string) {
-    super(`${provider} map provider needs ${envVar}. Falling back to curated data.`);
+    super(
+      `${provider} map provider needs ${envVar}. Falling back to curated data.`,
+    );
     this.name = "ProviderNotConfiguredError";
   }
 }

@@ -1,6 +1,11 @@
 import type { LatLng, Place, PlaceCategory } from "@/lib/domain/schemas";
 import { estimateTravel, gcj02ToWgs84, wgs84ToGcj02 } from "../geo";
-import type { MapProvider, RouteMode, RouteResult, SearchPlacesInput } from "../types";
+import type {
+  MapProvider,
+  RouteMode,
+  RouteResult,
+  SearchPlacesInput,
+} from "../types";
 
 const BASE = "https://restapi.amap.com/v3";
 
@@ -17,7 +22,13 @@ const CATEGORY_KEYWORDS: Record<PlaceCategory, string> = {
   viewpoint: "观景台",
 };
 
-type AmapPoi = { id: string; name: string; location: string; adname?: string; biz_ext?: { rating?: string } };
+type AmapPoi = {
+  id: string;
+  name: string;
+  location: string;
+  adname?: string;
+  biz_ext?: { rating?: string };
+};
 
 /**
  * Amap (Gaode) adapter for mainland China. Amap speaks GCJ-02, so coordinates
@@ -45,8 +56,13 @@ export class AmapProvider implements MapProvider {
     }
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Amap search failed: ${res.status}`);
-    const json = (await res.json()) as { status: string; info?: string; pois?: AmapPoi[] };
-    if (json.status !== "1") throw new Error(`Amap search error: ${json.info ?? "unknown"}`);
+    const json = (await res.json()) as {
+      status: string;
+      info?: string;
+      pois?: AmapPoi[];
+    };
+    if (json.status !== "1")
+      throw new Error(`Amap search error: ${json.info ?? "unknown"}`);
     return (json.pois ?? []).map((p) => this.toPlace(p, input.category));
   }
 
@@ -61,7 +77,12 @@ export class AmapProvider implements MapProvider {
 
   async route(from: LatLng, to: LatLng, mode: RouteMode): Promise<RouteResult> {
     const est = estimateTravel(from, to);
-    return { minutes: est.minutes, meters: est.meters, mode: mode === "drive" ? "drive" : est.mode === "walk" ? "walk" : "transit" };
+    return {
+      minutes: est.minutes,
+      meters: est.meters,
+      mode:
+        mode === "drive" ? "drive" : est.mode === "walk" ? "walk" : "transit",
+    };
   }
 
   async geocode(text: string): Promise<LatLng | null> {
@@ -72,7 +93,6 @@ export class AmapProvider implements MapProvider {
     const loc = json.geocodes?.[0]?.location;
     return loc ? parseGcj(loc) : null;
   }
-
 
   private toPlace(p: AmapPoi, category: PlaceCategory): Place {
     const rating = Number(p.biz_ext?.rating);

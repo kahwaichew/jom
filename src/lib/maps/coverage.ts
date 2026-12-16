@@ -1,4 +1,4 @@
-import { providerIdForCountry } from "./registry-rules";
+import { providerChainForCountry } from "./registry-rules";
 import type { ProviderId } from "./types";
 
 /**
@@ -15,16 +15,28 @@ export type CoverageInfo = {
   sampleCities: { city: string; country: string }[];
 };
 
-export function coverageFor(city: string, country: string, info: CoverageInfo): Coverage {
-  if (info.liveProviders.includes(providerIdForCountry(country))) return "live";
+export function coverageFor(
+  city: string,
+  country: string,
+  info: CoverageInfo,
+): Coverage {
+  if (
+    providerChainForCountry(country).some((id) =>
+      info.liveProviders.includes(id),
+    )
+  )
+    return "live";
   const c = city.trim().toLowerCase();
-  if (info.sampleCities.some((s) => s.city.toLowerCase() === c)) return "sample";
+  if (info.sampleCities.some((s) => s.city.toLowerCase() === c))
+    return "sample";
   return "none";
 }
 
 export function sampleCityList(info: CoverageInfo): string {
   const names = info.sampleCities.map((s) => s.city);
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return names.length <= 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 export function notCoveredMessage(city: string, info: CoverageInfo): string {

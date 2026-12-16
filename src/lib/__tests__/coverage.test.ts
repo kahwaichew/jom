@@ -15,11 +15,11 @@ describe("coverageFor", () => {
     expect(coverageFor("Kuala Lumpur", "MY", info)).toBe("none");
     expect(notCoveredMessage("Kuala Lumpur", info)).toContain("Shanghai, Tokyo and Seoul");
   });
-  it("a Google key opens every country Google serves, but not China or Korea", () => {
+  it("a Google key opens every country Google serves, and Korea (until NAVER is set), but not China", () => {
     const info = { liveProviders: liveProviders({ GOOGLE_MAPS_API_KEY: "k" }), sampleCities: sample };
     expect(coverageFor("Kuala Lumpur", "MY", info)).toBe("live");
     expect(coverageFor("Chengdu", "CN", info)).toBe("none");
     expect(coverageFor("Shanghai", "CN", info)).toBe("sample");
-    expect(coverageFor("Busan", "KR", info)).toBe("none");
+    expect(coverageFor("Busan", "KR", info)).toBe("live");
   });
 });
