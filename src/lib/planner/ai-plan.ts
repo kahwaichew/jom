@@ -1,5 +1,6 @@
 import { type LatLng, type Place, Plan, type PlanStop, tripLegs } from "@/lib/domain/schemas";
 import type { PlannerPlace, TripPlanner } from "@/lib/llm/trip-planner";
+import { placeNotes } from "@/lib/plan-notes";
 import { centroid, haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
@@ -174,12 +175,13 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     }),
   );
 
-  const plan = Plan.parse({
+  // Notes that name a stop belong to its day, even if Claude listed them for the whole trip.
+  const plan = placeNotes(Plan.parse({
     title: output.title,
     days,
     stays: stays.filter((s) => s.days.length > 0),
     warnings: [...new Set([...output.warnings, ...warnings])],
-  });
+  }));
   return { plan, usage };
 }
 

@@ -112,6 +112,19 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
       <div className="grid content-start gap-3">
         {edit && <EditBanner tripId={tripId} edit={edit} />}
         {editError && <p className="rounded-xl bg-mist p-3 text-sm font-semibold text-coral-text ring-1 ring-line">{editError}</p>}
+        {notes.trip.length > 0 && (
+          <details className="group rounded-2xl bg-card p-3 text-sm ring-1 ring-line">
+            <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-forest">
+              <Info className="size-4" /> Tips for the whole trip ({notes.trip.length})
+              <ChevronRight className="ml-auto size-4 text-mute transition-transform group-open:rotate-90" />
+            </summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {notes.trip.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         {dayChips}
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-extrabold">{current.theme || `Day ${current.day}`}</h2>
@@ -205,19 +218,6 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
           </section>
         )}
 
-        {notes.trip.length > 0 && (
-          <details className="group rounded-2xl bg-card p-3 text-sm ring-1 ring-line">
-            <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-forest">
-              <Info className="size-4" /> For the whole trip ({notes.trip.length})
-              <ChevronRight className="ml-auto size-4 text-mute transition-transform group-open:rotate-90" />
-            </summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              {notes.trip.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </details>
-        )}
       </div>
 
       {paid && editConfirm && (

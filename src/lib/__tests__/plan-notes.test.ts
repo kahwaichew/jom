@@ -38,4 +38,26 @@ describe("plan notes", () => {
     expect(byDay.get(3)).toEqual(["The beach is best on Day 3 morning."]);
     expect(trip).toEqual(["Carry cash for taxis."]);
   });
+
+  it("matches names without accents and by their first words", () => {
+    const place = (name: string) => ({ provider: "curated", providerPlaceId: name, name, category: "sight", location: { lat: 1, lng: 1 }, tags: [] });
+    const stop = (day: number, name: string) => ({ id: `${day}-${name}`, day, order: 0, start: "09:00", end: "10:00", kind: "visit", place: place(name), origin: "suggested", note: "" });
+    const plan = Plan.parse({
+      title: "t",
+      days: [
+        { day: 4, date: "2027-01-04", stops: [stop(4, "Marble Mountains")] },
+        { day: 5, date: "2027-01-05", stops: [stop(5, "Hải Vân Pass"), stop(5, "Lang Co Beach")] },
+      ],
+      stays: [],
+      warnings: [
+        "Marble Mountains has many steps; choose easier routes and go slowly in the heat.",
+        "Hai Van Pass and Lang Co need a round-trip taxi; agree the price and waiting time first.",
+        "Grab is the easiest way to get around.",
+      ],
+    });
+    const { byDay, trip } = splitNotes(plan);
+    expect(byDay.get(4)).toEqual(["Marble Mountains has many steps; choose easier routes and go slowly in the heat."]);
+    expect(byDay.get(5)).toEqual(["Hai Van Pass and Lang Co need a round-trip taxi; agree the price and waiting time first."]);
+    expect(trip).toEqual(["Grab is the easiest way to get around."]);
+  });
 });
