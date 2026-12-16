@@ -13,30 +13,36 @@ import { isSupabaseEnabled } from "@/lib/supabase/env";
  */
 export default function Landing({ searchParams }: PageProps<"/">) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-10 bg-lime px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-12 text-forest sm:gap-12">
-      <div className="flex flex-col items-center">
-        <h1 className="sr-only">Jom</h1>
-        <JomLogo className="w-56 text-white sm:w-72" />
-        <p className="mt-3 max-w-56 text-center text-sm font-semibold text-white sm:max-w-72">Plan to go, go as planned.</p>
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-lime px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-12 text-forest">
+      {/* Phones: logo, sign-in, features stacked. Wide screens: logo and features left, sign-in right. */}
+      <div className="grid w-full max-w-sm gap-10 sm:gap-12 lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center lg:gap-x-16 lg:gap-y-10 lg:[grid-template-areas:'brand_panel''features_panel']">
+        <div className="flex flex-col items-center lg:items-start lg:[grid-area:brand]">
+          <h1 className="sr-only">Jom</h1>
+          <JomLogo className="w-56 text-white sm:w-72" />
+          <p className="mt-3 max-w-56 text-center text-sm font-semibold text-white sm:max-w-72 lg:max-w-none lg:text-left lg:text-lg">
+            Plan to go, go as planned.
+          </p>
+        </div>
+        <div className="w-full lg:[grid-area:panel]">
+          <Suspense fallback={<Skeleton onLime className="h-56 rounded-[22px]" />}>
+            <Panel searchParams={searchParams} />
+          </Suspense>
+        </div>
+        <section aria-labelledby="what-jom-does" className="w-full text-forest lg:self-start lg:[grid-area:features]">
+          <h2 id="what-jom-does" className="text-center text-xs font-extrabold uppercase tracking-widest text-forest/70 lg:text-left">
+            What Jom does
+          </h2>
+          <ul className="mt-3 grid gap-2 text-sm lg:grid-cols-3 lg:gap-3">
+            {FEATURES.map((f) => (
+              <li key={f.title} className="rounded-2xl bg-white/45 px-4 py-3 lg:p-4">
+                <span className="font-extrabold lg:block lg:text-base">{f.title}</span>{" "}
+                <span className="text-forest/80 lg:mt-1 lg:block">{f.body}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
-      <div className="w-full max-w-sm">
-        <Suspense fallback={<Skeleton onLime className="h-56 rounded-[22px]" />}>
-          <Panel searchParams={searchParams} />
-        </Suspense>
-      </div>
-      <section aria-labelledby="what-jom-does" className="w-full max-w-sm text-forest">
-        <h2 id="what-jom-does" className="text-center text-xs font-extrabold uppercase tracking-widest text-forest/70">
-          What Jom does
-        </h2>
-        <ul className="mt-3 space-y-2 text-sm">
-          {FEATURES.map((f) => (
-            <li key={f.title} className="rounded-2xl bg-white/45 px-4 py-3">
-              <span className="font-extrabold">{f.title}</span> <span className="text-forest/80">{f.body}</span>
-            </li>
-          ))}
-        </ul>
-        <LegalLinks onLime className="mt-6 justify-center" />
-      </section>
+      <LegalLinks onLime className="mt-8 w-full max-w-sm justify-center lg:max-w-5xl lg:justify-start" />
     </main>
   );
 }

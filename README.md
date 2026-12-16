@@ -69,7 +69,7 @@ on conflict (user_id) do update set plans = excluded.plans, ai_edits = excluded.
 returning *;
 ```
 
-It must return one row. The SQL Editor says "Success" even when nothing was inserted, so no row back means that email has no account in this Supabase project: list them with `select id, email, created_at from auth.users order by created_at desc;`. The **Plan limits** row on `/me/status` shows which user id and limits the app sees for whoever is signed in.
+It must return one row. The SQL Editor says "Success" even when nothing was inserted, so no row back means that email has no account in this Supabase project: list them with `select id, email, created_at from auth.users order by created_at desc;`.
 
 Remove it with `delete from public.quota_overrides where user_id = (select id from auth.users where email = 'tester@example.com');`. Users can read their own limits but never change them.
 

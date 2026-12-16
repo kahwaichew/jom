@@ -56,9 +56,6 @@ async function Usage() {
       </div>
       <p className="mt-4 text-xs text-mute">Manual edits are always free. Passport stamps, travel badges and settings come next.</p>
     </section>
-    <Link href="/me/status" className="mt-4 inline-block text-sm font-bold text-forest underline-offset-2 hover:underline">
-      Check AI and map status
-    </Link>
     {viewer && (
       <section aria-label="Account" className="mt-8 grid gap-4 border-t border-line pt-6">
         <FeedbackButton page="/me" />
