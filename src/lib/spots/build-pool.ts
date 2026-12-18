@@ -3,6 +3,7 @@ import type { LlmUsage } from "@/lib/llm/types";
 import type { MapProvider } from "@/lib/maps/types";
 import type { SpotSuggester, SpotSuggestion } from "./suggester";
 import type { Spot } from "./types";
+import { reportError } from "@/lib/observability/report";
 
 /**
  * Categories searched when the AI is unavailable or finds too little. Ordinary
@@ -47,6 +48,7 @@ export async function buildSpotPool(
       log("suggested", { count: suggestions.length, costUsd: usage.costUsd });
     } catch (e) {
       log("suggester failed, using map search only", e instanceof Error ? e.message : e);
+      reportError(e, { area: "spot-suggester", ids: { city, country } });
     }
   }
 

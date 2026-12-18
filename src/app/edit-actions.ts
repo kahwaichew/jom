@@ -11,6 +11,7 @@ import { type AiAction, confirmCopy, QuotaExceededError, refundUnits, remaining,
 import { currentUserId } from "@/lib/session/user";
 import { requestStores } from "@/lib/store";
 import { supabaseEnv } from "@/lib/supabase/env";
+import { reportError } from "@/lib/observability/report";
 
 export type EditActionState = { error?: string };
 
@@ -103,6 +104,7 @@ export async function requestEdit(tripId: string, input: unknown): Promise<EditA
     // For example, the AI edits migration has not been run yet: give the edit back.
     await refundUnits(quota, userId, editId, units).catch(() => {});
     console.error("[edit] could not start", e);
+    reportError(e, { area: "start-edit", ids: { tripId, editId } });
     return { error: "Jom couldn't start this edit, so it was not counted. Please try again later." };
   }
   enqueue("edit-plan", { tripId, editId });

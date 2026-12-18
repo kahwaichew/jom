@@ -8,6 +8,7 @@ import { type QuotaStore, refundUnits } from "@/lib/quota/quota";
 import type { CityPoolStore } from "@/lib/spots/store";
 import { type CityPool, cityKey } from "@/lib/spots/types";
 import type { TripRepository } from "@/lib/store/trips";
+import { reportError } from "@/lib/observability/report";
 
 type Deps = {
   trips: TripRepository;
@@ -49,6 +50,7 @@ export async function runEditPlanJob(tripId: string, editId: string, deps: Deps)
   } catch (e) {
     const message = e instanceof EditError ? e.message : "Something went wrong with this edit.";
     console.error(`[edit ${editId}] failed`, e);
+    if (!(e instanceof EditError)) reportError(e, { area: "edit-plan", ids: { tripId, editId } });
     await trips.update(tripId, { edit: { ...edit, status: "failed", error: `${message} Your AI edit was not used.` } });
     await refundUnits(quota, trip.ownerId, editId, edit.units);
   }

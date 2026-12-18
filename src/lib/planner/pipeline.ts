@@ -15,6 +15,7 @@ import { suggestStays } from "./stay";
 import { chooseHub, withinReach } from "./reach";
 import { addDays } from "./time";
 import { transitLevel } from "./transport";
+import { reportError } from "@/lib/observability/report";
 
 export type PipelineDeps = {
   provider: MapProvider;
@@ -77,6 +78,8 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
       return await planWithClaude(input, { ...deps, tripPlanner: deps.tripPlanner, curated }, center);
     } catch (e) {
       log("trip-planner-error", { message: e instanceof Error ? e.message : String(e) });
+      // Claude failed and the code planner takes over: the trip still works, but we want to know.
+      reportError(e, { area: "trip-planner" });
     }
   }
   if (prefs.legs.length > 1) return planLegsByCode(input, { ...deps, tripPlanner: null });

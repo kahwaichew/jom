@@ -1,5 +1,6 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { RotateCw } from "lucide-react";
 
@@ -7,6 +8,7 @@ import { RotateCw } from "lucide-react";
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
+    Sentry.captureException(error);
   }, [error]);
   return (
     <section className="mt-10 rounded-[18px] bg-card p-6 text-center shadow-[0_0_0_1px_var(--color-line)]">

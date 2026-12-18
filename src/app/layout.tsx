@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_SC, Plus_Jakarta_Sans } from "next/font/google";
+import { PageAnalytics } from "@/components/analytics/PageAnalytics";
 import { ServiceWorker } from "@/components/pwa/ServiceWorker";
 import { appleStartupImages } from "@/lib/pwa/splash";
 import "./globals.css";
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         {children}
         <ServiceWorker />
+        <PageAnalytics />
       </body>
     </html>
   );

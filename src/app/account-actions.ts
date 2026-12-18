@@ -7,6 +7,7 @@ import { FeedbackInput, saveFeedback } from "@/lib/account/feedback";
 import { DEMO_COOKIE, currentViewer } from "@/lib/session/user";
 import { isSupabaseEnabled } from "@/lib/supabase/env";
 import { createRequestClient } from "@/lib/supabase/server";
+import { reportError } from "@/lib/observability/report";
 
 export type FormState = { ok?: boolean; message?: string };
 
@@ -23,6 +24,7 @@ export async function deleteAccount(_prev: FormState, formData: FormData): Promi
     await deleteAccountData(viewer.id);
   } catch (e) {
     console.error("[deleteAccount]", e instanceof Error ? e.message : e);
+    reportError(e, { area: "delete-account" });
     return { message: "We couldn't delete your account just now. Please try again, or send us feedback." };
   }
   if (isSupabaseEnabled()) {
@@ -43,6 +45,7 @@ export async function sendFeedback(_prev: FormState, formData: FormData): Promis
     await saveFeedback(viewer.id, parsed.data);
   } catch (e) {
     console.error("[sendFeedback]", e instanceof Error ? e.message : e);
+    reportError(e, { area: "feedback" });
     return { message: "We couldn't send that just now. Please try again in a minute." };
   }
   return { ok: true, message: "Thanks! We read every message." };

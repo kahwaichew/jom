@@ -18,6 +18,7 @@ import {
 } from "@/lib/saved/types";
 import { currentUserId } from "@/lib/session/user";
 import { savedStore } from "@/lib/store";
+import { reportError } from "@/lib/observability/report";
 
 export type ImportState = {
   error?: string;
@@ -136,6 +137,7 @@ export async function importSaved(form: FormData): Promise<ImportState> {
     };
   } catch (e) {
     console.error(`[import ${importId}] failed`, e);
+    reportError(e, { area: "import", ids: { importId } });
     return {
       error:
         "Jom couldn't read that post just now. Nothing was used; please try again.",

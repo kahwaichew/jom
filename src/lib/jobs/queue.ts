@@ -3,6 +3,7 @@ import { runBuildCityPoolJob } from "./build-city-pool";
 import { cityPoolStore, systemStores } from "@/lib/store";
 import { editPlanDeps, runEditPlanJob } from "./edit-plan";
 import { runGeneratePlanJob } from "./generate-plan";
+import { reportError } from "@/lib/observability/report";
 
 /**
  * Job queue port. The page returns immediately and the work runs in the
@@ -27,6 +28,7 @@ export function enqueue<N extends JobName>(name: N, payload: Jobs[N]): void {
       } else if (name === "build-city-pool") await runBuildCityPoolJob(payload as Jobs["build-city-pool"], { store: cityPoolStore() });
     } catch (e) {
       console.error(`[job ${name}] crashed`, e);
+      reportError(e, { area: `job-${name}` });
     }
   });
 }

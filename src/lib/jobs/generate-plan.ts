@@ -5,6 +5,7 @@ import { resolveProvider } from "@/lib/maps/registry";
 import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
 import { cityPoolStore, systemSavedStore, systemStores } from "@/lib/store";
 import { ensureCityPool } from "./build-city-pool";
+import { reportError } from "@/lib/observability/report";
 
 const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
 
@@ -69,6 +70,8 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
   } catch (e) {
     const message = e instanceof PlanningError ? e.message : "Something went wrong while planning. Your free plan was not used.";
     console.error(`[plan ${tripId}] failed`, e);
+    // PlanningError is an expected, explained failure (city not found and the like); anything else is a bug.
+    if (!(e instanceof PlanningError)) reportError(e, { area: "generate-plan", ids: { tripId } });
     await repo.update(tripId, { status: "failed", error: message });
     await quota.refund(trip.ownerId, tripId);
   }

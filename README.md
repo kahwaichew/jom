@@ -83,6 +83,16 @@ Remove it with `delete from public.quota_overrides where user_id = (select id fr
 
 Add keys in Vercel (all environments) and redeploy.
 
+## Error tracking and analytics (optional)
+
+Both are off until you turn them on, and both are free at Jom's size. See [ADR 0017](docs/adr/0017-error-tracking-and-analytics.md).
+
+| Setting | What it does | Where |
+|---|---|---|
+| `NEXT_PUBLIC_SENTRY_DSN` | Sends crashes and failed plans, edits and imports to Sentry (errors only, no IP, cookies or plan text) | sentry.io: create a **Next.js** project, copy its DSN. Add it in Vercel (Production and Preview) and redeploy. |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional. Uploads source maps at build time so stack traces show real file and line names | Sentry > Settings > Auth Tokens (org token). Org and project are the slugs in the Sentry URL. |
+| Vercel Web Analytics | Cookie-free page-view counts | Vercel > jom > **Analytics** tab > Enable, then redeploy. No key needed. |
+
 ## How planning works
 
 Code does everything a map API or database can do; the LLM is called once, at the end, to write day themes, stop notes and allergy warnings. Details in [ADR 0003](docs/adr/0003-code-first-planning-pipeline.md).
@@ -94,7 +104,7 @@ form -> needs -> real places (map provider + curated) -> filter and rank -> pick
 
 ## Stack
 
-Next.js 16 (App Router, TypeScript, PWA) · Tailwind CSS 4 · Zod · Supabase (Postgres, Auth, RLS) · Claude API (Haiku 5.5) · Vitest · Vercel
+Next.js 16 (App Router, TypeScript, PWA) · Tailwind CSS 4 · Zod · Supabase (Postgres, Auth, RLS) · Claude API (Haiku 5.5) · Vitest · Vercel (hosting, Web Analytics) · Sentry
 
 ## Docs
 
