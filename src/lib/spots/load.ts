@@ -3,6 +3,7 @@ import { enqueue } from "@/lib/jobs/queue";
 import { cityPoolStore } from "@/lib/store";
 import { getSpotSuggester } from "./suggester";
 import { type CityPool, cityKey, needsBuild } from "./types";
+import { reportError } from "@/lib/observability/report";
 
 type CityRef = { city: string; country: string };
 
@@ -19,6 +20,7 @@ export async function loadCityPools(cities: CityRef[]): Promise<{ get(ref: CityR
     pools = await cityPoolStore().getMany(keys);
   } catch (e) {
     console.error("[pools] load failed", e);
+    reportError(e, { area: "load-pools" });
     return { get: () => undefined };
   }
   const now = Date.now();

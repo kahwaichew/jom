@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Privacy policy", description: "What 
 /** Plain-language privacy policy (a draft for review, not legal advice). Public: Google's sign-in review links here. */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="16 December 2026">
+    <LegalPage title="Privacy policy" updated="18 December 2026">
       <p>
         Jom is a trip planner. This page explains what Jom keeps about you, why, who helps run it, and how to delete it. Jom is run from Singapore and follows
         Singapore&apos;s Personal Data Protection Act (PDPA).
@@ -29,7 +29,15 @@ export default function PrivacyPage() {
           <strong>Usage:</strong> how many plans, AI edits and imports you used this month, so the free limits work.
         </li>
         <li>
-          <strong>Feedback</strong> you send, and basic technical data: anonymous page-view counts and error reports (with a trip id, not your plan text).
+          <strong>Feedback</strong> you send.
+        </li>
+        <li>
+          <strong>Page views:</strong> which pages are opened, counted without cookies and without identifying you. The address is sent without anything
+          after the &quot;?&quot;, and trip pages are counted as &quot;a trip page&quot;, not by trip.
+        </li>
+        <li>
+          <strong>Error reports:</strong> when something breaks, the error, the page, your browser and device type, and a trip or edit id so it can be
+          fixed. Not your email, IP address, cookies or the text of your plans and posts.
         </li>
       </ul>
 
@@ -55,8 +63,11 @@ export default function PrivacyPage() {
           <strong>Google Maps, Amap and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
         </li>
         <li>
-          <strong>Resend</strong> sends sign-in emails. <strong>Sentry</strong> and <strong>Vercel Analytics</strong> receive error reports and anonymous
-          page-view counts.
+          <strong>Resend</strong> sends sign-in emails.
+        </li>
+        <li>
+          <strong>Sentry</strong> receives error reports (servers in the US or EU). <strong>Vercel Web Analytics</strong> counts page views without
+          cookies.
         </li>
       </ul>
       <p>Some of these services process data outside Singapore. Jom only uses providers that protect it to a comparable standard.</p>

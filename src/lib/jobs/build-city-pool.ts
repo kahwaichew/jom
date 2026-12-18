@@ -4,6 +4,7 @@ import { buildSpotPool } from "@/lib/spots/build-pool";
 import { claimBuild, type CityPoolStore } from "@/lib/spots/store";
 import { getSpotSuggester } from "@/lib/spots/suggester";
 import { type CityPhoto, cityKey } from "@/lib/spots/types";
+import { reportError } from "@/lib/observability/report";
 
 type Env = Partial<Record<string, string | undefined>>;
 const PHOTO_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -43,6 +44,7 @@ export async function runBuildCityPoolJob(
     log("done", { spots: spots.length, photo: Boolean(photo) });
   } catch (e) {
     console.error(`[pool ${key}] failed`, e);
+    reportError(e, { area: "build-city-pool", ids: { cityKey: key } });
     await store.save({ cityKey: key, city, country, status: "failed", spots: previous?.spots ?? [], photo, updatedAt: now().toISOString() });
   }
 }
