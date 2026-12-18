@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { AccountCard } from "@/components/account/AccountCard";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { FeedbackButton } from "@/components/account/FeedbackButton";
+import { InstallCard } from "@/components/pwa/InstallCard";
 import { LegalLinks } from "@/components/legal/LegalPage";
 import { emptySnapshot, remaining } from "@/lib/quota/quota";
 import { currentViewer } from "@/lib/session/user";
@@ -17,6 +18,7 @@ export default function MePage() {
   return (
     <>
       <PageHeader title="Me" />
+      <InstallCard />
       <Suspense fallback={<CardSkeleton className="mt-6" media={false} />}>
         <Usage />
       </Suspense>

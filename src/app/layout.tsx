@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_SC, Plus_Jakarta_Sans } from "next/font/google";
+import { ServiceWorker } from "@/components/pwa/ServiceWorker";
+import { appleStartupImages } from "@/lib/pwa/splash";
 import "./globals.css";
 
 // next/font downloads these at build time and serves them from Jom's own domain,
@@ -11,7 +13,9 @@ export const metadata: Metadata = {
   title: { default: "Jom", template: "%s · Jom" },
   description: "Plan to go, go as planned. Turn saved posts and a few preferences into a day-by-day trip.",
   applicationName: "Jom",
-  appleWebApp: { capable: true, title: "Jom", statusBarStyle: "default" },
+  // Installed on iOS: full screen, lime launch screen with the white wordmark.
+  appleWebApp: { capable: true, title: "Jom", statusBarStyle: "default", startupImage: appleStartupImages },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
@@ -24,7 +28,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${jakarta.variable} ${notoSC.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

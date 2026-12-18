@@ -20,3 +20,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0013](0013-claude-plans-the-trip.md) | Claude plans the whole trip; code gathers and verifies | Accepted |
 | [0014](0014-ai-edits.md) | AI edits: affected days only, preview before saving | Accepted |
 | [0015](0015-saved-places-import.md) | Saved places from posts (no scraping), and Add place | Accepted |
+| [0016](0016-installable-offline-pwa.md) | Installable PWA with offline trip plans | Accepted |

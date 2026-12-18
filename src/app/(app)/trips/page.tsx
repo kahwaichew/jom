@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
 import { requestStores } from "@/lib/store";
+import { WarmTrips } from "@/components/pwa/WarmTrips";
 
 export const metadata: Metadata = { title: "Your trips" };
 
@@ -64,6 +65,8 @@ async function TripList() {
   const n = daysUntil(next.preferences.startDate);
   return (
     <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
+      {/* Keeps a copy of the newest plans on this device for offline use. */}
+      <WarmTrips tripIds={trips.filter((t) => t.status === "ready").slice(0, 10).map((t) => t.id)} />
       <div className="relative">
         <TripMenu
           tripId={next.id}
