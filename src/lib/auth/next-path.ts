@@ -20,7 +20,10 @@ export function signInUrl(next = "/trips", error?: string): string {
 /** Privacy and terms must be readable signed out (Google OAuth branding needs them). */
 const LEGAL_PAGES = new Set(["/privacy", "/terms"]);
 
+/** The service worker caches the offline page while installing, signed in or not. */
+const APP_SHELL_PAGES = new Set(["/offline"]);
+
 /** Pages anyone can open. Every other page needs a signed-in account (ADR 0010). */
 export function isPublicPath(pathname: string): boolean {
-  return pathname === "/" || pathname.startsWith("/auth/") || LEGAL_PAGES.has(pathname);
+  return pathname === "/" || pathname.startsWith("/auth/") || LEGAL_PAGES.has(pathname) || APP_SHELL_PAGES.has(pathname);
 }

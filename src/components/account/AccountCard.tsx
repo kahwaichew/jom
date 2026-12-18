@@ -1,5 +1,6 @@
 import { signOut } from "@/app/auth-actions";
 import type { Viewer } from "@/lib/session/user";
+import { SignOutButton } from "./SignOutButton";
 
 const PROVIDER_NOTE: Record<string, string> = {
   google: "Signed in with Google",
@@ -26,9 +27,7 @@ export function AccountCard({ viewer }: { viewer: Viewer }) {
           {PROVIDER_NOTE[viewer.provider] ?? `Signed in with ${viewer.provider}`}
         </p>
       </div>
-      <form action={signOut}>
-        <button className="h-10 rounded-xl px-3 text-sm font-bold text-forest ring-[1.5px] ring-line">Sign out</button>
-      </form>
+      <SignOutButton action={signOut} />
     </section>
   );
 }
