@@ -28,7 +28,6 @@ export function OfflineTrips() {
         {trips.map((t) => (
           <li key={t.path}>
             {/* A full page load (not <Link>), so the service worker answers with the saved copy. */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href={t.path} className="flex items-center gap-3 rounded-[14px] bg-mist p-3 font-bold ring-1 ring-line">
               <MapPinned className="size-5 shrink-0 text-lime-text" />
               <span className="min-w-0 flex-1 truncate">{t.title}</span>
