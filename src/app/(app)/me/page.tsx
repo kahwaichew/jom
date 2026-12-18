@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { AccountCard } from "@/components/account/AccountCard";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { FeedbackButton } from "@/components/account/FeedbackButton";
-import { InstallCard } from "@/components/pwa/InstallCard";
+import { InstallCard } from "@/components/pwa/install-ui";
 import { LegalLinks } from "@/components/legal/LegalPage";
 import { emptySnapshot, remaining } from "@/lib/quota/quota";
 import { currentViewer } from "@/lib/session/user";

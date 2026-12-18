@@ -12,16 +12,17 @@ import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
 import { requestStores } from "@/lib/store";
 import { WarmTrips } from "@/components/pwa/WarmTrips";
+import { InstallBanner } from "@/components/pwa/install-ui";
 
 export const metadata: Metadata = { title: "Your trips" };
 
 export default function TripsPage() {
   return (
     <>
-      <PageHeader eyebrow="Plan to go, go as planned." title="Your trips" />
-      <Suspense fallback={<CardSkeleton className="mt-6" />}>
-        <TripList />
-      </Suspense>
+        <PageHeader eyebrow="Plan to go, go as planned." title="Your trips" />
+        <Suspense fallback={<CardSkeleton className="mt-6" />}>
+          <TripList />
+        </Suspense>
     </>
   );
 }
@@ -64,6 +65,9 @@ async function TripList() {
   const [next, ...rest] = trips;
   const n = daysUntil(next.preferences.startDate);
   return (
+    <>
+    {/* Travellers with plans: tell them Jom installs on their phone. */}
+    <InstallBanner />
     <div className="mt-6 grid gap-6 xl:grid-cols-[2fr_1fr]">
       {/* Keeps a copy of the newest plans on this device for offline use. */}
       <WarmTrips tripIds={trips.filter((t) => t.status === "ready").slice(0, 10).map((t) => t.id)} />
@@ -150,6 +154,7 @@ async function TripList() {
         </ul>
       </section>
     </div>
+    </>
   );
 }
 

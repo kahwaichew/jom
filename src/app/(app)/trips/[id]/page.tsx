@@ -4,6 +4,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PlanView } from "@/components/trip/PlanView";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { TripStatus } from "@/components/trip/TripStatus";
+import { InstallSheet } from "@/components/pwa/install-ui";
 import { getTripEditor } from "@/lib/llm/trip-editor";
 import { confirmCopy } from "@/lib/quota/quota";
 import { tripLegs } from "@/lib/domain/schemas";
@@ -55,6 +56,8 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
       ) : (
         <TripStatus trip={trip} />
       )}
+      {/* Once a plan is ready: offer to put Jom on the home screen (snoozed 30 days if dismissed). */}
+      {trip.status === "ready" && trip.plan && <InstallSheet />}
       <div className="mt-8 flex justify-center pb-4">
         <FeedbackButton page={`/trips/${trip.id}`} />
       </div>

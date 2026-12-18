@@ -15,10 +15,15 @@ Travellers check their plan where signal is poor or roaming is off. Chew asked f
   - Never cached: `/auth/*` (Google and email-link callbacks are not even intercepted), non-GET requests (server actions), React Server Component fetches, redirects (opaque, status 0) and other sites (Supabase, Google Maps).
 - **Offline navigation:** while offline, in-app links do a full page load so the service worker answers with the saved copy or the offline page, rather than a client-side navigation stalling on code that was never downloaded. A forest pill says "Offline. Showing what's saved on this device."
 - **Privacy:** saved pages belong to the signed-in person. Sign out and Delete my account clear them in the browser, and a signed-out landing page (a 200 from `/`) clears them in the worker too.
-- **Install prompt:** a card on Me. Chrome and Edge get an Install button; iPhone and iPad get "tap Share, then Add to Home Screen". Hidden once installed.
 - The worker registers only in production builds, so `next dev` never serves stale pages.
 
 ## Consequences
 - Offline plans are read-only; AI edits, the map tiles and city photos need a connection.
 - The worker's caching rules are tested in `src/lib/__tests__/pwa.test.ts`; bump `VERSION` in `public/sw.js` when they change, which drops old caches on activate.
 - Splash images must be redrawn if the wordmark changes, and a new iPhone size needs a line in the JSON.
+
+## Addendum (2026-12-18): asking people to install
+Most people don't know a website can go on the home screen, so Jom asks (Chew's call). Logic in `src/lib/pwa/install.ts`, UI in `src/components/pwa/install-ui.tsx`.
+- **How:** Chrome, Edge and Samsung Internet keep the `beforeinstallprompt` event, so "Install Jom" opens the real install dialog in one tap. iPhone and iPad have no dialog, so Jom shows three numbered steps with the Share and Add to Home Screen icons. Other phones get the browser-menu steps. Desktops without the event are not asked.
+- **When:** a bottom sheet, "Take this trip offline", a moment after a ready plan opens (just after the first plan is a win). Existing travellers get a "New: Jom is on your phone now" banner on the trip list. A card on Me is always there until installed.
+- **How often:** dismissing the sheet or banner snoozes both for 30 days (`localStorage`). Installing (or running installed) hides them for good.

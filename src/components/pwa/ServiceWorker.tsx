@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { listenForInstallPrompt } from "@/lib/pwa/install";
 
 /**
  * Registers public/sw.js in production builds. Left off in `next dev` so
@@ -13,6 +14,7 @@ import { useEffect } from "react";
  */
 export function ServiceWorker() {
   useEffect(() => {
+    listenForInstallPrompt();
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => undefined);
     document.addEventListener("click", hardNavigateWhenOffline, true);
