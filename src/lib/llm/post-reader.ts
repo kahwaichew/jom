@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { PlaceCategory } from "@/lib/domain/schemas";
 import { costUsd } from "./pricing";
+import { jsonFormat } from "./structured";
 import type { LlmUsage } from "./types";
 
 export type PostImage = {
@@ -100,7 +100,7 @@ export class AnthropicPostReader implements PostReader {
         system: SYSTEM,
         output_config: {
           effort: "low",
-          format: zodOutputFormat(PostReaderOutput),
+          format: jsonFormat(PostReaderOutput),
         },
         messages: [
           {

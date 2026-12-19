@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { PlaceCategory } from "@/lib/domain/schemas";
 import { costUsd } from "@/lib/llm/pricing";
+import { jsonFormat, readJson } from "@/lib/llm/structured";
 import { BestTime, SpotLength } from "./types";
 import type { LlmUsage } from "@/lib/llm/types";
 
@@ -68,19 +68,20 @@ export class AnthropicSpotSuggester implements SpotSuggester {
   }
 
   async suggest({ city, country }: { city: string; country: string }) {
-    const response = await this.client.messages.parse({
+    const response = await this.client.messages.create({
       model: this.model,
       // Sonnet thinks before answering even at low effort; leave room for it.
       max_tokens: 16000,
       cache_control: { type: "ephemeral" },
       system: SYSTEM_PROMPT,
-      output_config: { effort: "low", format: zodOutputFormat(SpotSuggestions) },
+      output_config: { effort: "low", format: jsonFormat(SpotSuggestions) },
       messages: [{ role: "user", content: JSON.stringify({ city, country }) }],
     });
-    if (response.stop_reason === "refusal") throw new Error("The model declined to list spots.");
-    if (response.stop_reason === "max_tokens") throw new Error("Spot list was cut off (max_tokens).");
-    const output = response.parsed_output;
-    if (!output) throw new Error("The model returned text that did not match the spot schema.");
+    const output = readJson(response, SpotSuggestions, {
+      refusal: "The model declined to list spots.",
+      cutOff: "Spot list was cut off",
+      mismatch: "The model returned text that did not match the spot schema.",
+    });
     return {
       spots: output.spots,
       usage: {

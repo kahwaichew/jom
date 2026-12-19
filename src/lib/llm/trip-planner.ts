@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { type BookedStay, PlaceCategory, type Ticket, type TripPreferences } from "@/lib/domain/schemas";
 import { costUsd } from "./pricing";
+import { jsonFormat, readJson } from "./structured";
 import type { LlmUsage } from "./types";
 
 /** A real place Claude may use by id: a saved place, a famous spot from the city pool, or a place to eat found on the map. */
@@ -143,21 +143,22 @@ export class AnthropicTripPlanner implements TripPlanner {
   async plan(input: TripPlannerInput) {
     const stream = this.client.messages.stream({
       model: this.model,
-      // Room for the model's thinking plus a 21-day plan.
-      max_tokens: 32000,
+      // Room for the model's thinking plus a long multi-city plan. 32000 was too
+      // little for a multi-city Italy trip (Sentry, Dec 19); Sonnet 5.5 allows 128K when streaming.
+      max_tokens: 64000,
       cache_control: { type: "ephemeral" },
       system: PLANNING_SKILL,
-      output_config: { effort: this.effort, format: zodOutputFormat(TripPlannerOutput) },
+      output_config: { effort: this.effort, format: jsonFormat(TripPlannerOutput) },
       messages: [{ role: "user", content: JSON.stringify(input) }],
     });
     const response = await stream.finalMessage();
-    if (response.stop_reason === "refusal") throw new Error("The model declined to plan this trip.");
-    if (response.stop_reason === "max_tokens") throw new Error("The plan was cut off (max_tokens).");
-    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    const parsed = TripPlannerOutput.safeParse(JSON.parse(text));
-    if (!parsed.success) throw new Error("The model returned a plan that did not match the schema.");
+    const output = readJson(response, TripPlannerOutput, {
+      refusal: "The model declined to plan this trip.",
+      cutOff: "The plan was cut off",
+      mismatch: "The model returned a plan that did not match the schema.",
+    });
     return {
-      output: parsed.data,
+      output,
       usage: {
         model: this.model,
         inputTokens: response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0),

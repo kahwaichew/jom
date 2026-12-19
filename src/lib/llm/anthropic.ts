@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { costUsd } from "./pricing";
+import { jsonFormat, readJson } from "./structured";
 import { PlanWriterOutput, type PlanWriter, type PlanWriterInput } from "./types";
 
 /**
@@ -33,7 +33,7 @@ export class AnthropicPlanWriter implements PlanWriter {
   }
 
   async write(input: PlanWriterInput) {
-    const response = await this.client.messages.parse({
+    const response = await this.client.messages.create({
       model: this.model,
       max_tokens: 8000,
       // Cache the stable system prompt + schema prefix across plans.
@@ -42,15 +42,16 @@ export class AnthropicPlanWriter implements PlanWriter {
       output_config: {
         // Writing short notes is simple work; low effort keeps cost and latency down.
         effort: "low",
-        format: zodOutputFormat(PlanWriterOutput),
+        format: jsonFormat(PlanWriterOutput),
       },
       messages: [{ role: "user", content: JSON.stringify(input) }],
     });
 
-    if (response.stop_reason === "refusal") throw new Error("The model declined to write this plan.");
-    if (response.stop_reason === "max_tokens") throw new Error("Plan text was cut off (max_tokens).");
-    const output = response.parsed_output;
-    if (!output) throw new Error("The model returned text that did not match the plan schema.");
+    const output = readJson(response, PlanWriterOutput, {
+      refusal: "The model declined to write this plan.",
+      cutOff: "Plan text was cut off",
+      mismatch: "The model returned text that did not match the plan schema.",
+    });
 
     return {
       output,
