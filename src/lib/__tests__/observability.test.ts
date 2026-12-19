@@ -2,7 +2,7 @@ import type { ErrorEvent } from "@sentry/nextjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropQuery } from "@/components/analytics/PageAnalytics";
 import { reportError } from "@/lib/observability/report";
-import { baseSentryOptions, scrubEvent } from "@/lib/observability/sentry-options";
+import { IGNORED_ERRORS, baseSentryOptions, scrubEvent } from "@/lib/observability/sentry-options";
 
 describe("Sentry settings", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -21,6 +21,23 @@ describe("Sentry settings", () => {
     const { beforeBreadcrumb } = baseSentryOptions();
     expect(beforeBreadcrumb({ category: "console" })).toBeNull();
     expect(beforeBreadcrumb({ category: "navigation" })).toEqual({ category: "navigation" });
+  });
+});
+
+describe("ignored browser network errors", () => {
+  const ignored = (m: string) => IGNORED_ERRORS.some((r) => r.test(m));
+
+  it("drops dropped-connection fetch errors from every browser (Sentry, Dec 19)", () => {
+    for (const m of ["TypeError: network error", "network error", "TypeError: Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."]) {
+      expect(ignored(m)).toBe(true);
+    }
+    expect(baseSentryOptions().ignoreErrors).toBe(IGNORED_ERRORS);
+  });
+
+  it("keeps real errors, including ones that mention the network", () => {
+    for (const m of ["TypeError: Cannot read properties of undefined", "Error: network error while saving trip", "AnthropicError: Connection error."]) {
+      expect(ignored(m)).toBe(false);
+    }
   });
 });
 
