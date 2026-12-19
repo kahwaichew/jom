@@ -13,15 +13,15 @@ const input: PlanWriterInput = {
 const output = { title: "Tokyo, 1 day", days: [{ day: 1, theme: "Old Tokyo" }], stops: [{ id: "d1-s0", note: "Go early." }], stays: [], warnings: [] };
 
 function fakeClient(response: Record<string, unknown>) {
-  const parse = vi.fn().mockResolvedValue(response);
-  return { client: { messages: { parse } } as unknown as Anthropic, parse };
+  const create = vi.fn().mockResolvedValue(response);
+  return { client: { messages: { create } } as unknown as Anthropic, parse: create };
 }
 
 describe("AnthropicPlanWriter", () => {
   it("asks Haiku 5.5 for structured output at low effort with a cached system prompt", async () => {
     const { client, parse } = fakeClient({
       stop_reason: "end_turn",
-      parsed_output: output,
+      content: [{ type: "text", text: JSON.stringify(output) }],
       usage: { input_tokens: 1000, output_tokens: 400, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 },
     });
     const res = await new AnthropicPlanWriter("k", "claude-haiku-5-5", client).write(input);
@@ -38,7 +38,7 @@ describe("AnthropicPlanWriter", () => {
 
   it("throws on refusal and on truncated output", async () => {
     for (const stop_reason of ["refusal", "max_tokens"]) {
-      const { client } = fakeClient({ stop_reason, parsed_output: null, usage: { input_tokens: 1, output_tokens: 1 } });
+      const { client } = fakeClient({ stop_reason, content: [], usage: { input_tokens: 1, output_tokens: 1 } });
       await expect(new AnthropicPlanWriter("k", "claude-haiku-5-5", client).write(input)).rejects.toThrow();
     }
   });

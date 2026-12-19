@@ -1,9 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { Budget, Focus, Pace } from "@/lib/domain/schemas";
 import type { PostImage } from "./post-reader";
 import { costUsd } from "./pricing";
+import { jsonFormat } from "./structured";
 import type { LlmUsage } from "./types";
 
 /** A booking confirmation or itinerary as a PDF (Claude reads it like a document). */
@@ -102,7 +102,7 @@ export class AnthropicTripDetailsReader implements TripDetailsReader {
         model: this.model,
         max_tokens: 4000,
         system: SYSTEM,
-        output_config: { effort: "low", format: zodOutputFormat(TripDetailsOutput) },
+        output_config: { effort: "low", format: jsonFormat(TripDetailsOutput) },
         messages: [
           {
             role: "user",

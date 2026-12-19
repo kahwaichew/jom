@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { BookedStay, Ticket, TripPreferences } from "@/lib/domain/schemas";
 import { costUsd } from "./pricing";
+import { jsonFormat, readJson } from "./structured";
 import { PLANNING_SKILL, type PlannerPlace, TripPlannerOutput } from "./trip-planner";
 import type { LlmUsage } from "./types";
 
@@ -97,20 +97,20 @@ export class AnthropicTripEditor implements TripEditor {
   async edit(input: TripEditorInput) {
     const stream = this.client.messages.stream({
       model: this.model,
-      max_tokens: 24000,
+      max_tokens: 64000,
       cache_control: { type: "ephemeral" },
       system: EDITING_SKILL,
-      output_config: { effort: this.effort, format: zodOutputFormat(TripEditorOutput) },
+      output_config: { effort: this.effort, format: jsonFormat(TripEditorOutput) },
       messages: [{ role: "user", content: JSON.stringify(input) }],
     });
     const response = await stream.finalMessage();
-    if (response.stop_reason === "refusal") throw new Error("The model declined this edit.");
-    if (response.stop_reason === "max_tokens") throw new Error("The edit was cut off (max_tokens).");
-    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    const parsed = TripEditorOutput.safeParse(JSON.parse(text));
-    if (!parsed.success) throw new Error("The model returned an edit that did not match the schema.");
+    const output = readJson(response, TripEditorOutput, {
+      refusal: "The model declined this edit.",
+      cutOff: "The edit was cut off",
+      mismatch: "The model returned an edit that did not match the schema.",
+    });
     return {
-      output: parsed.data,
+      output,
       usage: {
         model: this.model,
         inputTokens: response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0),
