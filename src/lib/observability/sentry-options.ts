@@ -15,6 +15,17 @@ export function sentryEnvironment(): string {
   return process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV || process.env.NODE_ENV || "development";
 }
 
+/**
+ * Browser fetches that fail because the connection dropped or the phone put the
+ * tab to sleep. Chrome says "network error" or "Failed to fetch", Safari "Load
+ * failed", Firefox "NetworkError when attempting to fetch resource." These are
+ * the visitor's network, not a Jom bug; server errors still reach Sentry from
+ * the server side.
+ */
+export const IGNORED_ERRORS = [
+  /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?)$/i,
+];
+
 /** Options every runtime passes to Sentry.init. */
 export function baseSentryOptions() {
   const dsn = sentryDsn();
@@ -24,6 +35,7 @@ export function baseSentryOptions() {
     environment: sentryEnvironment(),
     // No IP address, cookies or request bodies (privacy policy: error reports carry a trip id, not who you are or your plan text).
     sendDefaultPii: false,
+    ignoreErrors: IGNORED_ERRORS,
     // Console lines can hold plan text or place names; keep navigation and request crumbs only.
     beforeBreadcrumb: (crumb: { category?: string }) => (crumb.category === "console" ? null : crumb),
     beforeSend: scrubEvent,
