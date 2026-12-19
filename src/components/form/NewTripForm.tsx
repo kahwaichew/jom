@@ -11,7 +11,10 @@ type LegDraft = { key: number; destination: Destination | null; days: number };
 type StayDraft = { key: number; name: string; checkIn: string; checkOut: string };
 type TicketDraft = { key: number; mode: "train" | "flight" | "bus" | "ferry"; from: string; to: string; departAt: string; arriveAt: string };
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
+import { addDays } from "@/lib/planner/time";
+import type { TripFill } from "@/lib/trips/fill";
 import { DestinationSearch } from "./DestinationSearch";
+import { TripImport } from "./TripImport";
 import { BUDGETS, DIETARY, FOCUSES, PACES } from "./options";
 
 type Props = {
@@ -54,6 +57,35 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
   const toggleFocus = (f: Focus) =>
     setFocus((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : cur.length >= 4 ? cur : [...cur, f]));
 
+  const regionName = (code: string) => {
+    try {
+      return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+    } catch {
+      return code;
+    }
+  };
+
+  /** Puts what an import read into the form. Anything it didn't find keeps its current value. */
+  const applyFill = (f: TripFill) => {
+    const key = Date.now();
+    if (f.legs.length) {
+      setLegs(f.legs.map((l, i) => ({ key: key + i, destination: { city: l.city, country: l.country, label: `${l.city}, ${regionName(l.country)}` }, days: l.days })));
+    }
+    if (f.startDate) setStartDate(f.startDate);
+    if (f.stays.length) setStays(f.stays.map((s, i) => ({ key: key + 100 + i, ...s })));
+    if (f.tickets.length) setTickets(f.tickets.map((t, i) => ({ key: key + 200 + i, ...t })));
+    if (f.adults !== undefined) setAdults(f.adults);
+    if (f.elders !== undefined) setElders(f.elders);
+    if (f.infants !== undefined) setInfants(f.infants);
+    if (f.pace) setPace(f.pace);
+    if (f.focus) setFocus(f.focus);
+    if (f.budget) setBudget(f.budget);
+    if (f.dietary) setDietary(f.dietary);
+    if (f.allergies) setAllergies(f.allergies);
+    setFieldErrors({});
+    setError(null);
+  };
+
   const submit = () => {
     setError(null);
     startTransition(async () => {
@@ -83,6 +115,8 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
         setSheetOpen(true);
       }}
     >
+      <TripImport onFill={applyFill} />
+
       <Card title="Where and when">
         <ol className="grid gap-3">
           {legs.map((leg, i) => (
@@ -199,7 +233,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
                   <RemoveButton label="Remove ticket" onClick={() => setTickets((cur) => cur.filter((x) => x.key !== t.key))} />
                 </div>
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-                  <DateField type="datetime-local" label="Departs" value={t.departAt} min={`${startDate}T00:00`} onChange={(v) => set({ departAt: v })} />
+                  <DateField type="datetime-local" label="Departs" value={t.departAt} min={`${addDays(startDate, -1)}T00:00`} onChange={(v) => set({ departAt: v })} />
                   <DateField type="datetime-local" label="Arrives (optional)" value={t.arriveAt} min={t.departAt || `${startDate}T00:00`} onChange={(v) => set({ arriveAt: v })} />
                 </div>
               </li>

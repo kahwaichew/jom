@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { CircleCheck, CircleX, ImagePlus, Link2, X } from "lucide-react";
 import { importSaved, type ImportState } from "@/app/saved-actions";
 import { Spinner } from "@/components/ui/Spinner";
+import { shrinkImage } from "@/lib/images/shrink";
 import { MAX_IMAGES } from "@/lib/saved/types";
 
 /** Paste a post's caption and link, or add screenshots; Jom finds the places and saves them. Free, no confirm (Chew). */
@@ -30,8 +31,9 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
           data.delete("images");
-          for (const f of files) data.append("images", f);
           start(async () => {
+            // Shrunk in the browser so 4 phone screenshots fit the upload limit.
+            for (const f of await Promise.all(files.map((f) => shrinkImage(f)))) data.append("images", f);
             const res = await importSaved(data);
             setResult(res);
             if (!res.error) {
