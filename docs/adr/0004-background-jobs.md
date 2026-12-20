@@ -1,6 +1,6 @@
 # 0004. Background jobs behind a queue port
 
-Date: 2026-12-12 · Status: Accepted (runner choice pending)
+Date: 2026-12-12 · Status: Accepted (runner chosen in [0019](0019-durable-jobs-inngest.md): Inngest)
 
 ## Context
 Plan generation calls map APIs and an LLM, which can take longer than a serverless request should block. The page should return at once and update when the plan is ready. Failures must refund the user's quota.

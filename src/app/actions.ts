@@ -70,7 +70,7 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
     versions: [],
     edit: null,
   });
-  enqueue("generate-plan", { tripId });
+  await enqueue("generate-plan", { tripId });
   redirect(`/trips/${tripId}`);
 }
 
