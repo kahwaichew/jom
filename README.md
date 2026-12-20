@@ -15,7 +15,7 @@ Phase 1 (core plan) in progress. Works today with no API keys, on curated sample
 
 - Sign in with Google or an email link; every trip belongs to an account (Supabase Auth, row-level security tested in CI)
 
-Next: durable background jobs, an evaluation suite.
+Next: an evaluation suite.
 
 ## Run it
 
@@ -83,7 +83,7 @@ Remove it with `delete from public.quota_overrides where user_id = (select id fr
 
 Add keys in Vercel (all environments) and redeploy.
 
-The trip map itself needs no key: it uses MapLibre with free [OpenFreeMap](https://openfreemap.org) tiles, and falls back to a simple schematic map when offline. `NEXT_PUBLIC_MAP_STYLE_URL` can point it at another MapLibre style. See [ADR 0019](docs/adr/0019-tile-map-maplibre-openfreemap.md).
+The trip map itself needs no key: it uses MapLibre with free [OpenFreeMap](https://openfreemap.org) tiles, and falls back to a simple schematic map when offline. `NEXT_PUBLIC_MAP_STYLE_URL` can point it at another MapLibre style. See [ADR 0020](docs/adr/0020-tile-map-maplibre-openfreemap.md).
 
 ## Error tracking and analytics (optional)
 

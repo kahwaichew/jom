@@ -91,7 +91,7 @@ body {
   }
 }
 
-/* Tile map pins and popups (LiveMap.tsx, ADR 0019). Same look as the schematic map. */
+/* Tile map pins and popups (LiveMap.tsx, ADR 0020). Same look as the schematic map. */
 .jom-pin {
   display: grid;
   place-items: center;

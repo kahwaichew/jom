@@ -1,7 +1,7 @@
 import type { Plan } from "@/lib/domain/schemas";
 
 /**
- * Turns a plan into what the tile map draws (ADR 0019): one route line per day,
+ * Turns a plan into what the tile map draws (ADR 0020): one route line per day,
  * numbered stop pins and stay pins, plus the box to fit the camera to.
  * Coordinates are WGS-84, the same datum as OpenStreetMap tiles, so nothing is converted.
  */

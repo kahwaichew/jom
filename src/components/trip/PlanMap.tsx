@@ -18,7 +18,7 @@ const subscribeOnline = (cb: () => void) => {
 };
 
 /**
- * The plan's map (ADR 0019). A real tile map (MapLibre + OpenFreeMap) when the
+ * The plan's map (ADR 0020). A real tile map (MapLibre + OpenFreeMap) when the
  * browser can show one; the schematic map while it loads, when offline (saved
  * plans, ADR 0016), or when tiles fail, so the plan's shape always shows.
  */

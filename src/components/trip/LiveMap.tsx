@@ -16,7 +16,7 @@ const FIT = { padding: 48, maxZoom: 15.5 };
 maplibregl.setWorkerUrl(`/maplibre/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
 
 /**
- * Real map (ADR 0019): MapLibre GL with OpenFreeMap vector tiles, no key.
+ * Real map (ADR 0020): MapLibre GL with OpenFreeMap vector tiles, no key.
  * Day routes are a GeoJSON line layer; stops and stays are HTML pins so they match the plan list.
  * Calls onFail if the map cannot start or its tiles do not load, so PlanMap can fall back.
  */
