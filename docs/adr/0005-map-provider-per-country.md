@@ -18,5 +18,5 @@ Jom is global. Google has the best coverage in most countries but is blocked and
 
 ## Consequences
 - Prompts and evals never see provider differences: the LLM gets the same normalised place list for every country.
-- The map screen currently draws a schematic map from real coordinates. The provider's own map SDK replaces the backdrop when keys are set, per each provider's display rules.
+- The map screen now draws a MapLibre tile map with OpenFreeMap tiles, with the schematic map as its offline fallback (ADR 0019).
 - Routes use a distance-based estimate until each provider's routes API is wired in.

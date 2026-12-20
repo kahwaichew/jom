@@ -90,3 +90,55 @@ body {
     animation: none;
   }
 }
+
+/* Tile map pins and popups (LiveMap.tsx, ADR 0019). Same look as the schematic map. */
+.jom-pin {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 2.5px solid #fff;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(14 59 46 / 0.35);
+  cursor: pointer;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.jom-pin[data-on="false"] {
+  opacity: 0.35;
+  transform: scale(0.8);
+}
+.jom-pin-stay {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--color-forest);
+  color: var(--color-lime);
+}
+.jom-pin:focus-visible {
+  outline: 3px solid var(--color-forest);
+  outline-offset: 2px;
+}
+.jom-map .jom-pop {
+  display: grid;
+  gap: 2px;
+}
+.jom-map .maplibregl-popup-content {
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-family: inherit;
+  color: var(--color-ink);
+  box-shadow: 0 4px 16px rgb(14 59 46 / 0.18);
+}
+.jom-map .jom-pop-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-mute);
+}
+.jom-map .maplibregl-ctrl-group {
+  border-radius: 12px;
+}

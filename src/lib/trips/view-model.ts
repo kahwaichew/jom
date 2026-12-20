@@ -23,7 +23,7 @@ export function planViewModel(trip: Trip) {
     trip.preferences.country,
   );
   const providerLabel = usingFallback
-    ? `Schematic map · ${PROVIDER_NAME[wanted]} not connected`
+    ? `Sample places · ${PROVIDER_NAME[wanted]} not connected`
     : `Places from ${PROVIDER_NAME[provider.id]}`;
   return {
     ticketLinks,

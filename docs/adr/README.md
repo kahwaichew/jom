@@ -22,3 +22,5 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0015](0015-saved-places-import.md) | Saved places from posts (no scraping), and Add place | Accepted |
 | [0016](0016-installable-offline-pwa.md) | Installable PWA with offline trip plans | Accepted |
 | [0017](0017-error-tracking-and-analytics.md) | Errors to Sentry, page views to Vercel Web Analytics | Accepted |
+| [0018](0018-fill-trip-form-from-bookings.md) | Fill the new-trip form from bookings | Accepted |
+| [0019](0019-tile-map-maplibre-openfreemap.md) | Real tile map: MapLibre with OpenFreeMap | Accepted |
