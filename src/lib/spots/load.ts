@@ -30,7 +30,7 @@ export async function loadCityPools(cities: CityRef[]): Promise<{ get(ref: CityR
     const key = cityKey(c.city, c.country);
     if (!queued.has(key) && needsBuild(pools.get(key) ?? null, now, { aiAvailable })) {
       queued.add(key);
-      enqueue("build-city-pool", { city: c.city, country: c.country });
+      await enqueue("build-city-pool", { city: c.city, country: c.country });
     }
   }
   return { get: (ref) => pools.get(cityKey(ref.city, ref.country)) };

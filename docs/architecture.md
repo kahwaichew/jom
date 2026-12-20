@@ -31,7 +31,7 @@ flowchart LR
 | LLM | `src/lib/llm` | PlanWriter port, Anthropic and mock writers, pricing |
 | Booking | `src/lib/booking` | Hotel and ticket deep links per partner and country |
 | Quota | `src/lib/quota` | AI actions, limits, confirm copy, reserve and refund |
-| Jobs | `src/lib/jobs` | Queue port and the generate-plan job |
+| Jobs | `src/lib/jobs` | Queue port; plan, edit and city-pool jobs; Inngest functions (`/api/inngest`, ADR 0019) |
 | Store | `src/lib/store` | Trip repository port and adapters |
 
 Decisions behind this layout are in [adr/](adr/README.md).

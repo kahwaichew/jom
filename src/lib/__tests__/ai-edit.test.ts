@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { tokyo } from "@/fixtures/cities/tokyo";
 import { type Place, Plan, type PlanStop, Trip, TripPreferences } from "@/lib/domain/schemas";
-import { runEditPlanJob } from "@/lib/jobs/edit-plan";
+import { applyEdit, failEdit, runEditPlanJob } from "@/lib/jobs/edit-plan";
 import type { TripEditor, TripEditorInput, TripEditorOutput } from "@/lib/llm/trip-editor";
 import { CuratedProvider } from "@/lib/maps/providers/curated";
 import { DemoTripEditor } from "@/lib/llm/trip-editor";
@@ -185,6 +185,18 @@ describe("edit-plan job", () => {
     const trip = await s.trips.get("t1");
     expect(trip?.edit).toMatchObject({ status: "failed" });
     expect(trip?.edit?.error).toContain("not used");
+    expect((await s.quota.snapshot("u1")).used.aiEdits).toBe(0);
+  });
+
+  it("on the durable runner, leaves a crashed edit running for a retry; failEdit then refunds it once", async () => {
+    const s = await setup();
+    const editor: TripEditor = { name: "broken", edit: async () => { throw new Error("overloaded"); } };
+    await expect(applyEdit("t1", "e1", { ...s, editor, provider: new CuratedProvider() })).rejects.toThrow("overloaded");
+    expect((await s.trips.get("t1"))?.edit?.status).toBe("running");
+    expect((await s.quota.snapshot("u1")).used.aiEdits).toBe(1);
+    await failEdit("t1", "e1", new Error("overloaded"), s);
+    await failEdit("t1", "e1", new Error("overloaded"), s);
+    expect((await s.trips.get("t1"))?.edit?.status).toBe("failed");
     expect((await s.quota.snapshot("u1")).used.aiEdits).toBe(0);
   });
 });
