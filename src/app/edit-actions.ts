@@ -107,7 +107,7 @@ export async function requestEdit(tripId: string, input: unknown): Promise<EditA
     reportError(e, { area: "start-edit", ids: { tripId, editId } });
     return { error: "Jom couldn't start this edit, so it was not counted. Please try again later." };
   }
-  enqueue("edit-plan", { tripId, editId });
+  await enqueue("edit-plan", { tripId, editId });
   refresh();
   return {};
 }

@@ -95,6 +95,18 @@ Both are off until you turn them on, and both are free at Jom's size. See [ADR 0
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional. Uploads source maps at build time so stack traces show real file and line names | Sentry > Settings > Auth Tokens (org token). Org and project are the slugs in the Sentry URL. |
 | Vercel Web Analytics | Cookie-free page-view counts | Vercel > jom > **Analytics** tab > Enable, then redeploy. No key needed. |
 
+## Durable background jobs (Inngest)
+
+Plans, AI edits and city pools run as Inngest jobs, so a plan survives a timeout, crash or deploy and is retried step by step. Without Inngest set up they run in-process as before. See [ADR 0019](docs/adr/0019-durable-jobs-inngest.md).
+
+1. Sign up at inngest.com (free plan, no card).
+2. Vercel > jom > **Integrations** > Browse Marketplace > **Inngest** > Install, and connect it to the `jom` project. It adds `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` and syncs the app on every deploy.
+3. Vercel > jom > Settings > Environment Variables: add `INNGEST_SERVE_ORIGIN` = `https://jom.global` for **Production** only. Inngest then calls the public domain instead of the deployment URL, which Deployment Protection would block.
+4. Redeploy production. In the Inngest dashboard > Apps, `jom` should show 3 functions (generate-plan, edit-plan, build-city-pool).
+5. Make a plan, then open Inngest > Runs to watch its steps.
+
+Vercel previews keep running jobs in-process (Deployment Protection hides them from Inngest). Locally: `npx inngest-cli@latest dev -u http://localhost:3000/api/inngest` and `INNGEST_DEV=1` in `.env.local`; the dashboard is at http://localhost:8288.
+
 ## How planning works
 
 Code does everything a map API or database can do; the LLM is called once, at the end, to write day themes, stop notes and allergy warnings. Details in [ADR 0003](docs/adr/0003-code-first-planning-pipeline.md).
@@ -106,7 +118,7 @@ form -> needs -> real places (map provider + curated) -> filter and rank -> pick
 
 ## Stack
 
-Next.js 16 (App Router, TypeScript, PWA) · Tailwind CSS 4 · Zod · Supabase (Postgres, Auth, RLS) · Claude API (Haiku 5.5) · Vitest · Vercel (hosting, Web Analytics) · Sentry
+Next.js 16 (App Router, TypeScript, PWA) · Tailwind CSS 4 · Zod · Supabase (Postgres, Auth, RLS) · Claude API (Haiku 5.5) · Vitest · Inngest (durable jobs) · Vercel (hosting, Web Analytics) · Sentry
 
 ## Docs
 
