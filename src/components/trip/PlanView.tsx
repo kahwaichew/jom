@@ -125,7 +125,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
     return (
       <div className="mt-4 grid gap-3">
         {dayChips}
-        <PlanMap plan={plan} selectedDay={day} providerLabel={providerLabel} className="aspect-square md:aspect-[4/3]" />
+        <PlanMap plan={plan} selectedDay={day} providerLabel={providerLabel} className="h-[68dvh] min-h-80 md:h-auto md:aspect-[4/3]" />
       </div>
     );
   }
@@ -264,7 +264,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
 
       <aside className="hidden xl:block">
         <div className="sticky top-6">
-          <PlanMap plan={plan} selectedDay={current.day} providerLabel={providerLabel} className="aspect-square" />
+          <PlanMap plan={plan} selectedDay={current.day} providerLabel={providerLabel} cooperative className="aspect-square" />
         </div>
       </aside>
     </div>
