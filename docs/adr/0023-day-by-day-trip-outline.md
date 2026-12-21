@@ -25,5 +25,6 @@ Chew approved a redesign (proposal doc and wireframes, Dec 21): two ways in (pas
 ## Consequences
 - Plans follow what the traveller already decided; Claude decides only what is left open.
 - A trip that comes back to a city has two legs for it; more than 5 legs falls back to the city list.
-- The new screens (start choice, outline editor, bookings list) come in a follow-up; until then the form shows the outline read-only and clears it when cities or days are edited by hand.
+- The new-trip screens are a flow (PR 2 of the redesign): start choice ("I have a plan or bookings" or "Start from scratch"), the paste box, three quick questions, the day-by-day outline with a day editor sheet, then bookings (any kind), notes, travellers and style, then Generate. The outline is the source of truth; city legs are derived from it.
+- From scratch, the places are shared out over the days in the order given, all "Jom decides" apart from where the traveller sleeps, and every day can be changed before generating.
 - Planner input grows a little (about US$0.005 per plan).
