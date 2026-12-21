@@ -1,0 +1,274 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { describe, expect, it } from "vitest";
+import { tokyo } from "@/fixtures/cities/tokyo";
+import { TripPreferences } from "@/lib/domain/schemas";
+import { MockPlanWriter } from "@/lib/llm/mock";
+import { AgentTripPlanner, type AgentTrace, DEFAULT_LIMITS, getTripPlanner } from "@/lib/llm/trip-agent";
+import { AnthropicTripPlanner, type PlannerPlace, type TripPlannerOutput } from "@/lib/llm/trip-planner";
+import { CuratedProvider } from "@/lib/maps/providers/curated";
+import { type CheckContext, checkPlan } from "@/lib/planner/agent/check-plan";
+import type { RunStep } from "@/lib/planner/agent/run-step";
+import { generatePlan } from "@/lib/planner/pipeline";
+import type { Spot } from "@/lib/spots/types";
+
+// 15 Mar 2027 is a Monday.
+const prefs = (over: Partial<TripPreferences> = {}) =>
+  TripPreferences.parse({ city: "Tokyo", country: "JP", startDate: "2027-03-15", days: 2, ...over });
+
+const MONDAY_CLOSED = ["Monday: Closed", "Tuesday: 9:30 AM – 5:00 PM"];
+const byName = (name: string) => tokyo.places.find((p) => p.name === name)!;
+const senso = byName("Senso-ji");
+const museum = byName("Tokyo National Museum");
+const ueno = byName("Ueno Park");
+const shibuya = byName("Shibuya Crossing");
+const soba = byName("Ueno Yabu Soba");
+
+type DraftStop = TripPlannerOutput["days"][number]["stops"][number];
+const stop = (placeId: string, name: string, start: string, end: string, extra: Partial<DraftStop> = {}): DraftStop => ({
+  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "walk", note: "", ...extra,
+});
+const day = (n: number, stops: DraftStop[]): TripPlannerOutput["days"][number] => ({ day: n, theme: "", city: "Tokyo", notes: [], stops, returnMin: 0, returnMode: "walk" });
+const planOf = (days: TripPlannerOutput["days"]): TripPlannerOutput => ({
+  title: "Tokyo, 2 days",
+  days,
+  stays: [{ areaName: "Ueno", days: [1, 2], avgTravelMin: 15, stayType: "hotel", booked: false, blurb: "" }],
+  warnings: [],
+});
+
+const pp = (p: typeof senso, extra: Partial<PlannerPlace> = {}): PlannerPlace => ({
+  id: p.providerPlaceId, name: p.name, source: "spot", city: "Tokyo", category: p.category, lat: p.location.lat, lng: p.location.lng, kmFromCentre: 3, priceLevel: p.priceLevel, ...extra,
+});
+
+function ctx(over: Partial<CheckContext> = {}): CheckContext {
+  return {
+    days: [
+      { day: 1, date: "2027-03-15", weekday: "Monday", city: "Tokyo" },
+      { day: 2, date: "2027-03-16", weekday: "Tuesday", city: "Tokyo" },
+    ],
+    places: new Map([pp(senso), pp(museum, { hours: MONDAY_CLOSED }), pp(ueno), pp(shibuya), pp(soba, { source: "food_nearby" })].map((p) => [p.id, p])),
+    countryOf: () => "JP",
+    savedIds: [],
+    hotels: [],
+    tickets: [],
+    budget: "mid",
+    pace: "normal",
+    slow: false,
+    infants: false,
+    ...over,
+  };
+}
+
+const goodPlan = () =>
+  planOf([
+    day(1, [stop(senso.providerPlaceId, "Senso-ji", "09:00", "10:00"), stop(ueno.providerPlaceId, "Ueno Park", "10:30", "11:30", { travelMin: 20, travelMode: "transit" })]),
+    day(2, [stop(museum.providerPlaceId, "Tokyo National Museum", "10:00", "12:00"), stop(soba.providerPlaceId, "Ueno Yabu Soba", "12:30", "13:30", { kind: "meal", category: "food", travelMin: 15 })]),
+  ]);
+
+describe("plan checker", () => {
+  it("passes a sound plan", () => {
+    expect(checkPlan(goodPlan(), ctx()).filter((i) => i.severity === "fix")).toEqual([]);
+  });
+
+  it("catches a place on a day it is closed, and times outside its hours", () => {
+    const plan = goodPlan();
+    plan.days[0].stops.push(stop(museum.providerPlaceId, "Tokyo National Museum", "12:00", "13:00", { travelMin: 5 }));
+    plan.days[1].stops = [stop(museum.providerPlaceId, "Tokyo National Museum", "08:00", "10:00")];
+    const codes = checkPlan(plan, ctx()).map((i) => [i.code, i.day]);
+    expect(codes).toContainEqual(["closed", 1]);
+    expect(codes).toContainEqual(["outside_hours", 2]);
+  });
+
+  it("catches overlapping times and travel shorter than the distance allows", () => {
+    const plan = goodPlan();
+    // Ueno to Shibuya is about 10 km: not 5 minutes, and not starting before Ueno Park ends.
+    plan.days[0].stops.push(stop(shibuya.providerPlaceId, "Shibuya Crossing", "11:20", "12:00", { travelMin: 5, travelMode: "transit" }));
+    const codes = checkPlan(plan, ctx()).map((i) => i.code);
+    expect(codes).toContain("overlap");
+    expect(codes).toContain("travel_too_short");
+  });
+
+  it("asks for taxis where public transport is poor", () => {
+    const plan = goodPlan();
+    plan.days[0].stops[1] = stop(shibuya.providerPlaceId, "Shibuya Crossing", "11:00", "11:30", { travelMin: 40, travelMode: "transit" });
+    const issues = checkPlan(plan, ctx({ countryOf: () => "ID" })); // "Tokyo, Indonesia": poor transit by the rules
+    expect(issues.find((i) => i.code === "transport_mode")?.message).toMatch(/use taxi/);
+  });
+
+  it("requires every saved place, every night covered, known ids, and each place once", () => {
+    const plan = goodPlan();
+    plan.stays = [];
+    plan.days[1].stops.push(stop("made-up-id", "Mystery", "14:00", "15:00"), stop(senso.providerPlaceId, "Senso-ji", "16:00", "17:00", { travelMin: 30, travelMode: "transit" }));
+    const codes = checkPlan(plan, ctx({ savedIds: [shibuya.providerPlaceId] })).map((i) => i.code);
+    expect(codes).toEqual(expect.arrayContaining(["saved_missing", "night_uncovered", "unknown_place", "duplicate_place"]));
+  });
+
+  it("keeps stops clear of a booked train", () => {
+    const plan = goodPlan();
+    const tickets = [{ mode: "train" as const, from: "Tokyo", to: "Kyoto", departAt: "2027-03-16T13:00", arriveAt: "2027-03-16T15:15" }];
+    const issues = checkPlan(plan, ctx({ tickets }));
+    // Lunch ends at 13:30, after the 12:30 cut-off.
+    expect(issues.filter((i) => i.code === "ticket_clash").map((i) => i.message)).toEqual([expect.stringMatching(/Ueno Yabu Soba.*train from Tokyo to Kyoto/)]);
+  });
+
+  it("flags pricey meals on a low budget", () => {
+    const imahan = byName("Asakusa Imahan"); // price level 4
+    const plan = goodPlan();
+    plan.days[0].stops.push(stop(imahan.providerPlaceId, imahan.name, "12:00", "13:00", { kind: "meal", category: "food", travelMin: 25, travelMode: "transit" }));
+    const c = ctx({ budget: "low" });
+    c.places.set(imahan.providerPlaceId, pp(imahan));
+    expect(checkPlan(plan, c).find((i) => i.code === "budget")).toMatchObject({ severity: "fix" });
+  });
+});
+
+/**
+ * A scripted Claude: each call to messages.stream returns the next turn. Records
+ * the requests so tests can read what Claude was sent (tool results included).
+ */
+function scriptedClaude(turns: ((req: Anthropic.MessageCreateParams) => Anthropic.ContentBlock[])[], usage = { input: 20_000, output: 2_000 }) {
+  const requests: Anthropic.MessageCreateParams[] = [];
+  const client = {
+    messages: {
+      stream(params: Anthropic.MessageCreateParams) {
+        requests.push(structuredClone(params));
+        const next = turns[requests.length - 1];
+        if (!next) throw new Error(`Claude was called for turn ${requests.length}, but the script has ${turns.length}.`);
+        const content = next(params);
+        return {
+          finalMessage: async (): Promise<Anthropic.Message> =>
+            ({
+              id: `msg_${requests.length}`,
+              type: "message",
+              role: "assistant",
+              model: "claude-sonnet-5-5",
+              content,
+              stop_reason: content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn",
+              stop_sequence: null,
+              usage: { input_tokens: 500, output_tokens: usage.output, cache_read_input_tokens: usage.input, cache_creation_input_tokens: 0 },
+            }) as unknown as Anthropic.Message,
+        };
+      },
+    },
+  };
+  return { client: client as unknown as Anthropic, requests };
+}
+
+let ids = 0;
+const call = (name: string, input: unknown): Anthropic.ContentBlock => ({ type: "tool_use", id: `toolu_${++ids}`, name, input }) as unknown as Anthropic.ContentBlock;
+/** The tool results Claude received in a request's last user message. */
+const resultsIn = (req: Anthropic.MessageCreateParams) => {
+  const last = req.messages.at(-1)!;
+  return (last.content as Anthropic.ContentBlockParam[]).filter((b): b is Anthropic.ToolResultBlockParam => b.type === "tool_result").map((b) => String(b.content));
+};
+
+describe("planning agent", () => {
+  const spot = (place: typeof senso, hours?: string[]): Spot => ({ kind: "spot", place, why: "", source: "ai", hours });
+  const pool = [spot(senso), spot(museum, MONDAY_CLOSED), spot(ueno), spot(shibuya)];
+  const deps = (planner: AgentTripPlanner, runStep?: RunStep) => ({ provider: new CuratedProvider(), writer: new MockPlanWriter(), tripPlanner: planner, runStep });
+
+  // The museum is closed on Mondays: the first draft puts it on Monday, the checker says so, Claude moves it.
+  const mondayMuseum = planOf([
+    day(1, [stop(museum.providerPlaceId, "Tokyo National Museum", "10:00", "12:00"), stop(ueno.providerPlaceId, "Ueno Park", "12:15", "13:00")]),
+    day(2, [stop(senso.providerPlaceId, "Senso-ji", "09:00", "10:00")]),
+  ]);
+  const fixedDays = [
+    day(1, [stop(senso.providerPlaceId, "Senso-ji", "09:00", "10:00"), stop(ueno.providerPlaceId, "Ueno Park", "10:30", "11:30", { travelMin: 20, travelMode: "transit" })]),
+    day(2, [stop(museum.providerPlaceId, "Tokyo National Museum", "10:00", "12:00")]),
+  ];
+  const script = () => [
+    () => [call("get_opening_hours", { placeIds: [museum.providerPlaceId] }), call("get_travel_times", { pairs: [{ from: senso.providerPlaceId, to: ueno.providerPlaceId }] })],
+    () => [call("submit_plan", mondayMuseum)],
+    () => [call("revise_days", { days: fixedDays })],
+  ];
+
+  it("looks things up, submits, fixes what the checker finds, and stops when the plan passes", async () => {
+    const { client, requests } = scriptedClaude(script());
+    const traces: AgentTrace[] = [];
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client, (step, d) => step === "agent-done" && traces.push(d as AgentTrace));
+    const { plan, usage } = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(planner));
+
+    expect(requests).toHaveLength(3);
+    // Claude got real answers from its tools.
+    const [hours, travel] = resultsIn(requests[1]);
+    expect(JSON.parse(hours)).toEqual({ [museum.providerPlaceId]: MONDAY_CLOSED });
+    expect(JSON.parse(travel)[0]).toMatchObject({ mode: expect.any(String), minutes: expect.any(Number) });
+    // The checker caught the Monday closure and said so.
+    const check = JSON.parse(resultsIn(requests[2])[0]);
+    expect(check.accepted).toBe(false);
+    expect(check.fix.join(" ")).toMatch(/Tokyo National Museum \(day 1\) is closed on Mondays/);
+    // The revised plan is the one saved: museum on Tuesday.
+    expect(plan.days[1].stops.map((s) => s.place.name)).toEqual(["Tokyo National Museum"]);
+    expect(plan.days[0].stops.map((s) => s.place.name)).toEqual(["Senso-ji", "Ueno Park"]);
+    expect(traces[0]).toMatchObject({ turns: 3, stop: "accepted", fixesPerCheck: [1, 0], leftover: [] });
+    expect(traces[0].toolCalls).toEqual({ get_opening_hours: 1, get_travel_times: 1, submit_plan: 1, revise_days: 1 });
+    // Usage adds up over the turns.
+    expect(usage.outputTokens).toBe(6_000);
+    expect(usage.costUsd).toBeGreaterThan(0);
+    // The skill and tools are the same on every turn, so the cached prefix holds.
+    expect(new Set(requests.map((r) => JSON.stringify([r.system, r.tools]))).size).toBe(1);
+  });
+
+  it("finds new places with search_places and can use them by id", async () => {
+    const { client, requests } = scriptedClaude([
+      () => [call("search_places", { city: "Tokyo", query: "soba" })],
+      (req) => {
+        const found = JSON.parse(resultsIn(req)[0]) as { id: string; name: string }[];
+        const soba = found.find((p) => p.name === "Ueno Yabu Soba")!;
+        return [call("submit_plan", planOf([...fixedDays.slice(0, 1), day(2, [stop(museum.providerPlaceId, "Tokyo National Museum", "10:00", "12:00"), stop(soba.id, soba.name, "12:20", "13:00", { kind: "meal", category: "food" })])]))];
+      },
+    ]);
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client);
+    const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(planner));
+    expect(requests).toHaveLength(2);
+    expect(plan.days[1].stops.at(-1)).toMatchObject({ kind: "meal", place: { name: "Ueno Yabu Soba" } });
+  });
+
+  it("stops at its cost cap with the best plan so far, and notes what is still wrong", async () => {
+    const { client, requests } = scriptedClaude(script().slice(0, 2), { input: 20_000, output: 20_000 }); // US$0.2 a turn
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", { ...DEFAULT_LIMITS, maxCostUsd: 0.3 }, client);
+    const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(planner));
+    expect(requests).toHaveLength(2);
+    // The traveller is told to check the museum's hours on day 1.
+    expect(plan.days[0].notes.join(" ")).toMatch(/Check Tokyo National Museum's opening hours/);
+  });
+
+  it("falls back to the code planner when the agent never submits a plan", async () => {
+    const text = (t: string) => [{ type: "text", text: t, citations: null }] as unknown as Anthropic.ContentBlock[];
+    const { client, requests } = scriptedClaude([() => text("Here is your plan: ..."), () => text("Still text.")]);
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client);
+    const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(planner));
+    expect(requests).toHaveLength(2); // one nudge, then give up
+    expect(plan.days.every((d) => d.stops.length > 0)).toBe(true);
+  });
+
+  it("is durable: a replay reuses stored steps and calls neither Claude nor the map again", async () => {
+    // First run: store every step's result as JSON, like Inngest does.
+    const stored = new Map<string, unknown>();
+    const recording: RunStep = async (id, fn) => {
+      const out = await fn();
+      stored.set(id, JSON.parse(JSON.stringify(out ?? null)));
+      return out;
+    };
+    const first = scriptedClaude(script());
+    const a = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, first.client), recording));
+    expect([...stored.keys()]).toEqual(["gather-map", "agent-turn-1", "agent-tools-1", "agent-turn-2", "agent-turn-3", "verify-places"]);
+
+    // Replay: every step comes from the store. A Claude call would throw.
+    const replaying: RunStep = async (id) => {
+      if (!stored.has(id)) throw new Error(`step ${id} was not stored`);
+      return stored.get(id) as never;
+    };
+    const none = scriptedClaude([]);
+    const b = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, none.client), replaying));
+    expect(none.requests).toHaveLength(0);
+    expect(b.plan).toEqual(a.plan);
+  });
+});
+
+describe("getTripPlanner", () => {
+  it("uses the agent by default and the one-call planner with JOM_TRIP_AGENT=0", () => {
+    expect(getTripPlanner({})).toBeNull();
+    expect(getTripPlanner({ ANTHROPIC_API_KEY: "k" })).toBeInstanceOf(AgentTripPlanner);
+    expect(getTripPlanner({ ANTHROPIC_API_KEY: "k", JOM_TRIP_AGENT: "0" })).toBeInstanceOf(AnthropicTripPlanner);
+    expect(getTripPlanner({ ANTHROPIC_API_KEY: "k", JOM_TRIP_MODEL: "claude-haiku-5-5" })?.name).toBe("agent:claude-haiku-5-5");
+  });
+});

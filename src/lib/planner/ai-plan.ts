@@ -1,5 +1,7 @@
 import { type LatLng, type Place, Plan, type PlanStop, tripLegs } from "@/lib/domain/schemas";
 import type { PlannerPlace, TripPlanner } from "@/lib/llm/trip-planner";
+import type { AgentWorld } from "./agent/tools";
+import { type RunStep, runInline } from "./agent/run-step";
 import { placeNotes } from "@/lib/plan-notes";
 import { locateStays, matchStay, placeProvider, stayPlace } from "./booked-stays";
 import { centroid, haversineM } from "@/lib/maps/geo";
@@ -13,6 +15,8 @@ type Deps = {
   curated: MapProvider;
   tripPlanner: TripPlanner;
   log?: (step: string, detail?: Record<string, unknown>) => void;
+  /** Durable steps for map calls and the agent's turns (ADR 0021). In-process: runs them directly. */
+  runStep?: RunStep;
 };
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -39,13 +43,29 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     return kept?.length ? kept : undefined;
   };
 
+  const runStep = deps.runStep ?? runInline;
+  const dayOfDate = (d: string) => Math.max(1, dates.filter((x) => x <= d).length);
+
+  // Map calls, in one durable step: city centres, places to eat, booked hotels.
+  const { centers, food, hotels } = await runStep("gather-map", async () => {
+    const tripCities = tripLegs(prefs);
+    const centers = await Promise.all(
+      tripCities.map(async (leg, i) => (i === 0 ? center : ((await deps.provider.geocode(leg.city, leg.country).catch(() => null)) ?? center))),
+    );
+    const food = await Promise.all(
+      tripCities.map((leg, i) =>
+        searchFood(deps, leg.city, leg.country, centers[i]).catch((e: Error) => {
+          log("food-search-error", { city: leg.city, message: e.message });
+          return [] as Place[];
+        }),
+      ),
+    );
+    const legFor = (day: number) => tripCities.findLast((l) => l.firstDay <= day) ?? tripCities[0];
+    const hotels = await locateStays(prefs.bookedStays, (s) => legFor(dayOfDate(s.checkIn)).country, deps.provider);
+    return { centers, food, hotels };
+  });
   // The trip's cities and where they are on the map.
-  const legs = await Promise.all(
-    tripLegs(prefs).map(async (leg, i) => ({
-      ...leg,
-      center: i === 0 ? center : ((await deps.provider.geocode(leg.city, leg.country).catch(() => null)) ?? center),
-    })),
-  );
+  const legs = tripLegs(prefs).map((leg, i) => ({ ...leg, center: centers[i] }));
   const legOfDay = (day: number) => legs.findLast((l) => l.firstDay <= day) ?? legs[0];
   const nearestLeg = (loc: LatLng) => legs.reduce((a, b) => (haversineM(b.center, loc) < haversineM(a.center, loc) ? b : a));
 
@@ -86,39 +106,68 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     const leg = legs.find((l) => l.city === pool.city && l.country === pool.country) ?? legs[0];
     for (const s of pool.spots) add(s.place, s.kind, leg, spotExtra(s), s.hours);
   }
-  const food = await Promise.all(
-    legs.map((leg) =>
-      searchFood(deps, leg.city, leg.country, leg.center).catch((e: Error) => {
-        log("food-search-error", { city: leg.city, message: e.message });
-        return [] as Place[];
-      }),
-    ),
-  );
   food.forEach((list, i) => list.forEach((p) => add(p, "food_nearby", legs[i])));
   log("ai-plan-inputs", { places: places.length, cities: legs.length, saved: input.savedPlaces?.length ?? 0 });
 
-  // 2. Claude plans.
-  const { legs: _legs, bookedStays, tickets, ...rest } = prefs;
+  // 2. Claude plans: as an agent with tools (ADR 0021), or in one call (ADR 0013).
+  const { legs: _legs, bookedStays: _booked, tickets, ...rest } = prefs;
   // Booked hotels on the map, so Claude can route each day from and back to them.
-  const dayOfDate = (d: string) => Math.max(1, dates.filter((x) => x <= d).length);
-  const hotels = await locateStays(bookedStays, (s) => legOfDay(dayOfDate(s.checkIn)).country, deps.provider);
-  const { output, usage } = await deps.tripPlanner.plan({
-    prefs: rest,
-    days: dates.map((date, i) => ({ day: i + 1, date, weekday: weekdays[i], city: legOfDay(i + 1).city })),
-    legs: legs.map(({ city, country, firstDay, days }) => ({ city, country, firstDay, days })),
-    bookedStays: hotels.map(({ location, ...s }) => (location ? { ...s, lat: round(location.lat, 4), lng: round(location.lng, 4) } : s)),
-    tickets,
-    places,
-  });
+  const hotelsIn = hotels.map(({ location, ...s }, i) => ({ ...s, id: `hotel-${i + 1}`, ...(location ? { lat: round(location.lat, 4), lng: round(location.lng, 4) } : {}) }));
+  const days = dates.map((date, i) => ({ day: i + 1, date, weekday: weekdays[i], city: legOfDay(i + 1).city }));
+  const known = new Map(places.map((p) => [p.id, p]));
+  const world: AgentWorld = {
+    check: {
+      days,
+      places: known,
+      countryOf: (city) => legs.find((l) => l.city === city)?.country ?? prefs.country,
+      savedIds: (input.savedPlaces ?? []).map((p) => p.providerPlaceId).filter((id) => known.has(id)),
+      hotels: hotelsIn.map((h) => ({ id: h.id, name: h.name, lat: h.lat, lng: h.lng })),
+      tickets,
+      budget: prefs.budget,
+      pace: prefs.pace,
+      slow: prefs.elders > 0 || prefs.infants > 0,
+      infants: prefs.infants > 0,
+    },
+    legs: legs.map(({ city, country, center }) => ({ city, country, center })),
+    provider: deps.provider,
+    addFound: ({ place, hours, city }) => {
+      add(place, "search", legs.find((l) => l.city === city) ?? legs[0], {}, hours);
+      const added = places.find((p) => p.id === place.providerPlaceId)!;
+      known.set(added.id, added);
+      return added;
+    },
+    tripHours,
+  };
+  const { output, usage } = await deps.tripPlanner.plan(
+    {
+      prefs: rest,
+      days,
+      legs: legs.map(({ city, country, firstDay, days }) => ({ city, country, firstDay, days })),
+      bookedStays: hotelsIn,
+      tickets,
+      // A copy: places the agent finds later are added to `places`, not to what Claude was first sent.
+      places: [...places],
+    },
+    { world, runStep },
+  );
   log("ai-planned", { model: usage.model, costUsd: usage.costUsd, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens });
 
   // 3. Check every place exists on the map, searching in the city of the day it is planned on.
   const warnings: string[] = [];
   const named = output.days.flatMap((d) => d.stops.filter((s) => s.kind !== "stay" && !byId.has(s.placeId)).map((s) => ({ name: s.name, leg: legOfDay(d.day) })));
-  const found = await lookUp(named, deps.provider);
+  const stayQueries = output.stays.map((s) => {
+    const leg = legOfDay(s.days.find((d) => d >= 1 && d <= prefs.days) ?? 1);
+    return s.booked && matchStay(s.areaName, hotels)?.location ? null : { text: s.booked ? s.areaName : `${s.areaName}, ${leg.city}`, country: leg.country };
+  });
+  // Map calls, in one durable step: places Claude named itself, and where each stay is.
+  const verified = await runStep("verify-places", async () => ({
+    found: [...(await lookUp(named, deps.provider)).entries()],
+    stayCentres: await Promise.all(stayQueries.map((q) => (q ? deps.provider.geocode(q.text, q.country).catch(() => null) : Promise.resolve(null)))),
+  }));
+  const found = new Map(verified.found);
   const notFound = new Set<string>();
 
-  const days = dates.map((date, i) => {
+  const planDays = dates.map((date, i) => {
     const day = i + 1;
     const leg = legOfDay(day);
     const drafted = output.days.find((d) => d.day === day);
@@ -174,23 +223,22 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     const back = drafted && drafted.returnMin > 0 && day < prefs.days ? { returnMin: Math.round(drafted.returnMin), returnMode: drafted.returnMode } : {};
     return { day, date, theme: drafted?.theme ?? "", city: drafted?.city || leg.city, stops, notes: drafted?.notes ?? [], ...back };
   });
-  const planned = days.filter((d) => d.stops.length > 0).length;
+  const planned = planDays.filter((d) => d.stops.length > 0).length;
   if (planned < Math.ceil(prefs.days / 2)) throw new Error(`Claude's plan covered only ${planned} of ${prefs.days} days.`);
   if (notFound.size > 0) {
     const names = [...notFound].slice(0, 3).join(", ");
     warnings.push(`Jom could not find ${names}${notFound.size > 3 ? ` and ${notFound.size - 3} more` : ""} on the map, so ${notFound.size > 1 ? "they were" : "it was"} left out.`);
   }
-  const missingSaved = (input.savedPlaces ?? []).filter((p) => !days.some((d) => d.stops.some((s) => s.place.providerPlaceId === p.providerPlaceId)));
+  const missingSaved = (input.savedPlaces ?? []).filter((p) => !planDays.some((d) => d.stops.some((s) => s.place.providerPlaceId === p.providerPlaceId)));
   if (missingSaved.length > 0) warnings.push(`Not in this plan: ${missingSaved.map((p) => p.name).join(", ")}.`);
 
   // 4. Stays: Claude's choices (booked ones included), placed on the map for the stay card.
-  const stays = await Promise.all(
-    output.stays.map(async (s) => {
+  const stays = output.stays.map((s, i) => {
       const stayDays = s.days.filter((d) => d >= 1 && d <= prefs.days);
       const leg = legOfDay(stayDays[0] ?? 1);
-      const stopsThere = days.filter((d) => stayDays.includes(d.day)).flatMap((d) => d.stops.map((x) => x.place.location));
+      const stopsThere = planDays.filter((d) => stayDays.includes(d.day)).flatMap((d) => d.stops.map((x) => x.place.location));
       const hotel = s.booked ? matchStay(s.areaName, hotels) : undefined;
-      const located = hotel?.location ?? (await deps.provider.geocode(s.booked ? s.areaName : `${s.areaName}, ${leg.city}`, leg.country).catch(() => null));
+      const located = hotel?.location ?? verified.stayCentres[i];
       return {
         areaName: s.areaName,
         center: located ?? (stopsThere.length ? centroid(stopsThere) : leg.center),
@@ -199,13 +247,12 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
         blurb: s.blurb,
         booked: s.booked || undefined,
       };
-    }),
-  );
+    });
 
   // Notes that name a stop belong to its day, even if Claude listed them for the whole trip.
   const plan = placeNotes(Plan.parse({
     title: output.title,
-    days,
+    days: planDays,
     stays: stays.filter((s) => s.days.length > 0),
     warnings: [...new Set([...output.warnings, ...warnings])],
   }));

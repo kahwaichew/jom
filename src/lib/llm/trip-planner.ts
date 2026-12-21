@@ -4,14 +4,16 @@ import { type BookedStay, PlaceCategory, type Ticket, type TripPreferences } fro
 import { costUsd } from "./pricing";
 import { jsonFormat, readJson } from "./structured";
 import type { LlmUsage } from "./types";
+import type { AgentWorld } from "@/lib/planner/agent/tools";
+import type { RunStep } from "@/lib/planner/agent/run-step";
 
 /** A real place Claude may use by id: a saved place, a famous spot from the city pool, or a place to eat found on the map. */
 export type PlannerPlace = {
   id: string;
   name: string;
   localName?: string;
-  /** saved: the traveller saved it (must be in the plan). spot / day_trip: from the city's famous list. food_nearby: a well-rated place to eat found on the map. */
-  source: "saved" | "spot" | "day_trip" | "food_nearby";
+  /** saved: the traveller saved it (must be in the plan). spot / day_trip: from the city's famous list. food_nearby: a well-rated place to eat found on the map. search: found by the planning agent's search_places tool. */
+  source: "saved" | "spot" | "day_trip" | "food_nearby" | "search";
   /** Which of the trip's cities it belongs to. */
   city: string;
   category: string;
@@ -38,8 +40,8 @@ export type TripPlannerInput = {
   days: { day: number; date: string; weekday: string; city: string }[];
   /** The trip's cities in order, with their days. One entry for a one-city trip. */
   legs: { city: string; country: string; firstDay: number; days: number }[];
-  /** With the hotel's position when the map found it. */
-  bookedStays: (BookedStay & { lat?: number; lng?: number })[];
+  /** With an id (for get_travel_times) and the hotel's position when the map found it. */
+  bookedStays: (BookedStay & { id?: string; lat?: number; lng?: number })[];
   tickets: Ticket[];
   places: PlannerPlace[];
 };
@@ -86,9 +88,13 @@ export const TripPlannerOutput = z.object({
 });
 export type TripPlannerOutput = z.infer<typeof TripPlannerOutput>;
 
+/** What the planning agent works with: its tools' world, and how to run a durable step (ADR 0021). */
+export type PlannerRun = { world: AgentWorld; runStep: RunStep };
+
 export interface TripPlanner {
   readonly name: string;
-  plan(input: TripPlannerInput): Promise<{ output: TripPlannerOutput; usage: LlmUsage }>;
+  /** `run` is given by the pipeline. A one-shot planner ignores it; the agent needs it for its tools. */
+  plan(input: TripPlannerInput, run?: PlannerRun): Promise<{ output: TripPlannerOutput; usage: LlmUsage }>;
 }
 
 /**
@@ -167,11 +173,4 @@ export class AnthropicTripPlanner implements TripPlanner {
       },
     };
   }
-}
-
-/** Sonnet 5.5 at medium effort by default (JOM_TRIP_MODEL and JOM_TRIP_EFFORT override). None without a key. */
-export function getTripPlanner(env: Partial<Record<string, string | undefined>> = process.env): TripPlanner | null {
-  if (!env.ANTHROPIC_API_KEY || env.JOM_USE_MOCK_LLM === "1") return null;
-  const effort = (["low", "medium", "high"] as const).find((e) => e === env.JOM_TRIP_EFFORT) ?? "medium";
-  return new AnthropicTripPlanner(env.ANTHROPIC_API_KEY, env.JOM_TRIP_MODEL || "claude-sonnet-5-5", effort);
 }

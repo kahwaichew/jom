@@ -109,12 +109,15 @@ Vercel previews keep running jobs in-process (Deployment Protection hides them f
 
 ## How planning works
 
-Code does everything a map API or database can do; the LLM is called once, at the end, to write day themes, stop notes and allergy warnings. Details in [ADR 0003](docs/adr/0003-code-first-planning-pipeline.md).
+Claude plans the trip as an **agent with tools** ([ADR 0021](docs/adr/0021-planning-agent.md)). Code gathers real places (saved places, each city's map-verified famous spots, places to eat nearby). Claude looks up what it is unsure of: opening hours, travel times, and more places on the map. It then submits a plan to Jom's plan checker and fixes what the checker finds (closed days, overlaps, travel times, transport for the city, budget, tickets, saved places, nights) until the plan passes. Each Claude turn is a durable Inngest step.
 
 ```
-form -> needs -> real places (map provider + curated) -> filter and rank -> pick
-     -> group days by area -> time each day + meals -> where to stay -> Claude Haiku 5.5 writes the words
+form -> saved places + city spot pools + food nearby
+     -> Claude: look up hours / travel times / places -> submit_plan -> checker -> revise_days -> ... -> accepted
+     -> verify every place on the map -> save
 ```
+
+Limits per plan: 10 turns, 4 checks, US$0.25 (`JOM_AGENT_MAX_USD`). If Claude is unavailable, the code planner ([ADR 0012](docs/adr/0012-planner-v2.md)) makes the plan; `JOM_TRIP_AGENT=0` switches to the one-call planner ([ADR 0013](docs/adr/0013-claude-plans-the-trip.md)).
 
 ## Stack
 
@@ -125,3 +128,4 @@ Next.js 16 (App Router, TypeScript, PWA) · Tailwind CSS 4 · Zod · Supabase (P
 - [Architecture](docs/architecture.md)
 - [Decision records](docs/adr/README.md)
 - [Devlog](docs/devlog/)
+- [User acceptance testing](docs/uat/README.md)
