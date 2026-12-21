@@ -210,6 +210,9 @@ const PRICE: Record<string, number> = {
   PRICE_LEVEL_VERY_EXPENSIVE: 4,
 };
 
+/** A photo ready to show, with the photographer Google asks us to name beside it. */
+export type PlacePhoto = { uri: string; author?: string; authorUri?: string };
+
 type GooglePlace = {
   id: string;
   businessStatus?: string;
@@ -402,6 +405,40 @@ export class GoogleProvider implements MapProvider {
     if (!photoUri) return null;
     const by = photo.authorAttributions?.[0];
     return { uri: photoUri, author: by?.displayName, authorUri: by?.uri };
+  }
+
+  /**
+   * Photos of one place, for the plan's stop cards. The place's photo list
+   * comes from Place Details with only the photos field (Essentials IDs Only
+   * SKU, no charge); each photo then costs one Place Details Photos call
+   * (US$7 per 1,000 after 1,000 free a month). Photo names may not be stored
+   * (Google Maps Platform terms 3.2.3(b)), so they are fetched fresh each time
+   * and nothing is kept on the server. `from` skips photos already shown.
+   */
+  async placePhotos(
+    placeId: string,
+    { from = 0, count = 1, maxWidthPx = 640 }: { from?: number; count?: number; maxWidthPx?: number } = {},
+  ): Promise<PlacePhoto[]> {
+    const res = await fetch(`${PLACES_URL}/places/${encodeURIComponent(placeId)}`, {
+      headers: { "X-Goog-Api-Key": this.apiKey, "X-Goog-FieldMask": "photos" },
+    });
+    if (res.status === 404) return [];
+    if (!res.ok) throw new Error(`Google place photos lookup failed: ${res.status}`);
+    const photos = ((await res.json()) as GooglePlace).photos ?? [];
+    const picked = photos.slice(from, from + count);
+    const out = await Promise.all(
+      picked.map(async (photo): Promise<PlacePhoto | null> => {
+        const media = await fetch(`${PLACES_URL}/${photo.name}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true`, {
+          headers: { "X-Goog-Api-Key": this.apiKey },
+        });
+        if (!media.ok) return null;
+        const { photoUri } = (await media.json()) as { photoUri?: string };
+        if (!photoUri) return null;
+        const by = photo.authorAttributions?.[0];
+        return { uri: photoUri, author: by?.displayName, authorUri: by?.uri };
+      }),
+    );
+    return out.filter((p): p is PlacePhoto => p !== null);
   }
 
   private toPlace(p: GooglePlace, category: PlaceCategory): Place {

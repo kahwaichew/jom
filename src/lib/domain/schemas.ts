@@ -159,6 +159,8 @@ export const PlanStop = z.object({
   place: Place,
   origin: StopOrigin,
   note: z.string().default(""),
+  /** Meals: dishes the place is known for, as Claude named them. */
+  dishes: z.array(z.string()).max(5).optional(),
   /** Minutes of travel from the previous stop (for the first stop: from the night's stay), and how. */
   travelMin: z.number().int().nonnegative().optional(),
   travelMode: z.enum(["walk", "transit", "taxi"]).optional(),

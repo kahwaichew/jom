@@ -214,6 +214,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
         place,
         origin: known?.saved ? "saved" : "suggested",
         note: s.note,
+        dishes: dishesOf(s),
         // For the first stop: from where the traveller slept.
         travelMin: Math.max(0, Math.round(s.travelMin)),
         travelMode: s.travelMode,
@@ -295,3 +296,10 @@ export function hhmm(t: string): string {
 }
 
 export const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;
+
+/** Dishes for a meal stop only, trimmed: Claude may send them for other stops by mistake. */
+export function dishesOf(s: { kind: string; dishes?: string[] }): string[] | undefined {
+  if (s.kind !== "meal") return undefined;
+  const out = (s.dishes ?? []).map((d) => d.trim()).filter((d) => d.length > 0 && d.length <= 60).slice(0, 3);
+  return out.length ? out : undefined;
+}

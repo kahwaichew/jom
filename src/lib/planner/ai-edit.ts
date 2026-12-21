@@ -5,7 +5,7 @@ import type { PlannerPlace } from "@/lib/llm/trip-planner";
 import { centroid, haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
-import { hhmm, lookUp, lookupKey, round, searchFood } from "./ai-plan";
+import { dishesOf, hhmm, lookUp, lookupKey, round, searchFood } from "./ai-plan";
 import { bookedInPlan, matchStay, placeProvider, stayDays, stayNights, stayPlace } from "./booked-stays";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -213,6 +213,7 @@ export async function editWithClaude(
     travelMin: s.travelMin,
     travelMode: s.travelMode,
     note: s.note,
+    dishes: s.dishes,
     kept: s.kept || undefined,
     saved: s.origin === "saved" || undefined,
     visitMin: poolInfo.get(s.place.providerPlaceId)?.visitMin,
@@ -295,6 +296,7 @@ export async function editWithClaude(
         place,
         origin: existing?.stop.origin ?? (request.kind === "add_place" && place.providerPlaceId === request.place.providerPlaceId ? "saved" : "suggested"),
         note: s.note,
+        dishes: dishesOf(s) ?? (s.kind === "meal" ? existing?.stop.dishes : undefined),
         travelMin: Math.max(0, Math.round(s.travelMin)),
         travelMode: s.travelMode,
         hoursChecked: s.kind === "visit" ? (existing?.stop.hoursChecked ?? Boolean(candidate?.hours ?? hit?.hours ?? place.opens)) : undefined,

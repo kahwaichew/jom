@@ -1,6 +1,6 @@
 import type { Budget, LatLng, Ticket } from "@/lib/domain/schemas";
 import type { PlannerPlace, TripPlannerOutput } from "@/lib/llm/trip-planner";
-import { haversineM } from "@/lib/maps/geo";
+import { haversineM, roughMinutes } from "@/lib/maps/geo";
 import { matchStay } from "../booked-stays";
 import { hoursOn } from "../hours";
 import { toMin } from "../time";
@@ -262,13 +262,7 @@ function checkTravel(
   }
 }
 
-/** Jom's rough door-to-door minutes for a straight-line distance (same formulas as the code planner). */
-export function roughMinutes(km: number, mode: "walk" | "transit" | "taxi", slow = false): number {
-  const road = km * 1.3;
-  if (mode === "walk") return Math.max(2, Math.round((road / (slow ? 3.2 : 4.5)) * 60));
-  if (mode === "transit") return Math.round(road > 25 ? 15 + (road / 50) * 60 : 8 + (road / 22) * 60);
-  return Math.round(5 + (road / (road > 25 ? 60 : 24)) * 60);
-}
+export { roughMinutes } from "@/lib/maps/geo";
 
 /**
  * Booked trains, flights, buses and ferries. Fact: nothing can be planned while

@@ -25,7 +25,7 @@ const soba = byName("Ueno Yabu Soba");
 
 type DraftStop = TripPlannerOutput["days"][number]["stops"][number];
 const stop = (placeId: string, name: string, start: string, end: string, extra: Partial<DraftStop> = {}): DraftStop => ({
-  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "walk", note: "", ...extra,
+  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "walk", note: "", dishes: [], ...extra,
 });
 const day = (n: number, stops: DraftStop[]): TripPlannerOutput["days"][number] => ({ day: n, theme: "", city: "Tokyo", notes: [], stops, returnMin: 0, returnMode: "walk" });
 const planOf = (days: TripPlannerOutput["days"]): TripPlannerOutput => ({
