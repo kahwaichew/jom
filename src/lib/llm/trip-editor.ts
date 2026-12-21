@@ -18,6 +18,7 @@ export type EditorStop = {
   travelMin?: number;
   travelMode?: string;
   note?: string;
+  dishes?: string[];
   /** Pinned by the traveller: must stay, at the same time. */
   kept?: boolean;
   saved?: boolean;
@@ -138,7 +139,7 @@ export class DemoTripEditor implements TripEditor {
     const changes: TripEditorOutput["changes"] = [];
     const toDraft = (s: EditorStop, start = s.start, end = s.end): DraftStop => ({
       placeId: s.placeId, name: s.name, category: s.category as DraftStop["category"], kind: s.kind, stayAction: s.stayAction ?? "none", start, end,
-      travelMin: s.travelMin ?? 0, travelMode: (s.travelMode ?? "walk") as DraftStop["travelMode"], note: s.note ?? "",
+      travelMin: s.travelMin ?? 0, travelMode: (s.travelMode ?? "walk") as DraftStop["travelMode"], note: s.note ?? "", dishes: s.dishes ?? [],
     });
     const days = input.plan
       .filter((d) => input.editableDays.includes(d.day))
@@ -148,7 +149,7 @@ export class DemoTripEditor implements TripEditor {
           stops = d.stops.map((s) => toDraft(s));
           const stay = (stayAction: "check_in" | "check_out", start: string, end: string): DraftStop => ({
             placeId: "", name: hotel.name, category: "sight", kind: "stay", stayAction, start, end, travelMin: 15, travelMode: "taxi",
-            note: stayAction === "check_in" ? "Check in and drop your bags." : "Check out and leave your bags at the front desk if needed.",
+            note: stayAction === "check_in" ? "Check in and drop your bags." : "Check out and leave your bags at the front desk if needed.", dishes: [],
           });
           if (d.date === hotel.checkIn) {
             stops.push(stay("check_in", "15:00", "15:30"));
@@ -165,7 +166,7 @@ export class DemoTripEditor implements TripEditor {
             const last = stops.filter((s) => s.kind !== "stay").at(-1)?.end ?? "17:00";
             stops.push({
               placeId: adding.id, name: adding.name, category: adding.category as DraftStop["category"], kind: "visit", stayAction: "none",
-              start: addMin(last, 20), end: addMin(last, 80), travelMin: 20, travelMode: "transit", note: "You picked this one.",
+              start: addMin(last, 20), end: addMin(last, 80), travelMin: 20, travelMode: "transit", note: "You picked this one.", dishes: [],
             });
             changes.push({ day: d.day, change: "added", name: adding.name, reason: "Added at the end of the day, after your last stop." });
           }

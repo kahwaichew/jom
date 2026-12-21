@@ -61,6 +61,15 @@ export function estimateTravel(
   };
 }
 
+/** Jom's rough door-to-door minutes for a straight-line distance (same formulas as the code planner). Used by the plan checker, get_travel_times and the travel options on the plan page. */
+export function roughMinutes(km: number, mode: "walk" | "transit" | "taxi" | "drive", slow = false): number {
+  const road = km * 1.3;
+  if (mode === "walk") return Math.max(2, Math.round((road / (slow ? 3.2 : 4.5)) * 60));
+  if (mode === "transit") return Math.round(road > 25 ? 15 + (road / 50) * 60 : 8 + (road / 22) * 60);
+  // Taxi: about 5 min to get one. Driving yourself: about 5 min to park.
+  return Math.round(5 + (road / (road > 25 ? 60 : 24)) * 60);
+}
+
 /*
  * GCJ-02 <-> WGS-84.
  * Mainland China map providers (Amap) return GCJ-02 coordinates, which are offset

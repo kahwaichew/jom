@@ -29,7 +29,10 @@ export function TripImport({ onFill, onAnswer }: { onFill: (fill: TripFill) => v
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
-    setFiles((cur) => [...cur, ...Array.from(list)].slice(0, MAX_TRIP_FILES + 4));
+    // Copy now: the FileList is live, and clearing the input below empties it
+    // before React runs the state updater.
+    const picked = Array.from(list);
+    setFiles((cur) => [...cur, ...picked].slice(0, MAX_TRIP_FILES + 4));
     if (fileRef.current) fileRef.current.value = "";
   };
 

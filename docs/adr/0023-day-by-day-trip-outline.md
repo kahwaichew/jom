@@ -1,4 +1,4 @@
-# 0022. Day-by-day trip outline instead of days per city
+# 0023. Day-by-day trip outline instead of days per city
 
 Date: 2026-12-21 · Status: Accepted
 
