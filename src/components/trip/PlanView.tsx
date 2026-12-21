@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, TrainFront } from "lucide-react";
+import { BedDouble, Bus, Car, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, TrainFront } from "lucide-react";
 import { quoteStay, requestEdit, toggleKeep } from "@/app/edit-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
@@ -288,9 +288,15 @@ function DayChip({ label, on, color, onClick }: { label: string; on: boolean; co
 
 const stayLabel = (s: Plan["stays"][number]) => (s.booked ? s.areaName : `your stay near ${s.areaName}`);
 
+const TRAVEL = {
+  walk: { Icon: Footprints, how: "walk" },
+  transit: { Icon: Bus, how: "by metro or bus" },
+  taxi: { Icon: CarTaxiFront, how: "by taxi or ride-hailing" },
+  drive: { Icon: Car, how: "drive" },
+} as const;
+
 function TravelLeg({ stop, label }: { stop: Pick<PlanStop, "travelMin" | "travelMode">; label?: string }) {
-  const Icon = stop.travelMode === "walk" ? Footprints : stop.travelMode === "taxi" ? CarTaxiFront : Bus;
-  const how = stop.travelMode === "walk" ? "walk" : stop.travelMode === "taxi" ? "by taxi or ride-hailing" : "by metro or bus";
+  const { Icon, how } = TRAVEL[stop.travelMode ?? "transit"];
   return (
     <div className="ml-[22px] flex items-center gap-2 border-l-2 border-dashed border-line py-1.5 pl-4 text-xs text-mute">
       <Icon className="size-3.5" /> {stop.travelMin} min {how}

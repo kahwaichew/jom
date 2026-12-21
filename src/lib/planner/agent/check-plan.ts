@@ -55,7 +55,8 @@ export type Issue = {
 export type Hotel = { id: string; name: string; lat?: number; lng?: number };
 
 export type CheckContext = {
-  days: { day: number; date: string; weekday: string; city: string }[];
+  /** plan.getAround: how the traveller said they get around that day (trip outline). */
+  days: { day: number; date: string; weekday: string; city: string; plan?: { getAround?: string } }[];
   /** Every place the agent may use by id, including ones it found with search_places. */
   places: Map<string, PlannerPlace>;
   /** Country of each trip city, for the transport hint. */
@@ -254,6 +255,9 @@ function checkTravel(
   if (km > 1 && s.travelMin < rough * 0.5) {
     issues.push({ severity: "hint", code: "travel_estimate", day: d, message: `${label}: ${s.travelMin} min by ${s.travelMode} for ${km.toFixed(1)} km is quick; Jom's rough estimate is about ${rough} min.` });
   }
+  if (ctx.days[d - 1]?.plan?.getAround === "car" && s.travelMode !== "drive" && s.travelMode !== "walk") {
+    issues.push({ severity: "hint", code: "transport_mode", day: d, message: `${label}: the traveller drives on day ${d}; ${s.travelMode} is planned.` });
+  }
   if (s.travelMode === "transit" && level === "poor" && km > 2) {
     issues.push({ severity: "hint", code: "transport_mode", day: d, message: `${label}: Jom's city list marks public transport in ${city} as limited for visitors.` });
   }
@@ -263,10 +267,11 @@ function checkTravel(
 }
 
 /** Jom's rough door-to-door minutes for a straight-line distance (same formulas as the code planner). */
-export function roughMinutes(km: number, mode: "walk" | "transit" | "taxi", slow = false): number {
+export function roughMinutes(km: number, mode: "walk" | "transit" | "taxi" | "drive", slow = false): number {
   const road = km * 1.3;
   if (mode === "walk") return Math.max(2, Math.round((road / (slow ? 3.2 : 4.5)) * 60));
   if (mode === "transit") return Math.round(road > 25 ? 15 + (road / 50) * 60 : 8 + (road / 22) * 60);
+  // Taxi: about 5 min to get one. Driving yourself: about 5 min to park.
   return Math.round(5 + (road / (road > 25 ? 60 : 24)) * 60);
 }
 

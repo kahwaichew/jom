@@ -68,6 +68,48 @@ export const Ticket = z.object({
 });
 export type Ticket = z.infer<typeof Ticket>;
 
+/** How a traveller moves around: between stops, and on a day of the trip outline. */
+export const TravelMode = z.enum(["walk", "transit", "taxi", "drive"]);
+export type TravelMode = z.infer<typeof TravelMode>;
+
+/**
+ * One day of the trip outline (the day-by-day new-trip flow). Each day says
+ * where the traveller sleeps and where the day is spent, which covers day
+ * trips from a base, travel days, cities passed through and coming back to a
+ * city. Empty values mean "Jom decides".
+ */
+export const TripDay = z.object({
+  /** The city slept in that night. Null: Jom decides. */
+  sleepIn: z.object({ city: z.string().trim().min(1).max(80), country: CountryCode }).nullable().default(null),
+  /** explore: in and around sleepIn. day_trip: out to goingTo and back. travel: moving to sleepIn. auto: Jom decides. */
+  kind: z.enum(["explore", "day_trip", "travel", "auto"]).default("auto"),
+  /** Places, areas or cities for the day ("Dolomites", "Seceda"). */
+  goingTo: z.array(z.string().trim().min(1).max(80)).max(8).default([]),
+  /** Cities on the way on a travel day, with no night there. */
+  passingThrough: z.array(z.string().trim().min(1).max(80)).max(4).default([]),
+  /** "car": the traveller drives (rental or own). "any": Jom decides. */
+  getAround: z.enum(["any", "car", "transit", "walk", "taxi"]).default("any"),
+  note: z.string().trim().max(300).default(""),
+});
+export type TripDay = z.infer<typeof TripDay>;
+
+/** "YYYY-MM-DD", "YYYY-MM-DDTHH:MM" or empty. */
+const DateOrDateTime = z.string().regex(/^(\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?)?$/);
+
+/** A booking that is not a stay or a ticket: a car rental, a tour, a table, anything else. */
+export const OtherBooking = z.object({
+  kind: z.enum(["car_rental", "activity", "restaurant", "other"]),
+  /** "Hertz car rental", "Seceda cable car", "Trattoria da Romano". */
+  title: z.string().trim().min(2).max(160),
+  startAt: DateOrDateTime.default(""),
+  endAt: DateOrDateTime.default(""),
+  /** Where it starts (a car's pick-up) and ends (its drop-off). Empty if one place or unknown. */
+  from: z.string().trim().max(120).default(""),
+  to: z.string().trim().max(120).default(""),
+  details: z.string().trim().max(300).default(""),
+});
+export type OtherBooking = z.infer<typeof OtherBooking>;
+
 /** What the traveller tells us on the trip setup form. Every field has a smart default. */
 export const TripPreferences = z
   .object({
@@ -88,6 +130,11 @@ export const TripPreferences = z
     legs: z.array(TripLeg).max(5).default([]),
     bookedStays: z.array(BookedStay).max(10).default([]),
     tickets: z.array(Ticket).max(10).default([]),
+    /** The trip outline, one entry per trip day in order. Empty: no outline (older trips, or Jom decides everything). */
+    itinerary: z.array(TripDay).max(21).default([]),
+    otherBookings: z.array(OtherBooking).max(10).default([]),
+    /** The traveller's own plan and wishes, in their words (from an import or typed). The planner follows it. */
+    travellerNotes: z.string().trim().max(4000).default(""),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -95,6 +142,12 @@ export const TripPreferences = z
       const total = p.legs.reduce((n, l) => n + l.days, 0);
       if (total !== p.days) ctx.addIssue({ code: "custom", path: ["legs"], message: `The cities add up to ${total} days, not ${p.days}.` });
       if (p.legs[0].city !== p.city || p.legs[0].country !== p.country) ctx.addIssue({ code: "custom", path: ["legs"], message: "The first city must match the trip's city." });
+    }
+    if (p.itinerary.length > 0 && p.itinerary.length !== p.days) {
+      ctx.addIssue({ code: "custom", path: ["itinerary"], message: `The outline has ${p.itinerary.length} days, not ${p.days}.` });
+    }
+    for (const [i, b] of p.otherBookings.entries()) {
+      if (b.startAt && b.endAt && b.endAt < b.startAt) ctx.addIssue({ code: "custom", path: ["otherBookings", i, "endAt"], message: "The end must be after the start." });
     }
     for (const [i, s] of p.bookedStays.entries()) {
       if (s.checkOut <= s.checkIn) ctx.addIssue({ code: "custom", path: ["bookedStays", i, "checkOut"], message: "Check-out must be after check-in." });
@@ -114,6 +167,27 @@ export function tripLegs(p: Pick<TripPreferences, "city" | "country" | "days" | 
     day += l.days;
     return out;
   });
+}
+
+/**
+ * The trip's cities from an outline: each run of days that sleeps in the same
+ * city is one leg. "Jom decides" days join the leg before them (or the first
+ * leg, at the start). Coming back to a city makes a second leg for it.
+ * Null when no day says where the traveller sleeps.
+ */
+export function legsFromItinerary(itinerary: TripDay[]): TripLeg[] | null {
+  const firstKnown = itinerary.find((d) => d.sleepIn)?.sleepIn;
+  if (!firstKnown) return null;
+  const legs: TripLeg[] = [];
+  let current = firstKnown;
+  for (const d of itinerary) {
+    const at = d.sleepIn ?? current;
+    const last = legs.at(-1);
+    if (last && last.city === at.city && last.country === at.country) last.days += 1;
+    else legs.push({ city: at.city, country: at.country, days: 1 });
+    current = at;
+  }
+  return legs;
 }
 
 /**
@@ -161,7 +235,7 @@ export const PlanStop = z.object({
   note: z.string().default(""),
   /** Minutes of travel from the previous stop (for the first stop: from the night's stay), and how. */
   travelMin: z.number().int().nonnegative().optional(),
-  travelMode: z.enum(["walk", "transit", "taxi"]).optional(),
+  travelMode: TravelMode.optional(),
   /** False when Jom had no real opening hours and used typical ones: "check before you go". */
   hoursChecked: z.boolean().optional(),
   /** Pinned by the traveller: AI edits never change it. */
@@ -195,7 +269,7 @@ export const Plan = z.object({
       notes: z.array(z.string()).default([]),
       /** Minutes from the last stop back to the night's stay, and how. Missing when unknown. */
       returnMin: z.number().int().nonnegative().optional(),
-      returnMode: z.enum(["walk", "transit", "taxi"]).optional(),
+      returnMode: TravelMode.optional(),
     }),
   ),
   stays: z.array(StaySuggestion),

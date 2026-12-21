@@ -67,7 +67,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "search_places",
     description:
-      "Search the map for more real places in one of the trip's cities, when the input has nothing that fits (for example 'halal dim sum', 'night market', 'vegetarian lunch near Hoi An old town'). Returns up to 6 places with ids you can then use. Use sparingly: each plan allows only a few searches.",
+      "Search the map for more real places in one of the trip's cities, or in an area a day goes to (city: 'Dolomites'), when the input has nothing that fits (for example 'halal dim sum', 'night market', 'vegetarian lunch near Hoi An old town'). Returns up to 6 places with ids you can then use. Use sparingly: each plan allows only a few searches.",
     input_schema: schema(SearchInput),
   },
   {
@@ -79,7 +79,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_travel_times",
     description:
-      "Straight-line distance and Jom's rough door-to-door minutes on foot, by public transport and by taxi, between pairs of place ids or booked hotel ids. Rough estimates from distance only: choosing the mode is up to you. Free and instant: batch all the legs you are unsure about into one call.",
+      "Straight-line distance and Jom's rough door-to-door minutes on foot, by public transport, by taxi and driving yourself, between pairs of place ids or booked hotel ids. Rough estimates from distance only: choosing the mode is up to you. Free and instant: batch all the legs you are unsure about into one call.",
     input_schema: schema(TravelInput),
   },
   {
@@ -113,22 +113,41 @@ export async function runMapTools(calls: ToolCall[], world: AgentWorld, used: { 
   return out;
 }
 
+/**
+ * Where to search: a trip city, or an area a day trip goes to (the Dolomites
+ * from a Bolzano base), found on the map. Places found in an area are listed
+ * under the nearest trip city. Null when the name is neither.
+ */
+type SearchArea = { city: string; country: string; center: LatLng; searchIn?: string };
+
+async function searchArea(name: string, world: AgentWorld): Promise<SearchArea | null> {
+  const leg = world.legs.find((l) => l.city.toLowerCase() === name.trim().toLowerCase());
+  if (leg) return leg;
+  for (const country of [...new Set(world.legs.map((l) => l.country))]) {
+    const center = await world.provider.geocode(name, country).catch(() => null);
+    if (!center) continue;
+    const nearest = world.legs.reduce((a, b) => (haversineM(b.center, center) < haversineM(a.center, center) ? b : a));
+    return { city: nearest.city, country, center, searchIn: name.trim() };
+  }
+  return null;
+}
+
 async function search(call: ToolCall, world: AgentWorld, used: { searches: number }, out: MapToolResults, seen: Set<string>): Promise<ToolOutput> {
   const input = SearchInput.safeParse(call.input);
   if (!input.success) return invalid(input.error);
   if (used.searches + out.searches >= MAP_LIMITS.searches) {
     return { content: "No searches left for this plan. Use the places you have, or name a well-known place with an empty placeId.", isError: true };
   }
-  const leg = world.legs.find((l) => l.city.toLowerCase() === input.data.city.toLowerCase()) ?? world.legs[0];
   out.searches++;
+  const leg: SearchArea = (await searchArea(input.data.city, world)) ?? world.legs[0];
   const places = await world.provider.searchPlaces({
-    city: leg.city,
+    city: leg.searchIn ?? leg.city,
     country: leg.country,
     category: "sight",
     anyCategory: true,
     query: input.data.query,
     near: leg.center,
-    radiusM: 20_000,
+    radiusM: leg.searchIn ? 30_000 : 20_000,
     limit: 6,
   });
   const fresh = places.filter((p) => !seen.has(p.providerPlaceId));
@@ -201,7 +220,7 @@ export function travelTimes(call: ToolCall, world: AgentWorld): ToolOutput {
       from,
       to,
       straightLineKm: Math.round(km * 10) / 10,
-      roughMinutes: { walk: roughMinutes(km, "walk", slow), transit: roughMinutes(km, "transit"), taxi: roughMinutes(km, "taxi") },
+      roughMinutes: { walk: roughMinutes(km, "walk", slow), transit: roughMinutes(km, "transit"), taxi: roughMinutes(km, "taxi"), drive: roughMinutes(km, "drive") },
     };
   });
   return { content: JSON.stringify(rows) };

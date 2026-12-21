@@ -69,6 +69,16 @@ describe("plan checker", () => {
     expect(checkPlan(goodPlan(), ctx()).filter((i) => i.severity === "fix")).toEqual([]);
   });
 
+  it("hints, without blocking, when a car day plans taxis or transit", () => {
+    const days = ctx().days.map((d) => ({ ...d, plan: { getAround: "car" } }));
+    const plan = goodPlan();
+    const issues = checkPlan(plan, ctx({ days }));
+    expect(issues.filter((i) => i.severity === "fix")).toEqual([]);
+    expect(issues).toContainEqual(expect.objectContaining({ severity: "hint", code: "transport_mode", day: 1, message: expect.stringMatching(/drives on day 1; transit is planned/) }));
+    plan.days[0].stops[1].travelMode = "drive";
+    expect(checkPlan(plan, ctx({ days })).filter((i) => i.code === "transport_mode")).toEqual([]);
+  });
+
   it("catches a place on a day it is closed, and times outside its hours", () => {
     const plan = goodPlan();
     plan.days[0].stops.push(stop(museum.providerPlaceId, "Tokyo National Museum", "12:00", "13:00", { travelMin: 5 }));
@@ -210,7 +220,7 @@ describe("planning agent", () => {
     const [hours, travel] = resultsIn(requests[1]);
     expect(JSON.parse(hours)).toEqual({ [museum.providerPlaceId]: MONDAY_CLOSED });
     // Distances and rough minutes per mode; no mode is chosen for Claude.
-    expect(JSON.parse(travel)[0]).toEqual({ from: senso.providerPlaceId, to: ueno.providerPlaceId, straightLineKm: expect.any(Number), roughMinutes: { walk: expect.any(Number), transit: expect.any(Number), taxi: expect.any(Number) } });
+    expect(JSON.parse(travel)[0]).toEqual({ from: senso.providerPlaceId, to: ueno.providerPlaceId, straightLineKm: expect.any(Number), roughMinutes: { walk: expect.any(Number), transit: expect.any(Number), taxi: expect.any(Number), drive: expect.any(Number) } });
     // The checker caught the Monday closure and said so.
     const check = JSON.parse(resultsIn(requests[2])[0]);
     expect(check.accepted).toBe(false);
@@ -252,6 +262,39 @@ describe("planning agent", () => {
     const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(planner));
     expect(requests).toHaveLength(2);
     expect(plan.days[1].stops.at(-1)).toMatchObject({ kind: "meal", place: { name: "Ueno Yabu Soba" } });
+  });
+
+  it("sends the traveller's outline, other bookings and notes, and searches a day trip's area", async () => {
+    const searches: { city: string; near?: { lat: number; lng: number } }[] = [];
+    class AreaProvider extends CuratedProvider {
+      override async geocode(text: string) {
+        return text === "Nikko" ? { lat: 36.75, lng: 139.6 } : super.geocode(text);
+      }
+      override async searchPlaces(q: Parameters<CuratedProvider["searchPlaces"]>[0]) {
+        searches.push({ city: q.city, near: q.near });
+        return super.searchPlaces({ ...q, city: "Tokyo" });
+      }
+    }
+    const { client, requests } = scriptedClaude([() => [call("search_places", { city: "Nikko", query: "shrine" })], () => [call("submit_plan", planOf(fixedDays))]]);
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client);
+    const tokyoNight = { sleepIn: { city: "Tokyo", country: "JP" } };
+    const outlined = prefs({
+      itinerary: [
+        { ...tokyoNight, kind: "explore", goingTo: [], passingThrough: [], getAround: "transit", note: "" },
+        { ...tokyoNight, kind: "day_trip", goingTo: ["Nikko"], passingThrough: [], getAround: "car", note: "Lake Chuzenji if time" },
+      ],
+      otherBookings: [{ kind: "car_rental", title: "Toyota Rent a Car", startAt: "2027-03-16T08:00", endAt: "2027-03-16T20:00", from: "Ueno", to: "", details: "" }],
+      travellerNotes: "Day 2 is our Nikko drive.",
+    });
+    await generatePlan({ prefs: outlined, spotPool: pool }, { ...deps(planner), provider: new AreaProvider() });
+
+    const sent = JSON.parse((requests[0].messages[0].content as string) ?? "{}");
+    expect(sent.days[1].plan).toEqual({ kind: "day_trip", sleepIn: "Tokyo", goingTo: ["Nikko"], getAround: "car", note: "Lake Chuzenji if time" });
+    expect(sent.otherBookings[0]).toMatchObject({ kind: "car_rental", title: "Toyota Rent a Car" });
+    expect(sent.travellerNotes).toBe("Day 2 is our Nikko drive.");
+    expect(sent.prefs.itinerary).toBeUndefined();
+    // The search ran around Nikko, not the centre of Tokyo.
+    expect(searches.at(-1)).toEqual({ city: "Nikko", near: { lat: 36.75, lng: 139.6 } });
   });
 
   it("stops at its cost cap with the best plan so far, and notes what is still wrong", async () => {
