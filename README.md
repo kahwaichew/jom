@@ -109,7 +109,7 @@ Vercel previews keep running jobs in-process (Deployment Protection hides them f
 
 ## How planning works
 
-Claude plans the trip as an **agent with tools** ([ADR 0021](docs/adr/0021-planning-agent.md)). Code gathers real places (saved places, each city's map-verified famous spots, places to eat nearby). Claude looks up what it is unsure of: opening hours, travel times, and more places on the map. It then submits a plan to Jom's plan checker and fixes what the checker finds (closed days, overlaps, travel times, transport for the city, budget, tickets, saved places, nights) until the plan passes. Each Claude turn is a durable Inngest step.
+Claude plans the trip as an **agent with tools** ([ADR 0021](docs/adr/0021-planning-agent.md)). Code gathers real places (saved places, each city's map-verified famous spots, places to eat nearby). Claude looks up what it is unsure of: opening hours, travel times, and more places on the map. It then submits a plan to Jom's plan checker. The checker makes no planning choices: it holds the plan to hard facts (Google Maps hours, overlapping times, travel faster than possible, booked tickets, nights without a stay), and passes on rules of thumb only as hints Claude may ignore. Claude resolves the facts its own way until the plan passes. Each Claude turn is a durable Inngest step.
 
 ```
 form -> saved places + city spot pools + food nearby

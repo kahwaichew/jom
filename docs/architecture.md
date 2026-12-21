@@ -40,7 +40,7 @@ flowchart LR
 
 ## The planning agent (ADR 0021)
 
-Claude plans the trip with tools and fixes its own plan until Jom's checker passes it. Each Claude turn and each turn's map lookups is a durable Inngest step.
+Claude plans the trip with tools and resolves what Jom's checker finds until the plan passes. The checker reports hard facts and hints; it never makes a planning choice. Each Claude turn and each turn's map lookups is a durable Inngest step.
 
 ```mermaid
 sequenceDiagram
@@ -56,8 +56,8 @@ sequenceDiagram
   T-->>J: results
   J->>C: agent-turn-2: tool results
   C-->>J: submit_plan(whole plan)
-  J->>T: checkPlan: hours, overlaps, travel, transport, budget, tickets, nights
-  T-->>J: 1 problem to fix
+  J->>T: checkPlan: hard facts only (hours, overlaps, impossible travel, tickets, nights)
+  T-->>J: 1 fact to resolve + hints
   J->>C: agent-turn-3: "closed on Mondays"
   C-->>J: revise_days(day 1, day 2)
   J->>T: checkPlan

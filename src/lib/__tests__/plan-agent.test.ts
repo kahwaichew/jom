@@ -78,28 +78,47 @@ describe("plan checker", () => {
     expect(codes).toContainEqual(["outside_hours", 2]);
   });
 
-  it("catches overlapping times and travel shorter than the distance allows", () => {
+  it("catches overlapping times and travel faster than physically possible", () => {
     const plan = goodPlan();
     // Ueno to Shibuya is about 10 km: not 5 minutes, and not starting before Ueno Park ends.
     plan.days[0].stops.push(stop(shibuya.providerPlaceId, "Shibuya Crossing", "11:20", "12:00", { travelMin: 5, travelMode: "transit" }));
     const codes = checkPlan(plan, ctx()).map((i) => i.code);
     expect(codes).toContain("overlap");
-    expect(codes).toContain("travel_too_short");
+    expect(codes).toContain("impossible_travel");
   });
 
-  it("asks for taxis where public transport is poor", () => {
+  it("judgement calls are only hints: they never block, and never say what to do", () => {
     const plan = goodPlan();
-    plan.days[0].stops[1] = stop(shibuya.providerPlaceId, "Shibuya Crossing", "11:00", "11:30", { travelMin: 40, travelMode: "transit" });
-    const issues = checkPlan(plan, ctx({ countryOf: () => "ID" })); // "Tokyo, Indonesia": poor transit by the rules
-    expect(issues.find((i) => i.code === "transport_mode")?.message).toMatch(/use taxi/);
+    // Transit in a city Jom's list marks as poor, a $$$$ meal on a low budget, a late day,
+    // a saved place left out, a quick but possible transfer: all Claude's call.
+    plan.days[0].stops[1] = stop(shibuya.providerPlaceId, "Shibuya Crossing", "11:00", "11:30", { travelMin: 25, travelMode: "transit" });
+    const imahan = byName("Asakusa Imahan");
+    plan.days[1].stops.push(stop(imahan.providerPlaceId, imahan.name, "21:00", "22:30", { kind: "meal", category: "food", travelMin: 30, travelMode: "taxi" }));
+    const c = ctx({ countryOf: () => "ID", budget: "low", savedIds: [byName("Ginza").providerPlaceId] });
+    c.places.set(imahan.providerPlaceId, pp(imahan));
+    c.places.set(byName("Ginza").providerPlaceId, pp(byName("Ginza")));
+    const issues = checkPlan(plan, c);
+    expect(issues.map((i) => i.code)).toEqual(expect.arrayContaining(["transport_mode", "budget", "late_day", "saved_missing"]));
+    expect(issues.filter((i) => i.severity === "fix")).toEqual([]);
   });
 
-  it("requires every saved place, every night covered, known ids, and each place once", () => {
+  it("states facts in every message, with no planning instructions", () => {
+    const plan = goodPlan();
+    plan.stays = [];
+    plan.days[0].stops.push(stop(museum.providerPlaceId, "Tokyo National Museum", "11:20", "12:00", { travelMin: 1, travelMode: "walk" }));
+    plan.days[1].stops.push(stop(shibuya.providerPlaceId, "Shibuya Crossing", "13:35", "14:00", { travelMin: 2, travelMode: "taxi" }));
+    const tickets = [{ mode: "train" as const, from: "Tokyo", to: "Kyoto", departAt: "2027-03-16T13:00", arriveAt: "2027-03-16T15:15" }];
+    const issues = checkPlan(plan, ctx({ tickets, countryOf: () => "ID", budget: "low" }));
+    expect(issues.length).toBeGreaterThan(4);
+    for (const i of issues) expect(i.message).not.toMatch(/\b(use|move|replace|should|instead|allow about|aim to)\b/i);
+  });
+
+  it("requires every night covered, known ids, and each place once", () => {
     const plan = goodPlan();
     plan.stays = [];
     plan.days[1].stops.push(stop("made-up-id", "Mystery", "14:00", "15:00"), stop(senso.providerPlaceId, "Senso-ji", "16:00", "17:00", { travelMin: 30, travelMode: "transit" }));
     const codes = checkPlan(plan, ctx({ savedIds: [shibuya.providerPlaceId] })).map((i) => i.code);
-    expect(codes).toEqual(expect.arrayContaining(["saved_missing", "night_uncovered", "unknown_place", "duplicate_place"]));
+    expect(codes).toEqual(expect.arrayContaining(["night_uncovered", "unknown_place", "duplicate_place"]));
   });
 
   it("keeps stops clear of a booked train", () => {
@@ -110,13 +129,13 @@ describe("plan checker", () => {
     expect(issues.filter((i) => i.code === "ticket_clash").map((i) => i.message)).toEqual([expect.stringMatching(/Ueno Yabu Soba.*train from Tokyo to Kyoto/)]);
   });
 
-  it("flags pricey meals on a low budget", () => {
+  it("mentions pricey meals on a low budget as a hint", () => {
     const imahan = byName("Asakusa Imahan"); // price level 4
     const plan = goodPlan();
     plan.days[0].stops.push(stop(imahan.providerPlaceId, imahan.name, "12:00", "13:00", { kind: "meal", category: "food", travelMin: 25, travelMode: "transit" }));
     const c = ctx({ budget: "low" });
     c.places.set(imahan.providerPlaceId, pp(imahan));
-    expect(checkPlan(plan, c).find((i) => i.code === "budget")).toMatchObject({ severity: "fix" });
+    expect(checkPlan(plan, c).find((i) => i.code === "budget")).toMatchObject({ severity: "hint" });
   });
 });
 
@@ -190,11 +209,12 @@ describe("planning agent", () => {
     // Claude got real answers from its tools.
     const [hours, travel] = resultsIn(requests[1]);
     expect(JSON.parse(hours)).toEqual({ [museum.providerPlaceId]: MONDAY_CLOSED });
-    expect(JSON.parse(travel)[0]).toMatchObject({ mode: expect.any(String), minutes: expect.any(Number) });
+    // Distances and rough minutes per mode; no mode is chosen for Claude.
+    expect(JSON.parse(travel)[0]).toEqual({ from: senso.providerPlaceId, to: ueno.providerPlaceId, straightLineKm: expect.any(Number), roughMinutes: { walk: expect.any(Number), transit: expect.any(Number), taxi: expect.any(Number) } });
     // The checker caught the Monday closure and said so.
     const check = JSON.parse(resultsIn(requests[2])[0]);
     expect(check.accepted).toBe(false);
-    expect(check.fix.join(" ")).toMatch(/Tokyo National Museum \(day 1\) is closed on Mondays/);
+    expect(check.mustResolve.join(" ")).toMatch(/Google Maps lists Tokyo National Museum \(day 1\) as closed on Mondays/);
     // The revised plan is the one saved: museum on Tuesday.
     expect(plan.days[1].stops.map((s) => s.place.name)).toEqual(["Tokyo National Museum"]);
     expect(plan.days[0].stops.map((s) => s.place.name)).toEqual(["Senso-ji", "Ueno Park"]);
@@ -205,6 +225,18 @@ describe("planning agent", () => {
     expect(usage.costUsd).toBeGreaterThan(0);
     // The skill and tools are the same on every turn, so the cached prefix holds.
     expect(new Set(requests.map((r) => JSON.stringify([r.system, r.tools]))).size).toBe(1);
+  });
+
+  it("accepts a plan with only hints at once: hints never cost another turn", async () => {
+    // Day 1 uses transit in a city Jom's list calls poor, and lunch is $$$$ on a low budget.
+    const imahan = byName("Asakusa Imahan");
+    const { client, requests } = scriptedClaude([
+      () => [call("submit_plan", planOf([fixedDays[0], day(2, [stop(museum.providerPlaceId, "Tokyo National Museum", "10:00", "12:00"), stop(imahan.providerPlaceId, imahan.name, "12:40", "13:40", { kind: "meal", category: "food", travelMin: 25, travelMode: "transit" })])]))],
+    ]);
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client);
+    const { plan } = await generatePlan({ prefs: prefs({ budget: "low" }), spotPool: [...pool, spot(imahan)] }, deps(planner));
+    expect(requests).toHaveLength(1);
+    expect(plan.days[1].stops.at(-1)?.place.name).toBe(imahan.name);
   });
 
   it("finds new places with search_places and can use them by id", async () => {
