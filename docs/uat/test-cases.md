@@ -9,6 +9,15 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-02 | Sign in with an email link instead. | Branded email arrives within 2 min (check spam); the link signs them in on the same phone. | must |
 | UAT-03 | Add Jom to your home screen and open it from there. | Opens full screen with the lime splash; the tester can find the install steps without help. | should |
 
+## New trip, day by day (ADR 0023)
+| ID | Goal given to the tester | Acceptance criteria | Priority |
+|---|---|---|---|
+| UAT-50 | Paste your own rough trip plan (or [fixtures/bolzano-plan.txt](fixtures/bolzano-plan.txt)) and lay out your days. | Every day appears once, in order, with the right type: the Dolomites days are Day trips from Bolzano, 9 and 13 Mar are Travel days (Verona and Sirmione as passing through). The car rental is listed under bookings with its pick-up and drop-off. Nothing the tester wrote is missing from the outline, bookings or notes. | must |
+| UAT-51 | Read what Jom asks or assumed after the import. | At most 3 questions, each answered in one tap; nothing is red unless it blocks generating. The tester does not describe anything as an error. | must |
+| UAT-52 | Generate the plan from UAT-50. | Day trips are planned at the place named (Dolomites stops, not Bolzano city), with the night back at the hotel. Car days travel by car. Travel days pass through the named cities. | must |
+| UAT-53 | Start from scratch: 2 cities, 5 days, then change one day to a day trip. | Done in under 2 minutes without help; the plan follows the changed day. | must |
+| UAT-54 | Change a day after the import: its type, where you sleep, and how you get around. | The tester finds the day editor without help; the outline shows the change at once. | should |
+
 ## Planning (the planning agent, ADR 0021)
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|
