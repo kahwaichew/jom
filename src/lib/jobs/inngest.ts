@@ -1,6 +1,7 @@
 import { eventType, Inngest } from "inngest";
 import { z } from "zod";
 import { cityPoolStore, systemStores } from "@/lib/store";
+import type { RunStep } from "@/lib/planner/agent/run-step";
 import { runBuildCityPoolJob } from "./build-city-pool";
 import { applyEdit, editPlanDeps, failEdit } from "./edit-plan";
 import { failPlan, gatherPlanInputs, type PlanInputs, writePlan } from "./generate-plan";
@@ -32,7 +33,7 @@ export const generatePlanFn = inngest.createFunction(
   {
     id: "generate-plan",
     triggers: [planRequested],
-    // Each retry of "write-plan" is a fresh Claude call, so keep this small.
+    // Each retry of an agent turn is a fresh Claude call, so keep this small.
     retries: 2,
     // One run per trip, even if the event were sent twice.
     idempotency: "event.data.tripId",
@@ -42,10 +43,16 @@ export const generatePlanFn = inngest.createFunction(
   },
   async ({ event, step }) => {
     const { tripId } = event.data;
-    // Step 1 is saved once done, so a retry of step 2 does not rebuild pools.
+    // Step 1 is saved once done, so a retry of a later step does not rebuild pools.
     const inputs = (await step.run("gather-places", () => gatherPlanInputs(tripId))) as PlanInputs | null;
     if (!inputs) return { skipped: true };
-    await step.run("write-plan", () => writePlan(tripId, inputs));
+    // The planner runs here, not inside one big step: its map calls and each of the
+    // planning agent's turns are steps of their own (find-city, gather-map,
+    // agent-turn-N, agent-tools-N, verify-places; ADR 0021). Code between steps
+    // runs again on every replay, so it only reads the trip and does pure work.
+    // Step results come back as stored JSON; the planner only returns plain JSON from steps.
+    const runStep: RunStep = <T,>(id: string, fn: () => Promise<T>) => step.run(id, fn) as unknown as Promise<T>;
+    await writePlan(tripId, inputs, runStep);
     return { tripId };
   },
 );

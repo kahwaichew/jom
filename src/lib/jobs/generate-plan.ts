@@ -1,6 +1,6 @@
 import { tripLegs } from "@/lib/domain/schemas";
 import { getPlanWriter } from "@/lib/llm";
-import { getTripPlanner } from "@/lib/llm/trip-planner";
+import { getTripPlanner } from "@/lib/llm/trip-agent";
 import { resolveProvider } from "@/lib/maps/registry";
 import type { Place } from "@/lib/domain/schemas";
 import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
@@ -8,6 +8,7 @@ import type { Spot } from "@/lib/spots/types";
 import { cityPoolStore, systemSavedStore, systemStores } from "@/lib/store";
 import { ensureCityPool } from "./build-city-pool";
 import { reportError } from "@/lib/observability/report";
+import type { RunStep } from "@/lib/planner/agent/run-step";
 
 const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
 const GENERIC_FAILURE = "Something went wrong while planning. Your free plan was not used.";
@@ -73,12 +74,16 @@ export async function gatherPlanInputs(tripId: string): Promise<PlanInputs | nul
 }
 
 /**
- * Step 2: Claude writes the plan and it is saved. Idempotent: a trip that is
+ * Step 2: Claude plans the trip and it is saved. Idempotent: a trip that is
  * no longer generating is left alone, so a retry never plans (or bills) twice.
  * An explained PlanningError (city not found and the like) fails the trip
  * here; anything else is thrown so the runner can retry it.
+ *
+ * With `runStep` (the durable runner), every map call and every turn of the
+ * planning agent is its own step (ADR 0021): a crash resumes at the turn it
+ * was on. Without it, everything runs in this call.
  */
-export async function writePlan(tripId: string, inputs: PlanInputs): Promise<void> {
+export async function writePlan(tripId: string, inputs: PlanInputs, runStep?: RunStep): Promise<void> {
   const { trips: repo, quota } = systemStores();
   const trip = await repo.get(tripId);
   if (!trip || trip.status !== "generating") return;
@@ -95,7 +100,7 @@ export async function writePlan(tripId: string, inputs: PlanInputs): Promise<voi
         spotPools: inputs.spotPools,
         savedPlaces: inputs.savedPlaces,
       },
-      { provider, writer: getPlanWriter(), tripPlanner: getTripPlanner(), log },
+      { provider, writer: getPlanWriter(), tripPlanner: getTripPlanner(process.env, log), log, runStep },
     );
   } catch (e) {
     if (e instanceof PlanningError) return failPlan(tripId, e);

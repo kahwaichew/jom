@@ -10,6 +10,7 @@ import { computeNeeds, type TripNeeds } from "./needs";
 import { dayTripSlots, eligibleSpots, foodSpotSlots, isFoodSpot, pickSpotsByScore } from "./pick";
 import { dedupe, passesFilters, scorePlace } from "./rank";
 import { planWithClaude } from "./ai-plan";
+import { type RunStep, runInline } from "./agent/run-step";
 import { buildSchedule, type Candidate } from "./schedule";
 import { suggestStays } from "./stay";
 import { chooseHub, withinReach } from "./reach";
@@ -29,6 +30,11 @@ export type PipelineDeps = {
    */
   tripPlanner?: TripPlanner | null;
   log?: (step: string, detail?: Record<string, unknown>) => void;
+  /**
+   * Runs map calls and the planning agent's turns as durable steps (ADR 0021),
+   * so a resumed job does not repeat them. Defaults to running them directly.
+   */
+  runStep?: RunStep;
 };
 
 export type PipelineInput = {
@@ -69,7 +75,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   log("needs", needs);
 
   const cityInfo = findCuratedCity(prefs.city);
-  const center = cityInfo?.center ?? (await deps.provider.geocode(prefs.city, prefs.country));
+  const center = cityInfo?.center ?? (await (deps.runStep ?? runInline)("find-city", () => deps.provider.geocode(prefs.city, prefs.country)));
   if (!center) throw new PlanningError(`We could not find ${prefs.city} on the map.`);
 
   // Claude plans the whole trip when it is available; the code planner below is the fallback.

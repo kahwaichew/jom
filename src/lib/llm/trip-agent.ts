@@ -1,0 +1,258 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { type Issue } from "@/lib/planner/agent/check-plan";
+import { runInline } from "@/lib/planner/agent/run-step";
+import {
+  AGENT_TOOLS,
+  check,
+  checkReply,
+  MAP_TOOLS,
+  type MapToolResults,
+  readRevise,
+  readSubmit,
+  runMapTools,
+  type ToolOutput,
+  travelTimes,
+} from "@/lib/planner/agent/tools";
+import { costUsd } from "./pricing";
+import { AnthropicTripPlanner, PLANNING_SKILL, type PlannerRun, type TripPlanner, type TripPlannerInput, type TripPlannerOutput } from "./trip-planner";
+import type { LlmUsage } from "./types";
+
+/**
+ * Jom's planning agent (ADR 0021). Claude plans the trip with tools: it looks up
+ * what it is unsure of (opening hours, travel times, more places), submits a
+ * plan, reads what Jom's plan checker found wrong, and fixes it, until the plan
+ * passes or a limit is reached. Code never edits the plan; it only answers
+ * tool calls and decides when to stop.
+ *
+ * Durable: every Claude turn and every turn's map lookups run as their own step
+ * (`run.runStep`), so on Inngest a crash or timeout resumes at the turn it was
+ * on, and finished turns are never paid for twice.
+ */
+
+/** Hard limits per plan. The plan costs the traveller 1 plan credit whatever happens here. */
+export type AgentLimits = {
+  /** Claude turns, counting the first. */
+  maxTurns: number;
+  /** submit_plan and revise_days calls that are checked. After the last, the best plan so far is used. */
+  maxChecks: number;
+  /** Stop starting new turns once a plan has cost this much (US$). */
+  maxCostUsd: number;
+};
+
+export const DEFAULT_LIMITS: AgentLimits = { maxTurns: 10, maxChecks: 4, maxCostUsd: 0.25 };
+
+/** How the run went, for logs, evals and the case study. */
+export type AgentTrace = {
+  turns: number;
+  toolCalls: Record<string, number>;
+  /** Problems the checker found on each check, in order. 0 last means the plan passed. */
+  fixesPerCheck: number[];
+  /** Why the loop stopped. */
+  stop: "accepted" | "check_limit" | "turn_limit" | "cost_limit" | "no_tool_call" | "refusal" | "max_tokens";
+  /** Problems still in the plan when it stopped (for "accepted": none). */
+  leftover: string[];
+};
+
+export const AGENT_SKILL = `${PLANNING_SKILL}
+
+How you work in Jom: you have tools, and you deliver the plan only through them.
+1. Read the inputs and plan in your head. Use a tool only for what the inputs do not already tell you: get_opening_hours for places you intend to use whose hours are missing, get_travel_times for legs you are unsure of (batch them), search_places when nothing in the input fits a need (a halal lunch near day 2's route, a night market). Call several tools in the same turn when you can. Keep lookups few: each round makes the traveller wait.
+2. Call submit_plan with the whole plan. Do not write the plan as text.
+3. Jom checks it and replies. If it lists problems to fix, fix every one with revise_days, sending only the days that change (each in full), plus stays if they change. Notes are advice: act on them when it is easy. Repeat until the plan is accepted.
+4. Never fix a problem by breaking another rule above: a closed place moves to a day it is open or is replaced, it does not keep its slot.`;
+
+type TurnResult = {
+  content: Anthropic.ContentBlock[];
+  stop_reason: Anthropic.Message["stop_reason"];
+  usage: LlmUsage;
+};
+
+export class AgentTripPlanner implements TripPlanner {
+  readonly name: string;
+  private readonly client: Anthropic;
+
+  constructor(
+    apiKey: string,
+    private readonly model: string = "claude-sonnet-5-5",
+    private readonly effort: "low" | "medium" | "high" = "medium",
+    private readonly limits: AgentLimits = DEFAULT_LIMITS,
+    client?: Anthropic,
+    private readonly log: (step: string, detail?: Record<string, unknown>) => void = () => {},
+  ) {
+    this.client = client ?? new Anthropic({ apiKey });
+    this.name = `agent:${model}`;
+  }
+
+  async plan(input: TripPlannerInput, run?: PlannerRun) {
+    if (!run) throw new Error("The planning agent needs its tools (run.world).");
+    const { world } = run;
+    const runStep = run.runStep ?? runInline;
+    const limits = this.limits;
+
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: JSON.stringify(input) }];
+    const usage: LlmUsage = { model: this.model, inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    const trace: AgentTrace = { turns: 0, toolCalls: {}, fixesPerCheck: [], stop: "turn_limit", leftover: [] };
+    const mapUsed = { searches: 0, lookups: 0 };
+    let draft: TripPlannerOutput | null = null;
+    let issues: Issue[] = [];
+    let nudged = false;
+
+    const finish = (stop: AgentTrace["stop"]) => {
+      if (!draft) throw new Error(`The planning agent stopped (${stop}) before submitting a plan.`);
+      trace.stop = stop;
+      const fix = issues.filter((i) => i.severity === "fix");
+      trace.leftover = fix.map((i) => i.message);
+      this.log("agent-done", { ...trace, costUsd: round(usage.costUsd) });
+      return { output: withLeftoverNotes(draft, fix), usage, trace };
+    };
+
+    for (let turn = 1; ; turn++) {
+      // 1. Claude's turn, as a durable step.
+      const res = await runStep(`agent-turn-${turn}`, () => this.turn(messages));
+      trace.turns = turn;
+      usage.inputTokens += res.usage.inputTokens;
+      usage.outputTokens += res.usage.outputTokens;
+      usage.costUsd += res.usage.costUsd;
+      messages.push({ role: "assistant", content: res.content });
+
+      if (res.stop_reason === "refusal") return finish("refusal");
+      // A tool input cut off at max_tokens may still parse: never run that turn's tools.
+      if (res.stop_reason === "max_tokens") return finish("max_tokens");
+
+      const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+      if (calls.length === 0) {
+        if (draft) return finish("no_tool_call");
+        if (nudged) throw new Error("The planning agent answered without submitting a plan.");
+        nudged = true;
+        messages.push({ role: "user", content: "Deliver the plan by calling submit_plan." });
+        continue;
+      }
+      for (const c of calls) trace.toolCalls[c.name] = (trace.toolCalls[c.name] ?? 0) + 1;
+
+      // 2. Map tools, as one durable step; what they found is recorded here, the same way on replay.
+      const mapCalls = calls.filter((c) => MAP_TOOLS.has(c.name));
+      const mapped: MapToolResults = mapCalls.length
+        ? await runStep(`agent-tools-${turn}`, () => runMapTools(mapCalls, world, { ...mapUsed }))
+        : { results: {}, found: [], hours: {}, searches: 0, lookups: 0 };
+      mapUsed.searches += mapped.searches;
+      mapUsed.lookups += mapped.lookups;
+      for (const f of mapped.found) world.addFound(f);
+      for (const [id, hours] of Object.entries(mapped.hours)) {
+        const p = world.check.places.get(id);
+        if (p) p.hours = hours;
+      }
+
+      // 3. Plan tools: pure code, in call order.
+      let checked = false;
+      const results: Anthropic.ToolResultBlockParam[] = calls.map((call) => {
+        let out: ToolOutput;
+        if (mapped.results[call.id]) out = mapped.results[call.id];
+        else if (call.name === "get_travel_times") out = travelTimes(call, world);
+        else if (call.name === "submit_plan" || call.name === "revise_days") {
+          if (trace.fixesPerCheck.length >= limits.maxChecks) {
+            out = { content: "No more checks for this plan.", isError: true };
+          } else {
+            const read = call.name === "submit_plan" ? readSubmit(call) : readRevise(call, draft);
+            if ("error" in read) out = read.error;
+            else {
+              draft = read.plan;
+              issues = check(draft, world);
+              trace.fixesPerCheck.push(issues.filter((i) => i.severity === "fix").length);
+              checked = true;
+              out = checkReply(issues);
+            }
+          }
+        } else out = { content: `Unknown tool ${call.name}.`, isError: true };
+        return { type: "tool_result", tool_use_id: call.id, content: out.content, ...(out.isError ? { is_error: true } : {}) };
+      });
+      this.log("agent-turn", { turn, tools: calls.map((c) => c.name), fixes: checked ? trace.fixesPerCheck.at(-1) : undefined, costUsd: round(usage.costUsd) });
+
+      // 4. Stop when the plan passes, or a limit is reached.
+      if (checked && !issues.some((i) => i.severity === "fix")) return finish("accepted");
+      if (draft && trace.fixesPerCheck.length >= limits.maxChecks) return finish("check_limit");
+      const outOfTurns = turn >= limits.maxTurns;
+      const outOfMoney = usage.costUsd >= limits.maxCostUsd;
+      if (outOfTurns || outOfMoney) {
+        if (draft) return finish(outOfMoney ? "cost_limit" : "turn_limit");
+        throw new Error(`The planning agent reached its ${outOfMoney ? "cost" : "turn"} limit without a plan.`);
+      }
+
+      // Tell Claude when it is on its last turn, after the tool results (keeps the cached prefix).
+      const last = turn + 1 >= limits.maxTurns || usage.costUsd >= limits.maxCostUsd * 0.75 || trace.fixesPerCheck.length + 1 >= limits.maxChecks;
+      const content: Anthropic.ContentBlockParam[] = [...results];
+      if (last) content.push({ type: "text", text: "Jom: this is your last turn. Submit or fix the plan now; no more lookups." });
+      messages.push({ role: "user", content });
+    }
+  }
+
+  /** One Claude turn. Streams (long plans), and returns plain JSON so a durable step can store it. */
+  private async turn(messages: Anthropic.MessageParam[]): Promise<TurnResult> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const stream = this.client.messages.stream({
+          model: this.model,
+          // Room for thinking plus a whole multi-city plan in one submit_plan call.
+          max_tokens: 64000,
+          // Moves the cache breakpoint to the end of each request: every turn reads the
+          // skill, the tools and all earlier turns from the cache.
+          cache_control: { type: "ephemeral" },
+          system: AGENT_SKILL,
+          tools: AGENT_TOOLS,
+          output_config: { effort: this.effort },
+          messages,
+        });
+        const m = await stream.finalMessage();
+        return {
+          content: m.content,
+          stop_reason: m.stop_reason,
+          usage: {
+            model: this.model,
+            inputTokens: m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0),
+            outputTokens: m.usage.output_tokens,
+            costUsd: costUsd(this.model, m.usage),
+          },
+        };
+      } catch (e) {
+        // A tool input that could not be parsed, or a dropped stream: try the turn once more.
+        // API errors (bad key, rate limit, overload) go up: the SDK has already retried them.
+        if (e instanceof Anthropic.APIError || attempt >= 1) throw e;
+      }
+    }
+  }
+}
+
+/** Problems the agent could not fix in time become notes on their day, so the traveller knows to check. */
+function withLeftoverNotes(plan: TripPlannerOutput, fix: Issue[]): TripPlannerOutput {
+  if (fix.length === 0) return plan;
+  return {
+    ...plan,
+    days: plan.days.map((d) => {
+      const extra = fix
+        .filter((i) => i.day === d.day && (i.code === "closed" || i.code === "outside_hours"))
+        .map((i) => {
+          const name = d.stops.find((s) => s.placeId && s.placeId === i.placeId)?.name ?? "one stop";
+          return `Check ${name}'s opening hours before you go: it may be closed at the planned time.`;
+        });
+      return extra.length ? { ...d, notes: [...d.notes, ...new Set(extra)] } : d;
+    }),
+  };
+}
+
+const round = (n: number) => Math.round(n * 100_000) / 100_000;
+
+/**
+ * The trip planner Jom uses: the planning agent on Sonnet 5.5 at medium effort
+ * (JOM_TRIP_MODEL, JOM_TRIP_EFFORT override). JOM_TRIP_AGENT=0 goes back to the
+ * one-call planner of ADR 0013. None without a key.
+ */
+export function getTripPlanner(
+  env: Partial<Record<string, string | undefined>> = process.env,
+  log?: (step: string, detail?: Record<string, unknown>) => void,
+): TripPlanner | null {
+  if (!env.ANTHROPIC_API_KEY || env.JOM_USE_MOCK_LLM === "1") return null;
+  const effort = (["low", "medium", "high"] as const).find((e) => e === env.JOM_TRIP_EFFORT) ?? "medium";
+  const model = env.JOM_TRIP_MODEL || "claude-sonnet-5-5";
+  if (env.JOM_TRIP_AGENT === "0") return new AnthropicTripPlanner(env.ANTHROPIC_API_KEY, model, effort);
+  const maxCostUsd = Number(env.JOM_AGENT_MAX_USD) > 0 ? Number(env.JOM_AGENT_MAX_USD) : DEFAULT_LIMITS.maxCostUsd;
+  return new AgentTripPlanner(env.ANTHROPIC_API_KEY, model, effort, { ...DEFAULT_LIMITS, maxCostUsd }, undefined, log);
+}
