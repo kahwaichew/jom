@@ -18,7 +18,10 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
-    setFiles((f) => [...f, ...Array.from(list)].slice(0, MAX_IMAGES));
+    // Copy now: the FileList is live, and clearing the input below empties it
+    // before React runs the state updater.
+    const picked = Array.from(list);
+    setFiles((f) => [...f, ...picked].slice(0, MAX_IMAGES));
     if (fileRef.current) fileRef.current.value = "";
   };
 
