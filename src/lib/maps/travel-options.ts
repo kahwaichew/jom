@@ -3,7 +3,7 @@ import { haversineM, roughMinutes, wgs84ToGcj02 } from "./geo";
 import { transitLevel } from "@/lib/planner/transport";
 import { providerIdForCountry } from "./registry-rules";
 
-export type TravelMode = "walk" | "transit" | "taxi";
+export type TravelMode = "walk" | "transit" | "taxi" | "drive";
 
 export type TravelOption = {
   mode: TravelMode;

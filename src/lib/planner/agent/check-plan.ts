@@ -55,7 +55,8 @@ export type Issue = {
 export type Hotel = { id: string; name: string; lat?: number; lng?: number };
 
 export type CheckContext = {
-  days: { day: number; date: string; weekday: string; city: string }[];
+  /** plan.getAround: how the traveller said they get around that day (trip outline). */
+  days: { day: number; date: string; weekday: string; city: string; plan?: { getAround?: string } }[];
   /** Every place the agent may use by id, including ones it found with search_places. */
   places: Map<string, PlannerPlace>;
   /** Country of each trip city, for the transport hint. */
@@ -253,6 +254,9 @@ function checkTravel(
   const rough = roughMinutes(km, s.travelMode, ctx.slow);
   if (km > 1 && s.travelMin < rough * 0.5) {
     issues.push({ severity: "hint", code: "travel_estimate", day: d, message: `${label}: ${s.travelMin} min by ${s.travelMode} for ${km.toFixed(1)} km is quick; Jom's rough estimate is about ${rough} min.` });
+  }
+  if (ctx.days[d - 1]?.plan?.getAround === "car" && s.travelMode !== "drive" && s.travelMode !== "walk") {
+    issues.push({ severity: "hint", code: "transport_mode", day: d, message: `${label}: the traveller drives on day ${d}; ${s.travelMode} is planned.` });
   }
   if (s.travelMode === "transit" && level === "poor" && km > 2) {
     issues.push({ severity: "hint", code: "transport_mode", day: d, message: `${label}: Jom's city list marks public transport in ${city} as limited for visitors.` });

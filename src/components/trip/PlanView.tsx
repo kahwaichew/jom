@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, Star, TrainFront } from "lucide-react";
+import { BedDouble, Bus, Car, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, Star, TrainFront } from "lucide-react";
 import { quoteStay, requestEdit, toggleKeep } from "@/app/edit-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
@@ -314,6 +314,7 @@ const MODE = {
   walk: { Icon: Footprints, how: "walk", or: "walk" },
   transit: { Icon: Bus, how: "by metro or bus", or: "public transport and walking" },
   taxi: { Icon: CarTaxiFront, how: "by taxi or ride-hailing", or: "taxi" },
+  drive: { Icon: Car, how: "drive", or: "drive" },
 } satisfies Record<TravelMode, unknown>;
 
 /**

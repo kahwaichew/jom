@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Minus, Plus, Sparkles, X } from "lucide-react";
 import { createTrip } from "@/app/actions";
-import type { Budget, Focus, Pace } from "@/lib/domain/schemas";
+import type { Budget, Focus, OtherBooking, Pace, TripDay } from "@/lib/domain/schemas";
 import { coverageFor, notCoveredMessage, type CoverageInfo } from "@/lib/maps/coverage";
 import type { Destination } from "@/lib/maps/destinations";
 
@@ -35,6 +35,10 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
   const [startDate, setStartDate] = useState(defaultStartDate);
   const days = legs.reduce((n, l) => n + l.days, 0);
   const [stays, setStays] = useState<StayDraft[]>([]);
+  // The day-by-day outline an import read. Editing the cities or days by hand clears it.
+  const [itinerary, setItinerary] = useState<TripDay[]>([]);
+  const [otherBookings, setOtherBookings] = useState<OtherBooking[]>([]);
+  const [travellerNotes, setTravellerNotes] = useState("");
   const [tickets, setTickets] = useState<TicketDraft[]>([]);
   const [adults, setAdults] = useState(2);
   const [elders, setElders] = useState(0);
@@ -52,7 +56,11 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
   const uncovered = legs.find((l) => l.destination && coverageFor(l.destination.city, l.destination.country, coverage) === "none")?.destination ?? null;
   const notCovered = uncovered !== null;
   const allPicked = legs.every((l) => l.destination);
-  const setLeg = (key: number, patch: Partial<LegDraft>) => setLegs((cur) => cur.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const editLegs = (update: (cur: LegDraft[]) => LegDraft[]) => {
+    setLegs(update);
+    setItinerary([]);
+  };
+  const setLeg = (key: number, patch: Partial<LegDraft>) => editLegs((cur) => cur.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   const toggleFocus = (f: Focus) =>
     setFocus((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : cur.length >= 4 ? cur : [...cur, f]));
@@ -82,6 +90,9 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
     if (f.budget) setBudget(f.budget);
     if (f.dietary) setDietary(f.dietary);
     if (f.allergies) setAllergies(f.allergies);
+    setItinerary(f.itinerary);
+    if (f.otherBookings.length) setOtherBookings(f.otherBookings);
+    if (f.travellerNotes) setTravellerNotes((cur) => (cur.trim() ? `${cur.trim()}\n\n${f.travellerNotes}` : f.travellerNotes!).slice(0, 4000));
     setFieldErrors({});
     setError(null);
   };
@@ -96,6 +107,9 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
         tickets: tickets
           .filter((t) => t.from.trim() && t.to.trim() && t.departAt)
           .map(({ mode, from, to, departAt, arriveAt }) => ({ mode, from, to, departAt, arriveAt: arriveAt || undefined })),
+        itinerary: itinerary.length === days ? itinerary : [],
+        otherBookings,
+        travellerNotes,
       });
       // createTrip redirects on success, so reaching here means it returned an error.
       if (res?.error) {
@@ -115,7 +129,10 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
         setSheetOpen(true);
       }}
     >
-      <TripImport onFill={applyFill} />
+      <TripImport
+        onFill={applyFill}
+        onAnswer={(question, answer) => setTravellerNotes((cur) => `${cur.trim()}\n${question} ${answer}`.trim().slice(0, 4000))}
+      />
 
       <Card title="Where and when">
         <ol className="grid gap-3">
@@ -124,7 +141,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold">{legs.length > 1 ? `City ${i + 1}` : "Where to?"}</span>
                 {legs.length > 1 && (
-                  <button type="button" className="text-xs font-bold text-mute hover:text-ink" onClick={() => setLegs((cur) => cur.filter((l) => l.key !== leg.key))}>
+                  <button type="button" className="text-xs font-bold text-mute hover:text-ink" onClick={() => editLegs((cur) => cur.filter((l) => l.key !== leg.key))}>
                     Remove
                   </button>
                 )}
@@ -152,7 +169,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
           <button
             type="button"
             className="mt-2 flex items-center gap-1.5 text-sm font-bold text-lime-text"
-            onClick={() => setLegs((cur) => [...cur, { key: Math.max(...cur.map((l) => l.key)) + 1, destination: null, days: 2 }])}
+            onClick={() => editLegs((cur) => [...cur, { key: Math.max(...cur.map((l) => l.key)) + 1, destination: null, days: 2 }])}
           >
             <Plus className="size-4" /> Add another city
           </button>
@@ -180,6 +197,7 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
           )}
         </div>
         {fieldErrors.legs && <p className="mt-1 text-sm text-coral-text">{fieldErrors.legs[0]}</p>}
+        {itinerary.length === days && <DayByDay itinerary={itinerary} startDate={startDate} />}
       </Card>
 
       <Card title="Already booked? (optional)">
@@ -243,6 +261,23 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
         <button type="button" className="mt-2 flex items-center gap-1.5 text-sm font-bold text-lime-text" onClick={() => setTickets((cur) => [...cur, { key: Date.now(), mode: "train", from: "", to: "", departAt: "", arriveAt: "" }])}>
           <Plus className="size-4" /> Add a ticket
         </button>
+        {otherBookings.length > 0 && (
+          <>
+            <span className="mt-4 block text-sm font-bold">Car rentals, tours and other bookings</span>
+            <ul className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-2">
+              {otherBookings.map((b, i) => (
+                <li key={`${b.title}-${i}`} className="flex min-w-0 items-center gap-2 rounded-xl p-2 ring-1 ring-line">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-lime-soft text-[10px] font-extrabold text-lime-text">{BOOKING_LABEL[b.kind]}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">{b.title}</span>
+                    <span className="block truncate text-xs text-mute">{bookingLine(b)}</span>
+                  </span>
+                  <RemoveButton label={`Remove ${b.title}`} onClick={() => setOtherBookings((cur) => cur.filter((_, j) => j !== i))} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {(fieldErrors.bookedStays || fieldErrors.tickets) && <p className="mt-2 text-sm text-coral-text">Check the dates of your bookings.</p>}
       </Card>
 
@@ -295,6 +330,20 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
           <legend className="text-sm font-bold">Budget</legend>
           <Segmented options={BUDGETS} value={budget} onChange={setBudget} />
         </fieldset>
+        <label className="mt-4 block">
+          <span className="text-sm font-bold">
+            Anything else Jom should know? <span className="font-medium text-mute">(optional)</span>
+          </span>
+          <textarea
+            value={travellerNotes}
+            onChange={(e) => setTravellerNotes(e.target.value)}
+            rows={travellerNotes ? 5 : 2}
+            maxLength={4000}
+            placeholder="Your own plan or wishes, for example: back to the hotel every night, sunrise at Seceda, no long hikes."
+            className="mt-1 w-full rounded-xl bg-mist px-3 py-2.5 text-sm outline-none ring-1 ring-line focus:ring-2 focus:ring-forest"
+          />
+          <span className="block text-[11px] text-mute">Jom follows your plan and fills only the gaps.</span>
+        </label>
       </Card>
 
       <div className="flex flex-col justify-end gap-3 lg:col-start-2">
@@ -321,6 +370,56 @@ export function NewTripForm({ confirm, defaultStartDate, minDate, coverage, maxD
         />
       )}
     </form>
+  );
+}
+
+const BOOKING_LABEL: Record<OtherBooking["kind"], string> = { car_rental: "CAR", activity: "TOUR", restaurant: "EAT", other: "MORE" };
+
+const when = (at: string) => at.replace("T", ", ");
+
+function bookingLine(b: OtherBooking): string {
+  const where = b.from && b.to && b.from !== b.to ? `${b.from} → ${b.to}` : b.from || b.to;
+  const time = b.startAt && b.endAt ? `${when(b.startAt)} to ${when(b.endAt)}` : when(b.startAt || b.endAt);
+  return [where, time, b.details].filter(Boolean).join(" · ");
+}
+
+const KIND_LABEL: Record<TripDay["kind"], string> = { explore: "Explore", day_trip: "Day trip", travel: "Travel day", auto: "Jom decides" };
+const AROUND_LABEL: Record<TripDay["getAround"], string> = { any: "", car: "by car", transit: "by public transport", walk: "on foot", taxi: "by taxi" };
+
+/** The day-by-day outline from an import, read-only until the new trip screens arrive. */
+function DayByDay({ itinerary, startDate }: { itinerary: TripDay[]; startDate: string }) {
+  return (
+    <div className="mt-4">
+      <span className="text-sm font-bold">Day by day, from your import</span>
+      <ol className="mt-1 grid gap-1.5">
+        {itinerary.map((d, i) => {
+          const date = new Date(`${addDays(startDate, i)}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+          const base = d.sleepIn?.city ?? "";
+          const places = d.goingTo.join(", ");
+          const where =
+            d.kind === "travel" ? (base ? `to ${base}` : places) : d.kind === "day_trip" ? [places, base && `from ${base}`].filter(Boolean).join(" ") : places || base;
+          return (
+            <li key={i} className="rounded-xl bg-mist px-3 py-2 text-sm ring-1 ring-line">
+              <span className="font-bold">
+                Day {i + 1} · {date}
+              </span>{" "}
+              <span className="rounded-full bg-card px-2 py-0.5 text-[11px] font-bold text-lime-text ring-1 ring-line">{KIND_LABEL[d.kind]}</span>
+              <span className="block text-xs text-mute">
+                {[
+                  where,
+                  d.passingThrough.length ? `via ${d.passingThrough.join(", ")}` : "",
+                  AROUND_LABEL[d.getAround],
+                  d.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-1 text-[11px] text-mute">Changing the cities or days above clears this outline.</p>
+    </div>
   );
 }
 

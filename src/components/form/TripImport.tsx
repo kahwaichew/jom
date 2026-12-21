@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { ChevronDown, CircleAlert, CircleCheck, FilePlus2, FileText, X } from "lucide-react";
+import { ChevronDown, CircleCheck, CircleHelp, FilePlus2, FileText, Info, X } from "lucide-react";
 import { readTripDetails } from "@/app/trip-import-actions";
 import { Spinner } from "@/components/ui/Spinner";
 import { shrinkImage } from "@/lib/images/shrink";
@@ -16,12 +16,14 @@ const isTextFile = (f: File) => f.type.startsWith("text/") || TEXT_FILE_TYPES.so
  * screenshots, PDFs or text files. Claude reads them and the form is filled in
  * for the traveller to check. Free, shares the monthly import allowance.
  */
-export function TripImport({ onFill }: { onFill: (fill: TripFill) => void }) {
+export function TripImport({ onFill, onAnswer }: { onFill: (fill: TripFill) => void; onAnswer: (question: string, answer: string) => void }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ fill: TripFill; left?: number } | null>(null);
+  // One-tap answers to Jom's questions, by question index. They go to the planner with the traveller's notes.
+  const [answers, setAnswers] = useState<Record<number, string>>({});
   const [pending, start] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -52,6 +54,7 @@ export function TripImport({ onFill }: { onFill: (fill: TripFill) => void }) {
       if ("fill" in res && res.fill) {
         onFill(res.fill);
         setDone({ fill: res.fill, left: res.left });
+        setAnswers({});
         setText("");
         setFiles([]);
         setOpen(false);
@@ -68,8 +71,8 @@ export function TripImport({ onFill }: { onFill: (fill: TripFill) => void }) {
           <FileText className="size-5" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-extrabold">Have bookings? Let Jom fill this in</span>
-          <span className="block text-sm text-white/75">Paste or upload flights, hotels, train tickets or your itinerary.</span>
+          <span className="block font-extrabold">Have a plan or bookings? Let Jom fill this in</span>
+          <span className="block text-sm text-white/75">Paste your own plan, booking emails or notes, or add screenshots. Nothing gets lost.</span>
         </span>
         <ChevronDown className={`size-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -137,15 +140,40 @@ export function TripImport({ onFill }: { onFill: (fill: TripFill) => void }) {
             <CircleCheck className="mt-0.5 size-4 shrink-0 text-lime-text" />
             {summary ? `Filled in ${summary}. Check the form below before generating.` : "Jom didn't find trip details in that. Try a clearer screenshot or paste the booking email."}
           </p>
+          {done.fill.questions.map((q, i) => (
+            <div key={q.question} className="mt-3 rounded-xl bg-lime-soft p-3">
+              <p className="flex items-start gap-2 font-bold text-forest">
+                <CircleHelp className="mt-0.5 size-4 shrink-0" /> {q.question}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {q.options.map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    aria-pressed={answers[i] === o}
+                    disabled={answers[i] !== undefined}
+                    onClick={() => {
+                      setAnswers((cur) => ({ ...cur, [i]: o }));
+                      onAnswer(q.question, o);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-bold ${answers[i] === o ? "bg-forest text-lime" : "bg-card text-forest ring-1 ring-line disabled:opacity-50"}`}
+                  >
+                    {o}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
           {done.fill.notes.length > 0 && (
-            <ul className="mt-2 space-y-1">
+            <ul className="mt-3 space-y-1">
               {done.fill.notes.map((n) => (
-                <li key={n} className="flex items-start gap-2 text-coral-text">
-                  <CircleAlert className="mt-0.5 size-4 shrink-0" /> {n}
+                <li key={n} className="flex items-start gap-2 font-semibold text-ink">
+                  <Info className="mt-0.5 size-4 shrink-0 text-forest" /> {n}
                 </li>
               ))}
             </ul>
           )}
+          {done.fill.assumptions.length > 0 && <p className="mt-2 text-xs text-mute">Jom assumed: {done.fill.assumptions.join(" · ")}</p>}
           {done.left !== undefined && <p className="mt-2 text-xs text-mute">{done.left} of {MONTHLY_IMPORTS} free imports left this month.</p>}
         </div>
       )}

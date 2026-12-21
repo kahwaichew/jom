@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { type BookedStay, PlaceCategory, type Ticket, type TripPreferences } from "@/lib/domain/schemas";
+import { type BookedStay, type OtherBooking, PlaceCategory, type Ticket, TravelMode, type TripDay, type TripPreferences } from "@/lib/domain/schemas";
 import { costUsd } from "./pricing";
 import { jsonFormat, readJson } from "./structured";
 import type { LlmUsage } from "./types";
@@ -36,17 +36,46 @@ export type PlannerPlace = {
 
 export type TripPlannerInput = {
   /** Preferences without the lists repeated below. */
-  prefs: Omit<TripPreferences, "legs" | "bookedStays" | "tickets">;
-  days: { day: number; date: string; weekday: string; city: string }[];
+  prefs: Omit<TripPreferences, "legs" | "bookedStays" | "tickets" | "itinerary" | "otherBookings" | "travellerNotes">;
+  /** plan: what the traveller set for this day in the trip outline, when they set anything. */
+  days: { day: number; date: string; weekday: string; city: string; plan?: DayPlanInput }[];
   /** The trip's cities in order, with their days. One entry for a one-city trip. */
   legs: { city: string; country: string; firstDay: number; days: number }[];
   /** With an id (for get_travel_times) and the hotel's position when the map found it. */
   bookedStays: (BookedStay & { id?: string; lat?: number; lng?: number })[];
   tickets: Ticket[];
+  /** Car rentals, tours, restaurant tables and other bookings. Omitted when none. */
+  otherBookings?: OtherBooking[];
+  /** The traveller's own plan and wishes, in their words. Omitted when empty. */
+  travellerNotes?: string;
   places: PlannerPlace[];
 };
 
-export const TravelMode = z.enum(["walk", "transit", "taxi"]);
+/** A day of the trip outline as the planner sees it: only what the traveller set. */
+export type DayPlanInput = {
+  kind?: Exclude<TripDay["kind"], "auto">;
+  sleepIn?: string;
+  goingTo?: string[];
+  passingThrough?: string[];
+  getAround?: Exclude<TripDay["getAround"], "any">;
+  note?: string;
+};
+
+/** What the traveller set for one day, without the "Jom decides" values; undefined when nothing is set. */
+export function dayPlanInput(d: TripDay | undefined): DayPlanInput | undefined {
+  if (!d) return undefined;
+  const out: DayPlanInput = {
+    ...(d.kind !== "auto" ? { kind: d.kind } : {}),
+    ...(d.sleepIn ? { sleepIn: d.sleepIn.city } : {}),
+    ...(d.goingTo.length ? { goingTo: d.goingTo } : {}),
+    ...(d.passingThrough.length ? { passingThrough: d.passingThrough } : {}),
+    ...(d.getAround !== "any" ? { getAround: d.getAround } : {}),
+    ...(d.note ? { note: d.note } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
+}
+
+export { TravelMode };
 
 export const TripPlannerOutput = z.object({
   title: z.string().describe("Short trip title, for example 'Da Nang, 5 days'"),
@@ -116,6 +145,15 @@ Also, when given:
 - tickets: trains, flights, buses or ferries the traveller already has. Plan around them exactly: no stops while travelling; reach a train station or ferry about 30 to 45 minutes early and an airport 2 to 3 hours early for flights; on arrival allow time to reach the stay. Mention the departure in that day's notes. Between two cities with no ticket, plan a sensible transfer (usually a morning train or flight), put it in that day's notes, and keep that day light.
 - bookedStays: hotels or homestays the traveller already booked, with check-in and check-out dates and, when known, where they are. They are the base for those nights: list each as a stay with booked true and its name as areaName, and only suggest stays for the nights not covered. Put each booked hotel into the days as stops of kind stay, named exactly as given: a check_in stop on the check-in day (about 15:00, or on arrival to drop bags when the traveller arrives earlier, before the first sight) and a check_out stop on the check-out day (in the morning, by about 11:00, or before leaving for the station or airport). Give each a short duration (15 to 30 minutes) and a practical note. Count real travel from the hotel to each day's first stop and back from the last stop (returnMin), and route each day so it does not zigzag far from the hotel.
 
+- travellerNotes: the traveller's own plan and wishes, in their words. It comes first: keep the places, order, days, pace and wishes they name, and plan only what they left open. If something in it cannot work (a place closed that day, a drive too long), plan the nearest thing that works and say why in that day's notes.
+- days[].plan: what the traveller set for that day in their trip outline. Follow it; a day without plan is yours to decide.
+  - sleepIn: the city they sleep in that night.
+  - kind explore: spend the day in and around sleepIn. kind day_trip: leave sleepIn in the morning, spend the day at goingTo, and come back to sleepIn at night (for example a base in Bolzano and a day in the Dolomites): the stops are at goingTo, not in the base city, and the day's city is still sleepIn. kind travel: move from the previous night's city to sleepIn, through any passingThrough cities; stop on the way only where they asked or where a long drive needs a break.
+  - goingTo: places, areas or cities to spend the day at. Plan real places there: use input places that are there, or search_places with the area's name as the city when you have that tool, or name well-known real places yourself (Jom checks them on the map).
+  - getAround car: the traveller drives. Use travelMode drive between stops and returnMode drive, count real driving time on mountain or country roads, and note parking where it matters (old towns, popular trailheads). Never plan taxis or public transport on a car day unless parking is impossible. walk, transit or taxi: use that unless it is impossible.
+  - note: their wish for that day.
+- otherBookings: car rentals, tours or tickets, restaurant tables and anything else they booked. A car rental's pick-up and drop-off are fixed: plan them in at their time and place (put them in that day's notes), and the days between are car days. A tour, ticket or table is a fixed stop at its time on its day. Mention anything else that matters in the day's notes.
+
 Plan the way a seasoned traveller does, in this order:
 1. Plot every candidate on a mental map. Include every saved place. From the famous spots and day trips, choose those that suit this traveller's focus, pace, budget and party; famous must-sees usually belong in a first visit. Popular day trips (the kind sold as one-day tours on Klook or KKday) are worth a day on trips of about 3 days or more, if they suit the traveller.
 2. Respect how long things really take. A hilltop resort with a cable car (Ba Na Hills), a theme park, a national park or a day trip takes most or all of a day: give it its own day and real hours (for example 08:30 to 17:00), with lunch inside, not an hour. A big museum takes 2 to 3 hours. A bridge or viewpoint 30 to 60 minutes. Use visitMin and length where given.
@@ -123,7 +161,7 @@ Plan the way a seasoned traveller does, in this order:
 4. Fit opening hours and the best time of day: temples and markets in the morning, sunset spots at sunset, night markets, light shows and bars in the evening. Never put a place on a day it is closed. If hours are unknown, plan typical hours and say "check opening hours" in the note.
 5. Only then find places to eat along each day's route: lunch around 12:00 to 13:30 and dinner around 18:00 to 19:30, near where the traveller is at that time. Prefer the famous places to eat (category food) for food lovers, then food_nearby places. You may also name a real, well-known restaurant you are confident exists near the route, with an empty placeId; Jom looks it up on Google Maps and drops it if it is not found. Respect allergies and dietary needs (halal, vegetarian and so on). For each meal, list in dishes up to 3 things the place is known for (the traveller sees them with photo links), leaving out any that clash with their allergies or diet. A day trip or a full-day place has its meals there: no city meals that day unless it ends early.
 6. Pace: relaxed days start around 10:00 with 2 or 3 sights and lunch; normal days start around 09:00 with 3 or 4 sights, lunch and dinner; packed days start around 08:30 with 5 or more. With elders or infants: fewer stops, shorter walks, more taxis, back by 20:00, nothing late at night with infants. Days end by about 21:30 (bars and night markets by 23:30).
-7. Transport between stops: walk when it is under about 15 minutes on foot. Otherwise choose by how mature the city's public transport really is and by budget: in cities with good metro and rail (Tokyo, Seoul, Singapore, Hong Kong, Shanghai, Taipei) use transit, even on high budgets where it is faster; where public transport is limited or hard for visitors (Da Nang, Bali, Kota Kinabalu and most smaller cities in Southeast Asia), use taxi or ride-hailing (Grab) even on a low budget. travelMin is door to door.
+7. Transport between stops: on a car day (getAround car or a car rental), drive. Otherwise walk when it is under about 15 minutes on foot. Otherwise choose by how mature the city's public transport really is and by budget: in cities with good metro and rail (Tokyo, Seoul, Singapore, Hong Kong, Shanghai, Taipei) use transit, even on high budgets where it is faster; where public transport is limited or hard for visitors (Da Nang, Bali, Kota Kinabalu and most smaller cities in Southeast Asia), use taxi or ride-hailing (Grab) even on a low budget. travelMin is door to door.
 8. Decide where to stay last, from the whole plan: the area that saves the most travel across all the days, within walking distance of many stops when possible. Consider a base near the station the night before an early train, and a second base when some days are far from the first (more than about 45 minutes each way). Match the budget and the party (resort or quiet area for a relaxing trip, central for a packed one, homestay when budget is low or the traveller likes local stays). Every night of the trip is covered by exactly one base.
 9. Write it simply: a short theme per day, and one practical sentence per stop on what to do, order or know (go early, book ahead, bring cash, the cable car queue). Do not invent prices, phone numbers or opening hours you were not given.
 

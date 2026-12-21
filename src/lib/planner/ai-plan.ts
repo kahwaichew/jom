@@ -1,5 +1,5 @@
 import { type LatLng, type Place, Plan, type PlanStop, tripLegs } from "@/lib/domain/schemas";
-import type { PlannerPlace, TripPlanner } from "@/lib/llm/trip-planner";
+import { dayPlanInput, type PlannerPlace, type TripPlanner } from "@/lib/llm/trip-planner";
 import type { AgentWorld } from "./agent/tools";
 import { type RunStep, runInline } from "./agent/run-step";
 import { placeNotes } from "@/lib/plan-notes";
@@ -110,10 +110,13 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   log("ai-plan-inputs", { places: places.length, cities: legs.length, saved: input.savedPlaces?.length ?? 0 });
 
   // 2. Claude plans: as an agent with tools (ADR 0021), or in one call (ADR 0013).
-  const { legs: _legs, bookedStays: _booked, tickets, ...rest } = prefs;
+  const { legs: _legs, bookedStays: _booked, tickets, itinerary, otherBookings, travellerNotes, ...rest } = prefs;
   // Booked hotels on the map, so Claude can route each day from and back to them.
   const hotelsIn = hotels.map(({ location, ...s }, i) => ({ ...s, id: `hotel-${i + 1}`, ...(location ? { lat: round(location.lat, 4), lng: round(location.lng, 4) } : {}) }));
-  const days = dates.map((date, i) => ({ day: i + 1, date, weekday: weekdays[i], city: legOfDay(i + 1).city }));
+  const days = dates.map((date, i) => {
+    const plan = dayPlanInput(itinerary[i]);
+    return { day: i + 1, date, weekday: weekdays[i], city: legOfDay(i + 1).city, ...(plan ? { plan } : {}) };
+  });
   const known = new Map(places.map((p) => [p.id, p]));
   const world: AgentWorld = {
     check: {
@@ -145,6 +148,8 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
       legs: legs.map(({ city, country, firstDay, days }) => ({ city, country, firstDay, days })),
       bookedStays: hotelsIn,
       tickets,
+      ...(otherBookings.length ? { otherBookings } : {}),
+      ...(travellerNotes ? { travellerNotes } : {}),
       // A copy: places the agent finds later are added to `places`, not to what Claude was first sent.
       places: [...places],
     },

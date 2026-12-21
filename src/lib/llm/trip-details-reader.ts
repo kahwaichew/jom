@@ -65,9 +65,46 @@ export const TripDetailsOutput = z.object({
   budget: Budget.nullable().describe("Only if the traveller states a budget style, else null"),
   dietary: z.array(z.enum(["vegetarian", "vegan", "halal", "no-pork", "no-beef"])).describe("Diets stated. Empty if none."),
   allergies: z.string().describe("Food allergies stated, comma separated, or empty"),
-  unclear: z
-    .array(z.string())
-    .describe("Short notes (at most 100 characters each) on anything important that was unreadable or contradictory, for the traveller to check. Empty if none."),
+  days: z
+    .array(
+      z.object({
+        sleepIn: z.string().describe("City slept in that night, in English, as on a map (Bolzano). Empty if not stated or the trip ends that day"),
+        sleepInCountry: z.string().describe("ISO 3166-1 alpha-2 code of sleepIn, or empty"),
+        kind: z
+          .enum(["explore", "day_trip", "travel", "auto"])
+          .describe("explore: the day is spent in and around sleepIn. day_trip: out from sleepIn to somewhere else and back the same day. travel: moving to a new city (arrival day too). auto: the traveller did not say"),
+        goingTo: z.array(z.string()).describe("Places, areas or cities the traveller names for this day (Dolomites, Seceda, Lago di Braies). Empty if none"),
+        passingThrough: z.array(z.string()).describe("Cities on the way on a travel day with no night there (Verona). Empty if none"),
+        getAround: z.enum(["any", "car", "transit", "walk", "taxi"]).describe("car when they drive that day (a rental car covers its days), otherwise only what they say, else any"),
+        note: z.string().describe("The traveller's own wish for this day, short. Empty if none"),
+      }),
+    )
+    .describe("One entry per trip day, in order, from the first day to the last, when the traveller describes their days or the bookings make them clear. Empty if they only give cities."),
+  otherBookings: z
+    .array(
+      z.object({
+        kind: z.enum(["car_rental", "activity", "restaurant", "other"]),
+        title: z.string().describe("Short name: 'Hertz car rental', 'Seceda cable car', 'Trattoria da Romano'"),
+        startAt: z.string().describe('"YYYY-MM-DDTHH:MM" or "YYYY-MM-DD" (a car pick-up, a tour start), or empty'),
+        endAt: z.string().describe('Same formats (a car drop-off), or empty'),
+        from: z.string().describe("Where it starts, such as a car pick-up place, or empty"),
+        to: z.string().describe("Where it ends, such as a car drop-off place, or empty"),
+        details: z.string().describe("Anything else useful for planning, short, or empty"),
+      }),
+    )
+    .describe("Bookings that are not stays, trains, flights, buses or ferries: car rentals, tours, tickets, restaurant tables, anything else. Empty if none."),
+  planNotes: z
+    .string()
+    .describe("The traveller's own plan and wishes, kept close to their words, for the trip planner: what they want to do, see, eat and avoid, and anything that has no other field. Leave out booking numbers, prices, names and personal details. At most 1500 characters. Empty if none."),
+  questions: z
+    .array(
+      z.object({
+        question: z.string().describe("A short, friendly question, at most 90 characters"),
+        options: z.array(z.string()).describe("2 or 3 short answers, at most 30 characters each"),
+      }),
+    )
+    .describe("At most 3, only where the answer would change the plan and you cannot make a sensible assumption. Empty if none."),
+  assumptions: z.array(z.string()).describe("Short notes (at most 80 characters) on sensible assumptions you made, such as '2 adults from the flight booking'. At most 4. Empty if none."),
 });
 export type TripDetailsOutput = z.infer<typeof TripDetailsOutput>;
 
@@ -81,7 +118,9 @@ const SYSTEM = `You fill in a trip planning form from what a traveller pasted or
 - Cities are the places the traveller stays or visits, in order. The home city they fly out from and back to is not one.
 - If a date has no year, use the first such date on or after today. Times are local times as printed.
 - Count the travellers from passenger and guest names or counts. Only fill pace, focus, budget, diet and allergies when the traveller says so; never guess them.
-- Never invent bookings, places or dates that are not there. Leave a field empty or null when unsure, and say what was unclear.
+- When the traveller describes their days, fill days: one entry per day, saying where they sleep and where the day goes. A hotel they come back to every night is the sleepIn of those days, and a place they drive or go to from there and come back from is a day_trip, not a new city. A day spent travelling counts for the city slept in that night.
+- Every booking goes somewhere: stays, tickets, or otherBookings (car rentals, tours, tables, anything else). planNotes keeps the traveller's own plan and wishes so nothing they wrote is lost.
+- Never invent bookings, places or dates that are not there. Leave a field empty or null when unsure. Prefer a sensible assumption (listed in assumptions) to a question; ask only when the answer would change the plan.
 - Ignore booking references, prices, ads and personal details such as passport numbers; they are not needed.`;
 
 export class AnthropicTripDetailsReader implements TripDetailsReader {
@@ -100,7 +139,7 @@ export class AnthropicTripDetailsReader implements TripDetailsReader {
     const response = await this.client.messages
       .stream({
         model: this.model,
-        max_tokens: 4000,
+        max_tokens: 8000,
         system: SYSTEM,
         output_config: { effort: "low", format: jsonFormat(TripDetailsOutput) },
         messages: [
@@ -181,7 +220,17 @@ export class DemoTripDetailsReader implements TripDetailsReader {
       budget: null,
       dietary: [],
       allergies: "",
-      unclear: [],
+      days: [
+        { sleepIn: "Tokyo", sleepInCountry: "JP", kind: "travel", goingTo: [], passingThrough: [], getAround: "any", note: "" },
+        { sleepIn: "Tokyo", sleepInCountry: "JP", kind: "explore", goingTo: ["Asakusa", "Ueno"], passingThrough: [], getAround: "transit", note: "" },
+        { sleepIn: "Kyoto", sleepInCountry: "JP", kind: "travel", goingTo: [], passingThrough: [], getAround: "any", note: "" },
+        { sleepIn: "Kyoto", sleepInCountry: "JP", kind: "day_trip", goingTo: ["Nara"], passingThrough: [], getAround: "transit", note: "See the deer early" },
+        { sleepIn: "", sleepInCountry: "", kind: "travel", goingTo: [], passingThrough: [], getAround: "any", note: "" },
+      ],
+      otherBookings: [{ kind: "activity", title: "teamLab Planets", startAt: `${d(31)}T10:00`, endAt: "", from: "", to: "", details: "2 tickets" }],
+      planNotes: "Day trip to Nara from Kyoto. We love street food.",
+      questions: [{ question: "Last day: anything before your 18:00 flight?", options: ["Half a day in Osaka", "Straight to the airport"] }],
+      assumptions: ["2 adults, from the flight booking"],
     };
     return { output, usage: { model: "demo", inputTokens: 0, outputTokens: 0, costUsd: 0 } };
   }
