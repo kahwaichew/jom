@@ -29,7 +29,7 @@ const plan = Plan.parse({
 
 type DraftStop = TripEditorOutput["days"][number]["stops"][number];
 const draft = (placeId: string, name: string, start: string, end: string): DraftStop => ({
-  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "transit", note: `Note ${name}`,
+  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "transit", note: `Note ${name}`, dishes: [],
 });
 const fakeEditor = (make: (input: TripEditorInput) => TripEditorOutput, seen: TripEditorInput[] = []): TripEditor => ({
   name: "fake",

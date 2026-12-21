@@ -97,7 +97,7 @@ describe("generatePlan from a spot pool", () => {
   });
   type DraftStop = TripPlannerOutput["days"][number]["stops"][number];
   const stop = (placeId: string, name: string, start: string, end: string, extra: Partial<DraftStop> = {}): DraftStop => ({
-    placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 15, travelMode: "taxi", note: `Note for ${name}`, ...extra,
+    placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 15, travelMode: "taxi", note: `Note for ${name}`, dishes: [], ...extra,
   });
   const banaHills: Place = { provider: "curated", providerPlaceId: "bana", name: "Ba Na Hills", category: "play", location: { lat: 35.70, lng: 139.70 }, tags: [] };
   const fullDay = spot({ ...banaHills, durationMin: 480, tags: ["full-day"] }, { visitMin: 480, length: "full_day", bestTime: "morning" });

@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, TrainFront } from "lucide-react";
+import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, Star, TrainFront } from "lucide-react";
 import { quoteStay, requestEdit, toggleKeep } from "@/app/edit-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
 import { splitNotes } from "@/lib/plan-notes";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
+import { providerIdForCountry } from "@/lib/maps/registry-rules";
+import { directionsUrl, otherWays, type TravelMode } from "@/lib/maps/travel-options";
 import { AddPlace, type SavedForTrip } from "./AddPlace";
 import { AddStay, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
 import { dayColor } from "./day-colors";
@@ -108,6 +110,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
       setEditError(r.error ?? null);
       setPaid(null);
     });
+  const legCountry = leg?.country ?? country;
   const ticketsBefore = (start: string | null) => dayTickets.filter((t) => start === null || t.departAt.slice(11) <= start);
 
   const dayChips = (
@@ -174,13 +177,20 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
               <li key={s.id}>
                 {here.map((t) => <TicketCard key={t.departAt + t.from} ticket={t} />)}
                 {i === 0 && here.length === 0 && s.kind !== "stay" && morningStay && s.travelMin !== undefined && (
-                  <TravelLeg stop={s} label={`from ${stayLabel(morningStay)}`} />
+                  <TravelLeg
+                    stop={s}
+                    label={`from ${stayLabel(morningStay)}`}
+                    from={{ location: morningStay.center, name: morningStay.areaName }}
+                    to={endOf(s)}
+                    country={legCountry}
+                    city={current.city ?? leg?.city}
+                  />
                 )}
-                {i > 0 && here.length === 0 && s.travelMin !== undefined && <TravelLeg stop={s} />}
+                {i > 0 && here.length === 0 && s.travelMin !== undefined && <TravelLeg stop={s} from={endOf(prev)} to={endOf(s)} country={legCountry} city={current.city ?? leg?.city} />}
                 <StopCard
                   stop={s}
                   index={i}
-                  country={country}
+                  country={legCountry}
                   ticketUrl={previewing ? undefined : ticketLinks[s.id]}
                   badge={badgeFor(s)}
                   menu={
@@ -194,7 +204,14 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
           })}
           {tonightStay && current.returnMin !== undefined && current.stops.length > 0 && current.stops[current.stops.length - 1].kind !== "stay" && (
             <li>
-              <TravelLeg stop={{ travelMin: current.returnMin, travelMode: current.returnMode }} label={`back to ${stayLabel(tonightStay)}`} />
+              <TravelLeg
+                stop={{ travelMin: current.returnMin, travelMode: current.returnMode }}
+                label={`back to ${stayLabel(tonightStay)}`}
+                from={endOf(current.stops[current.stops.length - 1])}
+                to={{ location: tonightStay.center, name: tonightStay.areaName }}
+                country={legCountry}
+                city={current.city ?? leg?.city}
+              />
             </li>
           )}
           {dayTickets
@@ -213,6 +230,9 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
             <li className="rounded-2xl bg-card p-4 text-sm text-mute ring-1 ring-line">A free day. Add saved places or explore nearby.</li>
           )}
         </ol>
+        {current.stops.some((s) => s.place.provider === "google" && isRestaurant(s) && s.place.rating !== undefined) && (
+          <p className="-mt-1 text-right text-[11px] text-mute">Ratings from Google Maps</p>
+        )}
 
         {editConfirm && !previewing && (
           <>
@@ -288,13 +308,66 @@ function DayChip({ label, on, color, onClick }: { label: string; on: boolean; co
 
 const stayLabel = (s: Plan["stays"][number]) => (s.booked ? s.areaName : `your stay near ${s.areaName}`);
 
-function TravelLeg({ stop, label }: { stop: Pick<PlanStop, "travelMin" | "travelMode">; label?: string }) {
-  const Icon = stop.travelMode === "walk" ? Footprints : stop.travelMode === "taxi" ? CarTaxiFront : Bus;
-  const how = stop.travelMode === "walk" ? "walk" : stop.travelMode === "taxi" ? "by taxi or ride-hailing" : "by metro or bus";
+const endOf = (s: PlanStop) => ({ location: s.place.location, name: s.place.name, placeId: s.place.provider === "google" ? s.place.providerPlaceId : undefined });
+
+const MODE = {
+  walk: { Icon: Footprints, how: "walk", or: "walk" },
+  transit: { Icon: Bus, how: "by metro or bus", or: "public transport and walking" },
+  taxi: { Icon: CarTaxiFront, how: "by taxi or ride-hailing", or: "taxi" },
+} satisfies Record<TravelMode, unknown>;
+
+/**
+ * One leg of the day, the way the plan goes, with a Directions link. When the
+ * plan rides but the leg can also be walked, or done by public transport plus
+ * walking, that option shows underneath with rough minutes.
+ */
+function TravelLeg({
+  stop,
+  label,
+  from,
+  to,
+  country,
+  city,
+}: {
+  stop: Pick<PlanStop, "travelMin" | "travelMode">;
+  label?: string;
+  from?: { location: PlanStop["place"]["location"]; name: string; placeId?: string };
+  to?: { location: PlanStop["place"]["location"]; name: string; placeId?: string };
+  country?: string;
+  city?: string;
+}) {
+  const mode = stop.travelMode ?? "transit";
+  const { Icon, how } = MODE[mode];
+  const picked = from && to && country ? directionsUrl(from, to, mode, country) : undefined;
+  const others = from && to && country ? otherWays(from, to, stop.travelMode, country, city ?? "") : [];
   return (
-    <div className="ml-[22px] flex items-center gap-2 border-l-2 border-dashed border-line py-1.5 pl-4 text-xs text-mute">
-      <Icon className="size-3.5" /> {stop.travelMin} min {how}
-      {label ? ` ${label}` : ""}
+    <div className="ml-[22px] border-l-2 border-dashed border-line py-1.5 pl-4 text-xs text-mute">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="inline-flex items-center gap-2">
+          <Icon className="size-3.5" /> {stop.travelMin} min {how}
+          {label ? ` ${label}` : ""}
+        </span>
+        {picked && (
+          <a href={picked} target="_blank" rel="noopener" className="font-bold text-forest">
+            Directions
+          </a>
+        )}
+      </div>
+      {others.map((o) => {
+        const M = MODE[o.mode];
+        return (
+          <div key={o.mode} className="mt-1 flex flex-wrap items-center gap-x-2">
+            <span className="inline-flex items-center gap-2">
+              <M.Icon className="size-3.5" /> Or {M.or}, about {o.minutes} min
+            </span>
+            {o.url && (
+              <a href={o.url} target="_blank" rel="noopener" className="font-bold text-forest">
+                Directions
+              </a>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -348,7 +421,9 @@ function StopCard({
           {stop.place.closes && stop.place.closes !== "23:59" && ` · closes ${stop.place.closes}`}
           {stop.hoursChecked === false && <span className="font-bold text-coral-text"> · check before you go</span>}
         </p>
+        {isRestaurant(stop) && <PlaceFacts place={stop.place} />}
         {stop.note && <p className="mt-1 text-sm">{stop.note}</p>}
+        {stop.kind === "meal" && stop.dishes && stop.dishes.length > 0 && <Dishes dishes={stop.dishes} place={stop.place.name} country={country} />}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           {stop.kind === "stay" ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-forest px-2 py-0.5 font-bold text-lime">
@@ -376,6 +451,50 @@ function StopCard({
         </div>
       </div>
     </article>
+  );
+}
+
+/** Ratings show for places to eat only (Chew's call): sights all rate about the same. */
+const isRestaurant = (s: PlanStop) => s.kind === "meal" || s.place.category === "food" || s.place.category === "cafe";
+
+/** Rating, reviews and price from the map, when it has them. */
+function PlaceFacts({ place }: { place: PlanStop["place"] }) {
+  if (place.rating === undefined && place.priceLevel === undefined) return null;
+  return (
+    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-mute">
+      {place.rating !== undefined && (
+        <span className="inline-flex items-center gap-0.5 font-bold text-ink">
+          <Star className="size-3 fill-[#f5b400] text-[#f5b400]" aria-hidden="true" />
+          {place.rating.toFixed(1)}
+          <span className="sr-only"> out of 5</span>
+        </span>
+      )}
+      {place.reviewCount !== undefined && <span>({compact(place.reviewCount)} reviews)</span>}
+      {place.priceLevel !== undefined && <span>· {place.priceLevel === 0 ? "Free" : "$".repeat(place.priceLevel)}</span>}
+    </p>
+  );
+}
+
+const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
+
+/**
+ * Dishes a restaurant is known for, as Claude named them. Map APIs do not label
+ * photos by dish, so each one links to an image search for that dish there.
+ */
+function Dishes({ dishes, place, country }: { dishes: string[]; place: string; country: string }) {
+  const search = (dish: string) =>
+    providerIdForCountry(country) === "amap"
+      ? `https://image.baidu.com/search/index?tn=baiduimage&word=${encodeURIComponent(`${place} ${dish}`)}`
+      : `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${dish} ${place}`)}`;
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="font-bold text-ink">Known for:</span>
+      {dishes.map((d) => (
+        <a key={d} href={search(d)} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-full bg-mist px-2 py-0.5 font-semibold text-forest ring-1 ring-line" title={`See photos of ${d}`}>
+          {d} <ExternalLink className="size-3" />
+        </a>
+      ))}
+    </div>
   );
 }
 
