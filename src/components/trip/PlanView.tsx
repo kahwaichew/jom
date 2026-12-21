@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { BedDouble, Bus, CarTaxiFront, ChevronDown, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, Star, TrainFront } from "lucide-react";
+import { BedDouble, Bus, CarTaxiFront, ChevronRight, ExternalLink, Footprints, Info, LogIn, LogOut, Pin, Plane, Ship, Star, TrainFront } from "lucide-react";
 import { quoteStay, requestEdit, toggleKeep } from "@/app/edit-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
@@ -10,13 +10,12 @@ import { shortDate } from "@/lib/format";
 import { splitNotes } from "@/lib/plan-notes";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { providerIdForCountry } from "@/lib/maps/registry-rules";
-import { type TravelMode, travelOptions } from "@/lib/maps/travel-options";
+import { directionsUrl, otherWays, type TravelMode } from "@/lib/maps/travel-options";
 import { AddPlace, type SavedForTrip } from "./AddPlace";
 import { AddStay, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
 import { dayColor } from "./day-colors";
 import { PlaceIcon } from "./PlaceIcon";
 import { PlanMap } from "./PlanMap";
-import { SpotPhotos } from "./SpotPhotos";
 
 type Props = {
   tripId: string;
@@ -38,11 +37,9 @@ type Props = {
   saved?: SavedForTrip[];
   /** The trip's cities with their first day, to search the right one. */
   legs?: { city: string; country: string; firstDay: number }[];
-  /** Show Google photos on stop cards (needs the Google key; JOM_SPOT_PHOTOS=0 turns them off). */
-  photos?: boolean;
 };
 
-export function PlanView({ tripId, plan: fromServer, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm, saved: savedPlaces = [], legs = [], photos = false }: Props) {
+export function PlanView({ tripId, plan: fromServer, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm, saved: savedPlaces = [], legs = [] }: Props) {
   const [day, setDay] = useState<number | "all">(mode === "map" ? "all" : initialDay);
   const [paid, setPaid] = useState<PaidEdit | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
@@ -186,14 +183,14 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
                     from={{ location: morningStay.center, name: morningStay.areaName }}
                     to={endOf(s)}
                     country={legCountry}
+                    city={current.city ?? leg?.city}
                   />
                 )}
-                {i > 0 && here.length === 0 && s.travelMin !== undefined && <TravelLeg stop={s} from={endOf(prev)} to={endOf(s)} country={legCountry} />}
+                {i > 0 && here.length === 0 && s.travelMin !== undefined && <TravelLeg stop={s} from={endOf(prev)} to={endOf(s)} country={legCountry} city={current.city ?? leg?.city} />}
                 <StopCard
                   stop={s}
                   index={i}
                   country={legCountry}
-                  photos={photos}
                   ticketUrl={previewing ? undefined : ticketLinks[s.id]}
                   badge={badgeFor(s)}
                   menu={
@@ -213,6 +210,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
                 from={endOf(current.stops[current.stops.length - 1])}
                 to={{ location: tonightStay.center, name: tonightStay.areaName }}
                 country={legCountry}
+                city={current.city ?? leg?.city}
               />
             </li>
           )}
@@ -232,8 +230,8 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
             <li className="rounded-2xl bg-card p-4 text-sm text-mute ring-1 ring-line">A free day. Add saved places or explore nearby.</li>
           )}
         </ol>
-        {current.stops.some((s) => s.place.provider === "google") && (
-          <p className="-mt-1 text-right text-[11px] text-mute">Photos and ratings from Google Maps</p>
+        {current.stops.some((s) => s.place.provider === "google" && isRestaurant(s) && s.place.rating !== undefined) && (
+          <p className="-mt-1 text-right text-[11px] text-mute">Ratings from Google Maps</p>
         )}
 
         {editConfirm && !previewing && (
@@ -313,14 +311,15 @@ const stayLabel = (s: Plan["stays"][number]) => (s.booked ? s.areaName : `your s
 const endOf = (s: PlanStop) => ({ location: s.place.location, name: s.place.name, placeId: s.place.provider === "google" ? s.place.providerPlaceId : undefined });
 
 const MODE = {
-  walk: { Icon: Footprints, how: "walk", label: "Walk" },
-  transit: { Icon: Bus, how: "by metro or bus", label: "Public transport + walk" },
-  taxi: { Icon: CarTaxiFront, how: "by taxi or ride-hailing", label: "Taxi, ride-hailing or drive" },
+  walk: { Icon: Footprints, how: "walk", or: "walk" },
+  transit: { Icon: Bus, how: "by metro or bus", or: "public transport and walking" },
+  taxi: { Icon: CarTaxiFront, how: "by taxi or ride-hailing", or: "taxi" },
 } satisfies Record<TravelMode, unknown>;
 
 /**
- * One leg of the day: the way the plan goes, and, on tap, the other ways with
- * rough minutes and a link to real directions, so the traveller can choose.
+ * One leg of the day, the way the plan goes, with a Directions link. When the
+ * plan rides but the leg can also be walked, or done by public transport plus
+ * walking, that option shows underneath with rough minutes.
  */
 function TravelLeg({
   stop,
@@ -328,19 +327,19 @@ function TravelLeg({
   from,
   to,
   country,
+  city,
 }: {
   stop: Pick<PlanStop, "travelMin" | "travelMode">;
   label?: string;
   from?: { location: PlanStop["place"]["location"]; name: string; placeId?: string };
   to?: { location: PlanStop["place"]["location"]; name: string; placeId?: string };
   country?: string;
+  city?: string;
 }) {
-  const [open, setOpen] = useState(false);
   const mode = stop.travelMode ?? "transit";
   const { Icon, how } = MODE[mode];
-  const options = from && to && country ? travelOptions(from, to, { mode: stop.travelMode, minutes: stop.travelMin }, country) : [];
-  const others = options.filter((o) => !o.picked);
-  const pickedUrl = options.find((o) => o.picked)?.url;
+  const picked = from && to && country ? directionsUrl(from, to, mode, country) : undefined;
+  const others = from && to && country ? otherWays(from, to, stop.travelMode, country, city ?? "") : [];
   return (
     <div className="ml-[22px] border-l-2 border-dashed border-line py-1.5 pl-4 text-xs text-mute">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -348,41 +347,27 @@ function TravelLeg({
           <Icon className="size-3.5" /> {stop.travelMin} min {how}
           {label ? ` ${label}` : ""}
         </span>
-        {pickedUrl && (
-          <a href={pickedUrl} target="_blank" rel="noopener" className="font-bold text-forest">
+        {picked && (
+          <a href={picked} target="_blank" rel="noopener" className="font-bold text-forest">
             Directions
           </a>
         )}
-        {others.length > 0 && (
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex items-center gap-0.5 font-bold text-forest">
-            Other ways <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
-          </button>
-        )}
       </div>
-      {open && (
-        <div className="mt-1.5 rounded-xl bg-card p-2 ring-1 ring-line">
-          <ul className="grid gap-1">
-            {options.map((o) => {
-              const M = MODE[o.mode];
-              return (
-                <li key={o.mode} className="flex items-center gap-2 text-ink">
-                  <M.Icon className="size-3.5 shrink-0 text-mute" />
-                  <span className="min-w-0 flex-1">
-                    {M.label}: {o.picked ? `${o.minutes} min` : `about ${o.minutes} min`}
-                    {o.picked && <span className="font-bold text-lime-text"> · in your plan</span>}
-                  </span>
-                  {o.url && (
-                    <a href={o.url} target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 font-bold text-forest">
-                      Directions <ExternalLink className="size-3" />
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-1.5 text-[11px] text-mute">Rough times from distance. Directions shows real routes, times and fares.</p>
-        </div>
-      )}
+      {others.map((o) => {
+        const M = MODE[o.mode];
+        return (
+          <div key={o.mode} className="mt-1 flex flex-wrap items-center gap-x-2">
+            <span className="inline-flex items-center gap-2">
+              <M.Icon className="size-3.5" /> Or {M.or}, about {o.minutes} min
+            </span>
+            {o.url && (
+              <a href={o.url} target="_blank" rel="noopener" className="font-bold text-forest">
+                Directions
+              </a>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -391,7 +376,6 @@ function StopCard({
   stop,
   index,
   country,
-  photos,
   ticketUrl,
   badge,
   menu,
@@ -399,7 +383,6 @@ function StopCard({
   stop: PlanStop;
   index: number;
   country: string;
-  photos?: boolean;
   ticketUrl?: string;
   /** In an edit preview: a stop the edit added or moved, or one with new times. */
   badge?: "new" | "retimed";
@@ -438,12 +421,9 @@ function StopCard({
           {stop.place.closes && stop.place.closes !== "23:59" && ` · closes ${stop.place.closes}`}
           {stop.hoursChecked === false && <span className="font-bold text-coral-text"> · check before you go</span>}
         </p>
-        {stop.kind !== "stay" && <PlaceFacts place={stop.place} />}
+        {isRestaurant(stop) && <PlaceFacts place={stop.place} />}
         {stop.note && <p className="mt-1 text-sm">{stop.note}</p>}
         {stop.kind === "meal" && stop.dishes && stop.dishes.length > 0 && <Dishes dishes={stop.dishes} place={stop.place.name} country={country} />}
-        {photos && stop.kind !== "stay" && stop.place.provider === "google" && (
-          <SpotPhotos placeId={stop.place.providerPlaceId} name={stop.place.name} />
-        )}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           {stop.kind === "stay" ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-forest px-2 py-0.5 font-bold text-lime">
@@ -473,6 +453,9 @@ function StopCard({
     </article>
   );
 }
+
+/** Ratings show for places to eat only (Chew's call): sights all rate about the same. */
+const isRestaurant = (s: PlanStop) => s.kind === "meal" || s.place.category === "food" || s.place.category === "cafe";
 
 /** Rating, reviews and price from the map, when it has them. */
 function PlaceFacts({ place }: { place: PlanStop["place"] }) {

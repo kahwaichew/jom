@@ -1,4 +1,3 @@
-import { spotPhotosEnabled } from "@/lib/maps/place-photos";
 import "server-only";
 import type { Trip } from "@/lib/domain/schemas";
 import { ticketLink, type AffiliateIds } from "@/lib/booking/links";
@@ -30,6 +29,5 @@ export function planViewModel(trip: Trip) {
     ticketLinks,
     providerLabel,
     tickets: trip.preferences.tickets ?? [],
-    photos: spotPhotosEnabled(),
   };
 }
