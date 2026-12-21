@@ -4,8 +4,7 @@ import type { LatLng, Place } from "@/lib/domain/schemas";
 import { type PlannerPlace, TripPlannerOutput } from "@/lib/llm/trip-planner";
 import { haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
-import { transitLevel, travelBetween } from "../transport";
-import { type CheckContext, checkPlan, type Issue } from "./check-plan";
+import { type CheckContext, checkPlan, type Issue, roughMinutes } from "./check-plan";
 
 /**
  * The planning agent's tools (ADR 0021). Claude decides which to call and when;
@@ -80,13 +79,13 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_travel_times",
     description:
-      "Estimated door-to-door minutes and the suitable mode (walk, transit or taxi) between pairs of place ids or booked hotel ids, given the city's public transport and the traveller's budget. Free and instant: batch all the legs you are unsure about into one call.",
+      "Straight-line distance and Jom's rough door-to-door minutes on foot, by public transport and by taxi, between pairs of place ids or booked hotel ids. Rough estimates from distance only: choosing the mode is up to you. Free and instant: batch all the legs you are unsure about into one call.",
     input_schema: schema(TravelInput),
   },
   {
     name: "submit_plan",
     description:
-      "Submit the whole trip plan. Jom checks it (closed days, opening hours, overlapping times, travel times, transport for the city, budget, saved places, tickets, every night covered) and replies with problems to fix and notes. When nothing is left to fix, the plan is accepted and you are done.",
+      "Submit the whole trip plan. Jom checks it against hard facts (Google Maps opening hours, overlapping times, travel faster than physically possible, booked tickets, every night covered, valid ids) and replies with facts to resolve plus hints. When no facts are left to resolve, the plan is accepted and you are done. Hints never block.",
     input_schema: schema(TripPlannerOutput),
     eager_input_streaming: true,
   },
@@ -179,37 +178,50 @@ async function lookupHours(call: ToolCall, world: AgentWorld, used: { lookups: n
   return { content: JSON.stringify(answer) };
 }
 
-/** get_travel_times: rough minutes from straight-line distance, city transit level and budget. No map call. */
+/**
+ * get_travel_times: the straight-line distance and Jom's rough minutes for each
+ * way of getting there. It does not pick a mode: that is Claude's choice.
+ */
 export function travelTimes(call: ToolCall, world: AgentWorld): ToolOutput {
   const input = TravelInput.safeParse(call.input);
   if (!input.success) return invalid(input.error);
   const at = (id: string) => {
     const p = world.check.places.get(id);
-    if (p) return { loc: { lat: p.lat, lng: p.lng }, city: p.city };
+    if (p) return { lat: p.lat, lng: p.lng };
     const h = world.check.hotels.find((x) => x.id === id);
-    return h?.lat !== undefined && h.lng !== undefined ? { loc: { lat: h.lat, lng: h.lng }, city: undefined } : null;
+    return h?.lat !== undefined && h.lng !== undefined ? { lat: h.lat, lng: h.lng } : null;
   };
-  const { budget, slow } = world.check;
+  const { slow } = world.check;
   const rows = input.data.pairs.map(({ from, to }) => {
     const a = at(from);
     const b = at(to);
     if (!a || !b) return { from, to, error: `unknown id: ${!a ? from : to}` };
-    const city = a.city ?? b.city ?? world.legs[0].city;
-    const level = transitLevel(city, world.check.countryOf(city));
-    const est = travelBetween(a.loc, b.loc, { slow, level, budget });
-    return { from, to, minutes: est.minutes, mode: est.mode, km: Math.round(est.meters / 100) / 10 };
+    const km = haversineM(a, b) / 1000;
+    return {
+      from,
+      to,
+      straightLineKm: Math.round(km * 10) / 10,
+      roughMinutes: { walk: roughMinutes(km, "walk", slow), transit: roughMinutes(km, "transit"), taxi: roughMinutes(km, "taxi") },
+    };
   });
   return { content: JSON.stringify(rows) };
 }
 
-/** What submit_plan and revise_days tell the agent. */
+/** What submit_plan and revise_days tell the agent: facts to resolve, and hints it may ignore. */
 export function checkReply(issues: Issue[]): ToolOutput {
-  const fix = issues.filter((i) => i.severity === "fix").map((i) => i.message);
-  const notes = issues.filter((i) => i.severity === "note").map((i) => i.message);
-  if (fix.length === 0) {
-    return { content: JSON.stringify({ accepted: true, notes }) };
+  const mustResolve = issues.filter((i) => i.severity === "fix").map((i) => i.message);
+  const hints = issues.filter((i) => i.severity === "hint").map((i) => i.message);
+  if (mustResolve.length === 0) {
+    return { content: JSON.stringify({ accepted: true, hints }) };
   }
-  return { content: JSON.stringify({ accepted: false, fix, notes, next: "Call revise_days with the corrected days (each day in full)." }) };
+  return {
+    content: JSON.stringify({
+      accepted: false,
+      mustResolve,
+      hints,
+      about: "mustResolve lists facts the plan contradicts (Google Maps hours, clock times, distances, booked tickets, nights). How to resolve each is your decision. Hints are Jom's rules of thumb and may be wrong: change the plan for a hint only if you agree. Send the changed days with revise_days.",
+    }),
+  };
 }
 
 /** Validates a submitted plan. */

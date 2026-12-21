@@ -45,7 +45,7 @@ export const DEFAULT_LIMITS: AgentLimits = { maxTurns: 10, maxChecks: 4, maxCost
 export type AgentTrace = {
   turns: number;
   toolCalls: Record<string, number>;
-  /** Problems the checker found on each check, in order. 0 last means the plan passed. */
+  /** Facts to resolve the checker found on each check, in order. 0 last means the plan passed. */
   fixesPerCheck: number[];
   /** Why the loop stopped. */
   stop: "accepted" | "check_limit" | "turn_limit" | "cost_limit" | "no_tool_call" | "refusal" | "max_tokens";
@@ -58,8 +58,8 @@ export const AGENT_SKILL = `${PLANNING_SKILL}
 How you work in Jom: you have tools, and you deliver the plan only through them.
 1. Read the inputs and plan in your head. Use a tool only for what the inputs do not already tell you: get_opening_hours for places you intend to use whose hours are missing, get_travel_times for legs you are unsure of (batch them), search_places when nothing in the input fits a need (a halal lunch near day 2's route, a night market). Call several tools in the same turn when you can. Keep lookups few: each round makes the traveller wait.
 2. Call submit_plan with the whole plan. Do not write the plan as text.
-3. Jom checks it and replies. If it lists problems to fix, fix every one with revise_days, sending only the days that change (each in full), plus stays if they change. Notes are advice: act on them when it is easy. Repeat until the plan is accepted.
-4. Never fix a problem by breaking another rule above: a closed place moves to a day it is open or is replaced, it does not keep its slot.`;
+3. Jom checks it against hard facts and replies. mustResolve lists facts your plan contradicts (a place Google Maps lists as closed that day, overlapping times, travel faster than possible, a stop during a booked train). How to resolve each one is your decision as the planner. Send only the days that change with revise_days (each in full), plus stays if they change. Repeat until the plan is accepted.
+4. hints are Jom's rules of thumb (public transport, prices, pace, buffers). They can be wrong. Follow one only if you agree with it; otherwise keep your plan.`;
 
 type TurnResult = {
   content: Anthropic.ContentBlock[];

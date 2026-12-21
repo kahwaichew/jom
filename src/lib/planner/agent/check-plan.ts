@@ -4,40 +4,51 @@ import { haversineM } from "@/lib/maps/geo";
 import { matchStay } from "../booked-stays";
 import { hoursOn } from "../hours";
 import { toMin } from "../time";
-import { type TransitLevel, transitLevel, travelBetween } from "../transport";
+import { type TransitLevel, transitLevel } from "../transport";
 
 /**
- * Jom's plan checker: the rules a finished itinerary must pass, in plain code.
- * The planning agent calls it through the submit_plan and revise_days tools and
- * keeps fixing its plan until nothing marked "fix" is left (ADR 0021).
+ * Jom's plan checker (ADR 0021, revised). It makes no planning choices: it never
+ * picks, moves, times or replaces a stop, and never says what to do instead.
+ * Claude makes every decision; the checker only reports.
  *
- * It is deterministic and does no I/O, so a durable run can re-check a draft on
- * replay and always get the same answer.
+ * Two kinds of finding:
+ * - fix: a hard fact the plan contradicts, which a traveller would hit on the
+ *   day. A place closed that day, two stops at the same time, travel faster than
+ *   any car could go, a stop during a booked train, a night with nowhere to
+ *   sleep. The agent must resolve these before the plan is accepted.
+ * - hint: a rule of thumb (public transport, prices, pace, how late a day ends,
+ *   station buffers). Jom's rules of thumb can be wrong, so hints never block,
+ *   never cost a turn on their own, and Claude is free to ignore them.
+ *
+ * Deterministic and no I/O, so a durable run gets the same answer on replay.
  */
 
 export type Issue = {
-  /** fix: the plan is wrong and must change. note: worth a look, does not block. */
-  severity: "fix" | "note";
+  severity: "fix" | "hint";
   code:
+    // fix: hard facts
     | "missing_day"
     | "bad_time"
     | "overlap"
     | "unknown_place"
     | "duplicate_place"
-    | "wrong_city"
     | "closed"
     | "outside_hours"
-    | "travel_too_short"
-    | "transport_mode"
-    | "budget"
-    | "saved_missing"
+    | "impossible_travel"
     | "ticket_clash"
     | "night_uncovered"
+    // hint: rules of thumb
+    | "other_city"
+    | "saved_missing"
+    | "travel_estimate"
+    | "transport_mode"
+    | "budget"
+    | "ticket_buffer"
     | "late_day"
     | "pace";
   day?: number;
   placeId?: string;
-  /** Names the stop and says what to change, for the agent. */
+  /** States what was found, as a fact. Never an instruction. */
   message: string;
 };
 
@@ -47,7 +58,7 @@ export type CheckContext = {
   days: { day: number; date: string; weekday: string; city: string }[];
   /** Every place the agent may use by id, including ones it found with search_places. */
   places: Map<string, PlannerPlace>;
-  /** Country of each trip city, for the city's public transport level. */
+  /** Country of each trip city, for the transport hint. */
   countryOf: (city: string) => string;
   savedIds: string[];
   hotels: Hotel[];
@@ -63,28 +74,25 @@ type DraftDay = TripPlannerOutput["days"][number];
 type DraftStop = DraftDay["stops"][number];
 
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
-/** A stop may start this many minutes "early" before we call it an overlap: travel times are estimates. */
+/** Times may overlap by this much before it counts: arriving a few minutes late is normal. */
 const OVERLAP_SLACK = 10;
-/** Claude's door-to-door minutes may be this much below our rough estimate before we flag them. */
-const TRAVEL_RATIO = 0.6;
-const TRAVEL_SLACK = 5;
-/** Hours are checked with a little give: arriving 10 minutes after opening or leaving 15 after closing is fine. */
+/** Opening hours are checked with a little give either side. */
 const HOURS_SLACK = 15;
+/**
+ * The fastest anyone can cover a straight-line distance, door to door, in km/h.
+ * Real roads are longer than a straight line, so anything faster is impossible,
+ * not merely optimistic.
+ */
+const MAX_KMH = { walk: 7, town: 60, highway: 100 };
 
 export function checkPlan(plan: TripPlannerOutput, ctx: CheckContext): Issue[] {
   const issues: Issue[] = [];
   const used = new Map<string, number>();
-  const level = new Map<string, TransitLevel>();
-  const levelOf = (city: string) => {
-    if (!level.has(city)) level.set(city, transitLevel(city, ctx.countryOf(city)));
-    return level.get(city)!;
-  };
 
-  // Every trip day appears once.
   for (const d of ctx.days) {
     const found = plan.days.filter((x) => x.day === d.day);
-    if (found.length === 0) issues.push({ severity: "fix", code: "missing_day", day: d.day, message: `Day ${d.day} (${d.weekday}) is missing.` });
-    if (found.length > 1) issues.push({ severity: "fix", code: "missing_day", day: d.day, message: `Day ${d.day} appears ${found.length} times; send it once.` });
+    if (found.length === 0) issues.push({ severity: "fix", code: "missing_day", day: d.day, message: `Day ${d.day} (${d.weekday}) is missing from the plan.` });
+    if (found.length > 1) issues.push({ severity: "fix", code: "missing_day", day: d.day, message: `Day ${d.day} appears ${found.length} times.` });
   }
 
   for (const day of plan.days) {
@@ -93,85 +101,74 @@ export function checkPlan(plan: TripPlannerOutput, ctx: CheckContext): Issue[] {
       issues.push({ severity: "fix", code: "missing_day", day: day.day, message: `Day ${day.day} is not a day of this trip (it has ${ctx.days.length}).` });
       continue;
     }
-    checkDay(day, info, ctx, levelOf(info.city), used, issues);
+    checkDay(day, info, ctx, used, issues);
   }
 
-  // Saved places are the traveller's own picks: all of them belong in the plan.
-  const missing = ctx.savedIds.filter((id) => !used.has(id)).map((id) => ctx.places.get(id)?.name ?? id);
-  if (missing.length > 0) {
-    issues.push({ severity: "fix", code: "saved_missing", message: `Saved places missing from the plan: ${missing.join(", ")}. Every saved place must be in it.` });
-  }
-
-  // Every night but the last is covered by one stay.
   const nights = ctx.days.slice(0, -1).map((d) => d.day);
   const uncovered = nights.filter((n) => !plan.stays.some((s) => s.days.includes(n)));
   if (uncovered.length > 0) {
     issues.push({ severity: "fix", code: "night_uncovered", message: `No stay covers the night of day ${uncovered.join(", ")}.` });
   }
+
+  const missing = ctx.savedIds.filter((id) => !used.has(id)).map((id) => ctx.places.get(id)?.name ?? id);
+  if (missing.length > 0) {
+    issues.push({ severity: "hint", code: "saved_missing", message: `Saved by the traveller but not in the plan: ${missing.join(", ")}.` });
+  }
   return issues;
 }
 
-function checkDay(day: DraftDay, info: CheckContext["days"][number], ctx: CheckContext, level: TransitLevel, used: Map<string, number>, issues: Issue[]) {
+function checkDay(day: DraftDay, info: CheckContext["days"][number], ctx: CheckContext, used: Map<string, number>, issues: Issue[]) {
   const d = day.day;
+  const level = transitLevel(info.city, ctx.countryOf(info.city));
   let prevEnd: number | null = null;
   let prevAt: LatLng | null = null;
+  let prevName = "";
   let visits = 0;
 
   for (const s of day.stops) {
     const label = `${s.name} (day ${d})`;
     if (!HHMM.test(s.start) || !HHMM.test(s.end)) {
-      issues.push({ severity: "fix", code: "bad_time", day: d, message: `${label} needs HH:MM times, got "${s.start}" to "${s.end}".` });
+      issues.push({ severity: "fix", code: "bad_time", day: d, message: `${label} has times "${s.start}" to "${s.end}", not HH:MM.` });
       prevEnd = null;
       continue;
     }
     const start = toMin(s.start);
     const end = toMin(s.end);
     if (end < start || (end === start && s.kind !== "stay")) {
-      issues.push({ severity: "fix", code: "bad_time", day: d, message: `${label} ends (${s.end}) before it starts (${s.start}).` });
+      issues.push({ severity: "fix", code: "bad_time", day: d, message: `${label} ends at ${s.end}, before it starts at ${s.start}.` });
     }
     if (prevEnd !== null && start + OVERLAP_SLACK < prevEnd + s.travelMin) {
       issues.push({
         severity: "fix",
         code: "overlap",
         day: d,
-        message: `${label} starts at ${s.start}, but the stop before ends at ${hhmm(prevEnd)} and the trip there takes ${s.travelMin} min.`,
+        message: `${label} starts at ${s.start}, but ${prevName} ends at ${hhmm(prevEnd)} and the trip between them is planned at ${s.travelMin} min, so the traveller arrives at ${hhmm(prevEnd + s.travelMin)}.`,
       });
     }
 
-    const at = locate(s, ctx);
     if (s.kind !== "stay") checkPlace(s, label, info, ctx, used, issues, start, end);
     if (s.kind === "visit") visits++;
 
-    // Travel from the previous stop: not shorter than the map distance allows.
-    if (at && prevAt) {
-      const est = travelBetween(prevAt, at, { slow: ctx.slow, level, budget: ctx.budget });
-      if (s.travelMin < est.minutes * TRAVEL_RATIO - TRAVEL_SLACK) {
-        issues.push({
-          severity: "fix",
-          code: "travel_too_short",
-          day: d,
-          placeId: s.placeId || undefined,
-          message: `${label}: ${s.travelMin} min from the stop before is too short for ${km(prevAt, at)} km; allow about ${est.minutes} min (${est.mode}).`,
-        });
-      }
-      checkMode(s, label, d, est.minutes, level, ctx.budget, info.city, issues);
-    }
+    const at = locate(s, ctx);
+    if (at && prevAt) checkTravel(s, label, d, prevAt, at, prevName, level, info.city, ctx, issues);
     prevEnd = end;
     prevAt = at ?? prevAt;
+    prevName = s.name;
   }
 
   checkTickets(day, info, ctx.tickets, issues);
 
+  // Rules of thumb about the shape of the day.
   const last = day.stops.at(-1);
   if (last && HHMM.test(last.end)) {
-    const latest = ctx.infants ? "20:00" : day.stops.some((s) => /nightlife|night/i.test(s.category)) ? "23:30" : "22:00";
-    if (toMin(last.end) > toMin(latest)) {
-      issues.push({ severity: ctx.infants ? "fix" : "note", code: "late_day", day: d, message: `Day ${d} ends at ${last.end}; aim to finish by ${latest}${ctx.infants ? " with an infant" : ""}.` });
+    const usual = ctx.infants ? "20:00" : day.stops.some((s) => s.category === "nightlife") ? "23:30" : "22:00";
+    if (toMin(last.end) > toMin(usual)) {
+      issues.push({ severity: "hint", code: "late_day", day: d, message: `Day ${d} ends at ${last.end}; days with ${ctx.infants ? "an infant" : "this mix of stops"} usually end by ${usual}.` });
     }
   }
-  const maxVisits = { relaxed: 3, normal: 5, packed: 8 }[ctx.pace];
-  if (visits > maxVisits) {
-    issues.push({ severity: "note", code: "pace", day: d, message: `Day ${d} has ${visits} sights, a lot for a ${ctx.pace} pace (about ${maxVisits} at most).` });
+  const usualVisits = { relaxed: 3, normal: 5, packed: 8 }[ctx.pace];
+  if (visits > usualVisits) {
+    issues.push({ severity: "hint", code: "pace", day: d, message: `Day ${d} has ${visits} sights; a ${ctx.pace} pace is usually up to about ${usualVisits}.` });
   }
 }
 
@@ -186,7 +183,7 @@ function checkPlace(
   end: number,
 ) {
   const d = info.day;
-  if (!s.placeId) return; // A place the agent named itself: Jom looks it up on the map afterwards.
+  if (!s.placeId) return; // A place Claude named itself: looked up on the map afterwards.
   const place = ctx.places.get(s.placeId);
   if (!place) {
     issues.push({
@@ -194,79 +191,108 @@ function checkPlace(
       code: "unknown_place",
       day: d,
       placeId: s.placeId,
-      message: `${label}: id "${s.placeId}" is not a known place. Use an id from the input or from search_places, or leave placeId empty and give its exact Google Maps name.`,
+      message: `${label}: "${s.placeId}" is not the id of any known place (ids come from the input or search_places; a place without one has an empty placeId and its Google Maps name).`,
     });
     return;
   }
   const earlier = used.get(s.placeId);
   if (earlier !== undefined) {
-    issues.push({ severity: "fix", code: "duplicate_place", day: d, placeId: s.placeId, message: `${label} is already on day ${earlier}; use each place once.` });
+    issues.push({ severity: "fix", code: "duplicate_place", day: d, placeId: s.placeId, message: `${label} is also on day ${earlier}.` });
   } else used.set(s.placeId, d);
 
-  if (place.city !== info.city && place.source !== "day_trip") {
-    issues.push({ severity: "fix", code: "wrong_city", day: d, placeId: s.placeId, message: `${label} is in ${place.city}, but day ${d} is spent in ${info.city}.` });
-  }
-
+  // Opening hours from Google Maps: a fact. Unknown hours are not checked.
   const hours = hoursOn(place.hours, info.date);
   if (hours?.closed) {
-    issues.push({ severity: "fix", code: "closed", day: d, placeId: s.placeId, message: `${label} is closed on ${info.weekday}s. Move it to another day or replace it.` });
-  } else if (hours) {
-    if (start + HOURS_SLACK < toMin(hours.opens) || end > toMin(hours.closes) + HOURS_SLACK) {
-      issues.push({
-        severity: "fix",
-        code: "outside_hours",
-        day: d,
-        placeId: s.placeId,
-        message: `${label} is planned ${s.start} to ${s.end}, but on ${info.weekday}s it is open ${hours.opens} to ${hours.closes}.`,
-      });
-    }
+    issues.push({ severity: "fix", code: "closed", day: d, placeId: s.placeId, message: `Google Maps lists ${label} as closed on ${info.weekday}s.` });
+  } else if (hours && (start + HOURS_SLACK < toMin(hours.opens) || end > toMin(hours.closes) + HOURS_SLACK)) {
+    issues.push({
+      severity: "fix",
+      code: "outside_hours",
+      day: d,
+      placeId: s.placeId,
+      message: `${label} is planned ${s.start} to ${s.end}; Google Maps lists it as open ${hours.opens} to ${hours.closes} on ${info.weekday}s.`,
+    });
   }
 
-  if (s.kind === "meal" && place.priceLevel !== undefined) {
-    if (ctx.budget === "low" && place.priceLevel >= 3) {
-      issues.push({
-        severity: place.priceLevel >= 4 ? "fix" : "note",
-        code: "budget",
-        day: d,
-        placeId: s.placeId,
-        message: `${label} is ${"$".repeat(place.priceLevel)} on the map, pricey for a low budget.`,
-      });
-    }
+  if (place.city !== info.city && place.source !== "day_trip") {
+    issues.push({ severity: "hint", code: "other_city", day: d, placeId: s.placeId, message: `${label} was listed under ${place.city}; day ${d} is in ${info.city}.` });
+  }
+  if (s.kind === "meal" && ctx.budget === "low" && (place.priceLevel ?? 0) >= 3) {
+    issues.push({ severity: "hint", code: "budget", day: d, placeId: s.placeId, message: `${label} is ${"$".repeat(place.priceLevel!)} on Google Maps, and the budget is low.` });
   }
 }
 
-/** Transport must suit both the city's public transport and the budget (Chew's rule, ADR 0012). */
-function checkMode(s: DraftStop, label: string, d: number, estMin: number, level: TransitLevel, budget: Budget, city: string, issues: Issue[]) {
-  if (s.travelMode === "transit" && level === "poor" && estMin > 15) {
-    issues.push({ severity: "fix", code: "transport_mode", day: d, message: `${label}: public transport is limited for visitors in ${city}; use taxi or ride-hailing.` });
+function checkTravel(
+  s: DraftStop,
+  label: string,
+  d: number,
+  from: LatLng,
+  to: LatLng,
+  fromName: string,
+  level: TransitLevel,
+  city: string,
+  ctx: CheckContext,
+  issues: Issue[],
+) {
+  const km = haversineM(from, to) / 1000;
+  if (km < 0.3) return;
+  // Impossible: faster than the top door-to-door speed over a straight line.
+  const kmh = s.travelMode === "walk" ? MAX_KMH.walk : km > 30 ? MAX_KMH.highway : MAX_KMH.town;
+  const fastest = Math.ceil((km / kmh) * 60);
+  if (s.travelMin < fastest) {
+    issues.push({
+      severity: "fix",
+      code: "impossible_travel",
+      day: d,
+      placeId: s.placeId || undefined,
+      message: `${label}: ${fromName} is ${km.toFixed(1)} km away in a straight line, which takes at least ${fastest} min ${s.travelMode === "walk" ? "on foot" : "even by car with no traffic"}; ${s.travelMin} min is planned.`,
+    });
+    return;
   }
-  if (s.travelMode === "taxi" && level === "good" && budget === "low" && estMin > 20) {
-    issues.push({ severity: "note", code: "budget", day: d, message: `${label}: a ${estMin}-min taxi in ${city} adds up on a low budget; transit is good there.` });
+  // Possible but optimistic, against Jom's rough city estimate.
+  const rough = roughMinutes(km, s.travelMode, ctx.slow);
+  if (km > 1 && s.travelMin < rough * 0.5) {
+    issues.push({ severity: "hint", code: "travel_estimate", day: d, message: `${label}: ${s.travelMin} min by ${s.travelMode} for ${km.toFixed(1)} km is quick; Jom's rough estimate is about ${rough} min.` });
   }
+  if (s.travelMode === "transit" && level === "poor" && km > 2) {
+    issues.push({ severity: "hint", code: "transport_mode", day: d, message: `${label}: Jom's city list marks public transport in ${city} as limited for visitors.` });
+  }
+  if (s.travelMode === "taxi" && level === "good" && ctx.budget === "low" && km > 5) {
+    issues.push({ severity: "hint", code: "budget", day: d, message: `${label}: a ${km.toFixed(0)} km taxi on a low budget, in a city Jom's list marks as having good public transport.` });
+  }
+}
+
+/** Jom's rough door-to-door minutes for a straight-line distance (same formulas as the code planner). */
+export function roughMinutes(km: number, mode: "walk" | "transit" | "taxi", slow = false): number {
+  const road = km * 1.3;
+  if (mode === "walk") return Math.max(2, Math.round((road / (slow ? 3.2 : 4.5)) * 60));
+  if (mode === "transit") return Math.round(road > 25 ? 15 + (road / 50) * 60 : 8 + (road / 22) * 60);
+  return Math.round(5 + (road / (road > 25 ? 60 : 24)) * 60);
 }
 
 /**
- * No stops while travelling: reach a station or port about 30 minutes early and
- * an airport about 2 hours early, and nothing before arrival plus 20 minutes.
+ * Booked trains, flights, buses and ferries. Fact: nothing can be planned while
+ * the traveller is on board. Rule of thumb: time to reach the station (about 30
+ * min) or airport (about 2 h) and to settle in after arrival.
  */
 function checkTickets(day: DraftDay, info: CheckContext["days"][number], tickets: Ticket[], issues: Issue[]) {
   for (const t of tickets) {
     const [departDate, departTime] = t.departAt.split("T");
     const [arriveDate, arriveTime] = t.arriveAt?.split("T") ?? [];
     if (departDate !== info.date && arriveDate !== info.date) continue;
-    const early = t.mode === "flight" ? 120 : 30;
-    // The busy window on this day, in minutes: from leaving for the station to settling in on arrival.
-    const from = departDate === info.date ? toMin(departTime) - early : 0;
-    const to = arriveDate === info.date ? toMin(arriveTime) + 20 : departDate === info.date && !t.arriveAt ? toMin(departTime) + 60 : 24 * 60;
+    // On board, on this day: from departure (or midnight) to arrival (or midnight).
+    const from = departDate === info.date ? toMin(departTime) : 0;
+    const to = arriveDate === info.date ? toMin(arriveTime) : t.arriveAt ? 24 * 60 : from;
+    const buffer = t.mode === "flight" ? 120 : 30;
+    const what = `the ${t.mode} from ${t.from} to ${t.to} (departs ${departTime}${arriveTime ? `, arrives ${arriveTime}` : ""})`;
     for (const s of day.stops) {
       if (s.kind === "stay" || !HHMM.test(s.start) || !HHMM.test(s.end)) continue;
-      if (toMin(s.start) < to && toMin(s.end) > from) {
-        issues.push({
-          severity: "fix",
-          code: "ticket_clash",
-          day: info.day,
-          message: `${s.name} (day ${info.day}, ${s.start} to ${s.end}) clashes with the ${t.mode} from ${t.from} to ${t.to} (departs ${departTime}${arriveTime ? `, arrives ${arriveTime}` : ""}); keep ${early} min before departure free.`,
-        });
+      const a = toMin(s.start);
+      const b = toMin(s.end);
+      if (a < to && b > from) {
+        issues.push({ severity: "fix", code: "ticket_clash", day: info.day, message: `${s.name} (day ${info.day}, ${s.start} to ${s.end}) is during ${what}.` });
+      } else if ((departDate === info.date && b > from - buffer && a < from) || (arriveDate === info.date && a >= to && a < to + 20)) {
+        issues.push({ severity: "hint", code: "ticket_buffer", day: info.day, message: `${s.name} (day ${info.day}, ${s.start} to ${s.end}) is within ${buffer} min of ${what}; Jom's rule of thumb is ${buffer} min at the ${t.mode === "flight" ? "airport" : "station"}.` });
       }
     }
   }
@@ -283,4 +309,3 @@ function locate(s: DraftStop, ctx: CheckContext): LatLng | null {
 }
 
 const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-const km = (a: LatLng, b: LatLng) => (haversineM(a, b) / 1000).toFixed(1);
