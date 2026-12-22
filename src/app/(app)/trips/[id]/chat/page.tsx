@@ -6,7 +6,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { tripLegs } from "@/lib/domain/schemas";
 import { getTripEditor } from "@/lib/llm/trip-editor";
 import { confirmCopy } from "@/lib/quota/quota";
-import { chatStore, groupStore, requestStores, savedStore } from "@/lib/store";
+import { chatStore, groupStore, pollStore, requestStores, savedStore } from "@/lib/store";
 import { loadTrip } from "@/lib/trips/load";
 
 export default function TripChatPage({ params }: PageProps<"/trips/[id]/chat">) {
@@ -20,10 +20,14 @@ export default function TripChatPage({ params }: PageProps<"/trips/[id]/chat">) 
 async function TripChat({ params }: { params: PageProps<"/trips/[id]/chat">["params"] }) {
   const { id } = await params;
   const { trip, role, viewerId } = await loadTrip(id);
-  const [members, messages] = await Promise.all([
+  const [members, messages, polls] = await Promise.all([
     (await groupStore()).members(trip.id).catch(() => []),
     (await chatStore()).list(trip.id).catch((e: unknown) => {
       console.error("[chat]", e instanceof Error ? e.message : e);
+      return [];
+    }),
+    (await pollStore()).forTrip(trip.id).catch((e: unknown) => {
+      console.error("[polls]", e instanceof Error ? e.message : e);
       return [];
     }),
   ]);
@@ -59,6 +63,9 @@ async function TripChat({ params }: { params: PageProps<"/trips/[id]/chat">["par
         shareable={[...saved, ...stops]}
         editConfirm={editConfirm}
         inPlan={[...inPlan]}
+        role={role}
+        polls={polls}
+        stops={trip.plan?.days.flatMap((d) => d.stops.filter((s) => s.kind !== "stay").map((s) => ({ id: s.id, name: s.place.name, day: d.day }))) ?? []}
       />
     </>
   );

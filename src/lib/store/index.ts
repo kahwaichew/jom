@@ -9,6 +9,7 @@ import { memoryTripRepository, type TripRepository } from "./trips";
 import { memorySavedStore, type SavedStore, SupabaseSavedStore } from "@/lib/saved/store";
 import { type GroupStore, MemoryGroupStore, SupabaseGroupStore } from "@/lib/groups/store";
 import { type ChatStore, MemoryChatStore, SupabaseChatStore } from "@/lib/groups/chat";
+import { MemoryPollStore, type PollStore, SupabasePollStore } from "@/lib/groups/polls";
 
 export type Stores = { trips: TripRepository; quota: QuotaStore };
 
@@ -57,7 +58,7 @@ export async function groupStore(): Promise<GroupStore> {
 }
 
 // Survive dev hot reloads: keep one demo group store on globalThis.
-const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore; __jomChat?: MemoryChatStore };
+const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore; __jomChat?: MemoryChatStore; __jomPolls?: MemoryPollStore };
 export function memoryGroupStore(): MemoryGroupStore {
   g.__jomGroups ??= new MemoryGroupStore(
     (id) => memoryTripRepository().get(id),
@@ -74,4 +75,18 @@ export function memoryChatStore(): MemoryChatStore {
 export async function chatStore(): Promise<ChatStore> {
   if (!isSupabaseEnabled()) return memoryChatStore();
   return new SupabaseChatStore(await createRequestClient());
+}
+
+export function memoryPollStore(): MemoryPollStore {
+  g.__jomPolls ??= new MemoryPollStore(
+    (tripId, authorId, pollId) => memoryChatStore().poll(tripId, authorId, pollId),
+    async (tripId) => (await memoryTripRepository().get(tripId))?.ownerId ?? null,
+  );
+  return g.__jomPolls;
+}
+
+/** Polls as the signed-in user (members only; writes go through database functions). */
+export async function pollStore(): Promise<PollStore> {
+  if (!isSupabaseEnabled()) return memoryPollStore();
+  return new SupabasePollStore(await createRequestClient());
 }

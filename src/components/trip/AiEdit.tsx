@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowRightLeft, BedDouble, Clock, MoreHorizontal, Pin, PinOff, RefreshCw, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { ArrowRightLeft, BarChart3, BedDouble, Clock, MoreHorizontal, Pin, PinOff, RefreshCw, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { applyEdit, discardEdit, undoEdit } from "@/app/edit-actions";
+import { askGroupAboutStop } from "@/app/poll-actions";
 import type { EditRequest, PendingEdit, Plan, PlanStop } from "@/lib/domain/schemas";
 import { Spinner } from "@/components/ui/Spinner";
 import { AutoRefresh } from "./AutoRefresh";
@@ -151,6 +152,7 @@ export function StopMenu({
   disabled,
   onEdit,
   onKeep,
+  tripId,
 }: {
   stop: PlanStop;
   plan: Plan;
@@ -158,6 +160,8 @@ export function StopMenu({
   onEdit: (edit: PaidEdit) => void;
   /** Pins or unpins the stop. Free; the plan updates at once. */
   onKeep: (stopId: string, kept: boolean) => void;
+  /** Group trips: offer a free poll about this stop. */
+  tripId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"menu" | "replace" | "move">("menu");
@@ -190,6 +194,7 @@ export function StopMenu({
         <div className="absolute right-0 top-9 z-30 w-64 rounded-2xl bg-card p-1.5 shadow-lg ring-1 ring-line" role="menu">
           {step === "menu" && (
             <>
+              {tripId && <AskGroupItem tripId={tripId} stopId={stop.id} className={item} />}
               <button
                 type="button"
                 role="menuitem"
@@ -368,5 +373,53 @@ export function AddStay({ dates, day, disabled, onAdd }: { dates: string[]; day:
         </button>
       </div>
     </form>
+  );
+}
+
+/** "Ask the group": a free poll (keep, swap or drop this stop), then straight to the chat. */
+function AskGroupItem({ tripId, stopId, className }: { tripId: string; stopId: string; className: string }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={pending}
+        className={className}
+        onClick={() =>
+          start(async () => {
+            const r = await askGroupAboutStop(tripId, stopId);
+            if (r && !r.ok) setError(r.error);
+          })
+        }
+      >
+        {pending ? <Spinner className="size-4" /> : <BarChart3 className="size-4" />} Ask the group <span className="ml-auto text-xs font-medium text-mute">free</span>
+      </button>
+      {error && <p role="alert" className="px-2.5 pb-1 text-xs font-semibold text-coral-text">{error}</p>}
+    </>
+  );
+}
+
+/** For members of a group trip (they can't edit the plan): a stop menu with just "Ask the group". */
+export function AskGroupMenu({ tripId, stop }: { tripId: string; stop: PlanStop }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={`Ask the group about ${stop.place.name}`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="grid size-8 place-items-center rounded-full text-mute ring-1 ring-line hover:text-ink"
+      >
+        <MoreHorizontal className="size-4" />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-9 z-30 w-64 rounded-2xl bg-card p-1.5 shadow-lg ring-1 ring-line" role="menu">
+          <AskGroupItem tripId={tripId} stopId={stop.id} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-semibold hover:bg-mist disabled:opacity-50" />
+        </div>
+      )}
+    </div>
   );
 }

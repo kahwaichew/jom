@@ -12,7 +12,7 @@ import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { providerIdForCountry } from "@/lib/maps/registry-rules";
 import { directionsUrl, otherWays, type TravelMode } from "@/lib/maps/travel-options";
 import { AddPlace, type SavedForTrip } from "./AddPlace";
-import { AddStay, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
+import { AddStay, AskGroupMenu, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
 import { dayColor } from "./day-colors";
 import { PlaceIcon } from "./PlaceIcon";
 import { PlanMap } from "./PlanMap";
@@ -37,9 +37,11 @@ type Props = {
   saved?: SavedForTrip[];
   /** The trip's cities with their first day, to search the right one. */
   legs?: { city: string; country: string; firstDay: number }[];
+  /** A group trip: stops get "Ask the group" (a free poll in the chat). */
+  group?: boolean;
 };
 
-export function PlanView({ tripId, plan: fromServer, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm, saved: savedPlaces = [], legs = [] }: Props) {
+export function PlanView({ tripId, plan: fromServer, country, ticketLinks, providerLabel, tickets = [], initialDay = 1, mode, edit = null, canUndo = false, editConfirm, saved: savedPlaces = [], legs = [], group = false }: Props) {
   const [day, setDay] = useState<number | "all">(mode === "map" ? "all" : initialDay);
   const [paid, setPaid] = useState<PaidEdit | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
@@ -194,8 +196,10 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
                   ticketUrl={previewing ? undefined : ticketLinks[s.id]}
                   badge={badgeFor(s)}
                   menu={
-                    editConfirm && !previewing && s.kind !== "stay" ? (
-                      <StopMenu stop={s} plan={saved} disabled={busy} onEdit={setPaid} onKeep={keep} />
+                    previewing || s.kind === "stay" ? undefined : editConfirm ? (
+                      <StopMenu stop={s} plan={saved} disabled={busy} onEdit={setPaid} onKeep={keep} tripId={group ? tripId : undefined} />
+                    ) : group && mode === "plan" ? (
+                      <AskGroupMenu tripId={tripId} stop={s} />
                     ) : undefined
                   }
                 />

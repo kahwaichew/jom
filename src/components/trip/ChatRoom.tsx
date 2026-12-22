@@ -2,17 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, MapPinPlus, MoreHorizontal, Plus, SendHorizontal, Trash2, X } from "lucide-react";
+import { BarChart3, ExternalLink, MapPinPlus, MoreHorizontal, Plus, SendHorizontal, Trash2, X } from "lucide-react";
 import { deleteMessage, loadMessages, markChatRead, sendMessage } from "@/app/chat-actions";
-import { requestEdit } from "@/app/edit-actions";
+import { requestEdit, toggleKeep } from "@/app/edit-actions";
+import { closePoll, castVote, loadPoll } from "@/app/poll-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { Spinner } from "@/components/ui/Spinner";
 import type { Place } from "@/lib/domain/schemas";
 import { type ChatMessage, MESSAGE_MAX, PAGE_SIZE, rowToMessage } from "@/lib/groups/chat";
-import type { Member } from "@/lib/groups/types";
+import { isOpen, type Poll, tally } from "@/lib/groups/polls";
+import type { Member, Role } from "@/lib/groups/types";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { browserSupabase } from "@/lib/supabase/browser";
 import { PlaceIcon } from "./PlaceIcon";
+import { NewPollSheet, PollCard, type PollOutcome } from "./Polls";
 import { Avatar } from "./TripGroup";
 
 export type ShareablePlace = { place: Place; label: string };
@@ -29,6 +32,10 @@ type Props = {
   editConfirm?: { title: string; detail: string; allowed: boolean };
   /** Places already in the plan (no "Add to plan" on those). */
   inPlan: string[];
+  role: Role;
+  polls: Poll[];
+  /** The plan's stops, for applying "Ask the group" results. */
+  stops: { id: string; name: string; day: number }[];
 };
 
 /** Keeps messages unique by id and in time order; a newer copy (deleted) replaces the old. */
@@ -45,14 +52,23 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekd
  * The trip's group chat (ADR 0025). New messages arrive over Supabase Realtime
  * (only rows the member may read); in demo mode it polls every few seconds.
  */
-export function ChatRoom({ tripId, viewerId, country, members, initial, shareable, editConfirm, inPlan }: Props) {
+export function ChatRoom({ tripId, viewerId, country, members, initial, shareable, editConfirm, inPlan, role, polls: initialPolls, stops }: Props) {
   const router = useRouter();
   const [messages, setMessages] = useState(initial);
   const [hasOlder, setHasOlder] = useState(initial.length >= PAGE_SIZE);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
-  const [adding, setAdding] = useState<Place | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [applying, setApplying] = useState<PollOutcome | null>(null);
+  const [polls, setPolls] = useState(() => new Map(initialPolls.map((p) => [p.id, p])));
+  const [pollBusy, startPoll] = useTransition();
+  // The clock for poll countdowns, ticking every 30 seconds.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   const [sending, startSend] = useTransition();
   const [loadingOlder, startOlder] = useTransition();
   const [addPending, startAdd] = useTransition();
@@ -60,6 +76,21 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
   const latest = useRef(initial.at(-1)?.createdAt ?? new Date(0).toISOString());
   const names = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
   const planned = useMemo(() => new Set(inPlan), [inPlan]);
+  const stopById = useMemo(() => new Map(stops.map((x) => [x.id, x])), [stops]);
+  const knownPolls = useRef(new Set(initialPolls.map((p) => p.id)));
+  const openPolls = useRef<string[]>([]);
+
+  const refreshPoll = useCallback(
+    async (pollId: string) => {
+      const r = await loadPoll(tripId, pollId);
+      if (r.ok && r.poll) {
+        const poll = r.poll;
+        knownPolls.current.add(poll.id);
+        setPolls((cur) => new Map(cur).set(poll.id, poll));
+      }
+    },
+    [tripId],
+  );
 
   const receive = useCallback(
     (incoming: ChatMessage[]) => {
@@ -68,9 +99,10 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
       for (const m of incoming) if (m.createdAt > latest.current) latest.current = m.createdAt;
       // Someone joined or left: reload the member list and names.
       if (incoming.some((m) => m.kind === "system")) router.refresh();
+      for (const m of incoming) if (m.pollId && !knownPolls.current.has(m.pollId)) void refreshPoll(m.pollId);
       if (document.visibilityState === "visible") void markChatRead(tripId);
     },
-    [router, tripId],
+    [router, tripId, refreshPoll],
   );
 
   const catchUp = useCallback(async () => {
@@ -85,7 +117,12 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
     const onVisible = () => document.visibilityState === "visible" && void catchUp();
     document.addEventListener("visibilitychange", onVisible);
     if (!supabase) {
-      const timer = setInterval(() => document.visibilityState === "visible" && void catchUp(), 4000);
+      const timer = setInterval(() => {
+        if (document.visibilityState !== "visible") return;
+        void catchUp();
+        // Demo mode has no Realtime: refresh open polls for other people's votes.
+        for (const id of openPolls.current) void refreshPoll(id);
+      }, 4000);
       return () => {
         clearInterval(timer);
         document.removeEventListener("visibilitychange", onVisible);
@@ -96,6 +133,15 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
       .on("postgres_changes", { event: "*", schema: "public", table: "trip_messages", filter: `trip_id=eq.${tripId}` }, (payload) => {
         if (payload.new && "id" in payload.new) receive([rowToMessage(payload.new as Parameters<typeof rowToMessage>[0])]);
       })
+      // Votes and closing: reload that poll (counts come from every member's row).
+      .on("postgres_changes", { event: "*", schema: "public", table: "poll_votes", filter: `trip_id=eq.${tripId}` }, (payload) => {
+        const id = (payload.new as { poll_id?: string } | null)?.poll_id;
+        if (id) void refreshPoll(id);
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "polls", filter: `trip_id=eq.${tripId}` }, (payload) => {
+        const id = (payload.new as { id?: string } | null)?.id;
+        if (id) void refreshPoll(id);
+      })
       .subscribe((status) => {
         // Missed anything while connecting or reconnecting? Fetch it.
         if (status === "SUBSCRIBED") void catchUp();
@@ -104,7 +150,11 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
       document.removeEventListener("visibilitychange", onVisible);
       void supabase.removeChannel(channel);
     };
-  }, [tripId, receive, catchUp]);
+  }, [tripId, receive, catchUp, refreshPoll]);
+
+  useEffect(() => {
+    openPolls.current = [...polls.values()].filter((p) => isOpen(p, now)).map((p) => p.id);
+  }, [polls, now]);
 
   // Follow the newest message.
   const count = messages.length;
@@ -144,13 +194,59 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
       else setError(r.error);
     });
 
-  const addToPlan = () =>
+  const vote = (pollId: string, optionIds: string[]) =>
+    startPoll(async () => {
+      setError(null);
+      const r = await castVote(tripId, pollId, optionIds);
+      if (r.ok && r.poll) {
+        const poll = r.poll;
+        setPolls((cur) => new Map(cur).set(poll.id, poll));
+      } else if (!r.ok) setError(r.error);
+    });
+
+  const close = (pollId: string) =>
+    startPoll(async () => {
+      const r = await closePoll(tripId, pollId);
+      if (r.ok && r.poll) {
+        const poll = r.poll;
+        setPolls((cur) => new Map(cur).set(poll.id, poll));
+      } else if (!r.ok) setError(r.error);
+    });
+
+  /** The one thing the owner can do with a finished poll, if anything. */
+  const outcomeOf = (poll: Poll): PollOutcome | undefined => {
+    if (role !== "owner" || isOpen(poll, now)) return undefined;
+    const { winners } = tally(poll);
+    const win = winners.length === 1 ? poll.options.find((o) => o.id === winners[0]) : undefined;
+    if (!win) return undefined;
+    const stop = poll.stopId ? stopById.get(poll.stopId) : undefined;
+    if (win.place && !planned.has(win.place.providerPlaceId) && editConfirm) return { kind: "add_place", place: win.place, label: `Add ${win.place.name} to the plan` };
+    if (!stop || !win.action) return undefined;
+    if (win.action === "keep") return { kind: "keep", stopId: stop.id, label: `Pin ${stop.name} (free)` };
+    if (!editConfirm) return undefined;
+    return { kind: win.action, stopId: stop.id, label: win.action === "remove" ? `Remove ${stop.name} from Day ${stop.day}` : `Swap ${stop.name} for something else` };
+  };
+
+  const apply = (outcome: PollOutcome) => {
+    if (outcome.kind !== "keep") {
+      setApplying(outcome);
+      return;
+    }
     startAdd(async () => {
-      if (!adding) return;
-      const r = await requestEdit(tripId, { kind: "add_place", place: adding });
+      const r = await toggleKeep(tripId, outcome.stopId, true);
+      if (r.error) setError(r.error);
+      else router.push(`/trips/${tripId}`);
+    });
+  };
+
+  const confirmApply = () =>
+    startAdd(async () => {
+      if (!applying || applying.kind === "keep") return;
+      const request = applying.kind === "add_place" ? { kind: "add_place" as const, place: applying.place } : { kind: applying.kind, stopId: applying.stopId };
+      const r = await requestEdit(tripId, request);
       if (r.error) {
         setError(r.error);
-        setAdding(null);
+        setApplying(null);
         return;
       }
       router.push(`/trips/${tripId}`);
@@ -183,8 +279,23 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
                 showName={!sameAuthor}
                 country={country}
                 canAdd={Boolean(editConfirm) && m.place !== null && !planned.has(m.place.providerPlaceId)}
-                onAdd={() => m.place && setAdding(m.place)}
+                onAdd={() => m.place && setApplying({ kind: "add_place", place: m.place, label: `Add ${m.place.name} to the plan` })}
                 onDelete={() => remove(m.id)}
+                poll={
+                  m.pollId && polls.get(m.pollId) && !m.deletedAt ? (
+                    <PollCard
+                      poll={polls.get(m.pollId)!}
+                      viewerId={viewerId}
+                      canClose={role === "owner" || polls.get(m.pollId)!.createdBy === viewerId}
+                      outcome={outcomeOf(polls.get(m.pollId)!)}
+                      busy={pollBusy || addPending}
+                      now={now}
+                      onVote={(ids) => vote(m.pollId!, ids)}
+                      onClose={() => close(m.pollId!)}
+                      onApply={apply}
+                    />
+                  ) : undefined
+                }
               />
             </div>
           );
@@ -205,6 +316,9 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
       >
         <button type="button" onClick={() => setSharing(true)} aria-label="Share a place" className="grid size-11 shrink-0 place-items-center rounded-full bg-mist text-forest ring-1 ring-line">
           <Plus className="size-5" />
+        </button>
+        <button type="button" onClick={() => setAsking(true)} aria-label="New poll" className="grid size-11 shrink-0 place-items-center rounded-full bg-mist text-forest ring-1 ring-line">
+          <BarChart3 className="size-5" />
         </button>
         <label htmlFor="chat-input" className="sr-only">
           Message the group
@@ -238,17 +352,21 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
           }}
         />
       )}
-      {adding && editConfirm && (
+      {asking && <NewPollSheet tripId={tripId} places={shareable} onClose={() => setAsking(false)} onCreated={() => {
+        setAsking(false);
+        void catchUp();
+      }} />}
+      {applying && applying.kind !== "keep" && editConfirm && (
         <ConfirmSheet
           title={editConfirm.title}
           detail={editConfirm.detail}
-          footnote="Jom fits it into the best day. You'll see the change on the Plan tab before it's applied."
+          footnote="You'll see the change on the Plan tab before it's applied."
           allowed={editConfirm.allowed}
           pending={addPending}
-          onCancel={() => setAdding(null)}
-          onConfirm={addToPlan}
+          onCancel={() => setApplying(null)}
+          onConfirm={confirmApply}
         >
-          <p className="mt-3 rounded-xl bg-mist p-3 text-sm font-bold">Add {adding.name} to the plan</p>
+          <p className="mt-3 rounded-xl bg-mist p-3 text-sm font-bold">{applying.label}</p>
         </ConfirmSheet>
       )}
     </section>
@@ -264,6 +382,7 @@ function Message({
   canAdd,
   onAdd,
   onDelete,
+  poll,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -273,6 +392,7 @@ function Message({
   canAdd: boolean;
   onAdd: () => void;
   onDelete: () => void;
+  poll?: React.ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
   if (m.kind === "system") {
@@ -281,6 +401,8 @@ function Message({
   const name = author?.name ?? (m.authorId ? "Former member" : "Jom");
   const body = m.deletedAt ? (
     <p className="rounded-2xl px-3 py-2 text-sm italic text-mute ring-1 ring-line">Message deleted</p>
+  ) : m.kind === "poll" ? (
+    (poll ?? <p className="rounded-2xl px-3 py-2 text-sm text-mute ring-1 ring-line">Loading poll…</p>)
   ) : m.kind === "place" && m.place ? (
     <PlaceCard place={m.place} country={country} canAdd={canAdd} onAdd={onAdd} />
   ) : (

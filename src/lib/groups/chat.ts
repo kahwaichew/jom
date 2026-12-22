@@ -11,9 +11,11 @@ export const ChatMessage = z.object({
   tripId: z.string(),
   /** Null for Jom's system lines and for people who deleted their account. */
   authorId: z.string().nullable(),
-  kind: z.enum(["text", "place", "system"]),
+  kind: z.enum(["text", "place", "system", "poll"]),
   body: z.string(),
   place: Place.nullable(),
+  /** Poll messages: the poll they show. */
+  pollId: z.string().nullable(),
   createdAt: z.string(),
   deletedAt: z.string().nullable(),
 });
@@ -61,6 +63,7 @@ export class MemoryChatStore implements ChatStore {
       kind: message.kind,
       body: message.body,
       place: message.kind === "place" ? message.place : null,
+      pollId: null,
       createdAt: this.now(),
       deletedAt: null,
     };
@@ -69,7 +72,11 @@ export class MemoryChatStore implements ChatStore {
   }
   /** Same lines the database trigger posts when people join or leave. */
   system(tripId: string, body: string) {
-    this.messages.push({ id: crypto.randomUUID(), tripId, authorId: null, kind: "system", body, place: null, createdAt: this.now(), deletedAt: null });
+    this.messages.push({ id: crypto.randomUUID(), tripId, authorId: null, kind: "system", body, place: null, pollId: null, createdAt: this.now(), deletedAt: null });
+  }
+  /** Same as the database's create_poll(): a poll shows in the chat as a message. */
+  poll(tripId: string, authorId: string, pollId: string) {
+    this.messages.push({ id: crypto.randomUUID(), tripId, authorId, kind: "poll", body: "", place: null, pollId, createdAt: this.now(), deletedAt: null });
   }
   async remove(messageId: string, authorId: string) {
     const m = this.messages.find((x) => x.id === messageId && x.authorId === authorId && !x.deletedAt);
@@ -101,10 +108,13 @@ type Row = {
   kind: ChatMessage["kind"];
   body: string;
   place: unknown;
+  poll_id?: string | null;
   created_at: string;
   deleted_at: string | null;
 };
-const COLUMNS = "id, trip_id, author_id, kind, body, place, created_at, deleted_at";
+/** poll_id arrives with migration 20261224 (polls); before it, chat loads without it. */
+const COLUMNS = "id, trip_id, author_id, kind, body, place, poll_id, created_at, deleted_at";
+const COLUMNS_BEFORE_POLLS = "id, trip_id, author_id, kind, body, place, created_at, deleted_at";
 
 /** Turns a database row (also a Realtime payload) into a message; a bad place becomes a deleted card. */
 export function rowToMessage(r: Row): ChatMessage {
@@ -116,46 +126,59 @@ export function rowToMessage(r: Row): ChatMessage {
     kind: r.kind,
     body: r.body ?? "",
     place: place?.success ? place.data : null,
+    pollId: r.poll_id ?? null,
     createdAt: r.created_at,
     deletedAt: r.deleted_at ?? (r.kind === "place" && !place?.success ? r.created_at : null),
   };
 }
 
 type DbError = { code?: string; message: string } | null;
-const notSetUp = (e: DbError) => Boolean(e && ["42P01", "42703", "42883", "PGRST202", "PGRST204", "PGRST205"].includes(e.code ?? ""));
+const notSetUp = (e: DbError) => Boolean(e && ["42P01", "42883", "PGRST202", "PGRST205"].includes(e.code ?? ""));
 const CHAT_NOT_SET_UP = GROUPS_NOT_SET_UP.replace("20261222000000_groups.sql", "20261223000000_group_chat.sql");
 
 export class SupabaseChatStore implements ChatStore {
+  private cols = COLUMNS;
   constructor(private readonly db: SupabaseClient) {}
 
+  /** Runs a query; if poll_id is missing (polls migration not run yet), retries without it. */
+  private async run<T>(query: (cols: string) => PromiseLike<{ data: T; error: DbError }>) {
+    let result = await query(this.cols);
+    if (result.error?.code === "42703" && this.cols === COLUMNS) {
+      this.cols = COLUMNS_BEFORE_POLLS;
+      result = await query(this.cols);
+    }
+    return result;
+  }
+
   async list(tripId: string, { before, limit = PAGE_SIZE }: { before?: string; limit?: number } = {}) {
-    let q = this.db.from("trip_messages").select(COLUMNS).eq("trip_id", tripId);
-    if (before) q = q.lt("created_at", before);
-    const { data, error } = await q.order("created_at", { ascending: false }).limit(limit).returns<Row[]>();
+    const { data, error } = await this.run((cols) => {
+      let q = this.db.from("trip_messages").select(cols).eq("trip_id", tripId);
+      if (before) q = q.lt("created_at", before);
+      return q.order("created_at", { ascending: false }).limit(limit).returns<Row[]>();
+    });
     if (notSetUp(error)) return [];
     if (error) throw new Error(`Could not load the chat: ${error.message}`);
     return (data ?? []).map(rowToMessage).reverse();
   }
 
   async since(tripId: string, after: string) {
-    const { data, error } = await this.db
-      .from("trip_messages")
-      .select(COLUMNS)
-      .eq("trip_id", tripId)
-      .or(`created_at.gt.${after},deleted_at.gt.${after}`)
-      .order("created_at")
-      .returns<Row[]>();
+    const { data, error } = await this.run((cols) =>
+      this.db
+        .from("trip_messages")
+        .select(cols)
+        .eq("trip_id", tripId)
+        .or(`created_at.gt.${after},deleted_at.gt.${after}`)
+        .order("created_at")
+        .returns<Row[]>(),
+    );
     if (notSetUp(error)) return [];
     if (error) throw new Error(`Could not load new messages: ${error.message}`);
     return (data ?? []).map(rowToMessage);
   }
 
   async send(tripId: string, authorId: string, message: NewMessage) {
-    const { data, error } = await this.db
-      .from("trip_messages")
-      .insert({ trip_id: tripId, author_id: authorId, kind: message.kind, body: message.body, place: message.kind === "place" ? message.place : null })
-      .select(COLUMNS)
-      .single<Row>();
+    const row = { trip_id: tripId, author_id: authorId, kind: message.kind, body: message.body, place: message.kind === "place" ? message.place : null };
+    const { data, error } = await this.run((cols) => this.db.from("trip_messages").insert(row).select(cols).single<Row>());
     if (notSetUp(error)) throw new Error(CHAT_NOT_SET_UP);
     if (error || !data) throw new Error(`Could not send: ${error?.message ?? "no row"}`);
     return rowToMessage(data);
