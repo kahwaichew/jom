@@ -22,6 +22,10 @@ export default function PrivacyPage() {
           <strong>Your trips:</strong> the destinations, dates, travellers, preferences, booked hotels and tickets you enter, and the plans Jom makes.
         </li>
         <li>
+          <strong>Shared expenses:</strong> in a trip&apos;s Budget tab, what was paid, by whom and for whom, and the names of people you add who don&apos;t
+          use Jom. Everyone in the trip can see them. Jom never handles payments or bank details.
+        </li>
+        <li>
           <strong>Your saved places:</strong> places you import, a short tip, and the link to the post if you give one. Screenshots you upload are read once to
           find places and are not stored.
         </li>
@@ -82,6 +86,7 @@ export default function PrivacyPage() {
       <p>
         Your data stays until you delete it. Delete a trip from its menu on the Trips page. To delete everything, use Delete my account on the Me page: your
         account, trips and saved places are removed right away. Backups held by Supabase are cleared within their normal backup cycle.
+        Expenses you shared in someone else&apos;s trip stay so their sums still add up, without your name.
       </p>
 
       <h2>Your rights</h2>

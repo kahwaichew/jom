@@ -95,6 +95,10 @@ Both are off until you turn them on, and both are free at Jom's size. See [ADR 0
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional. Uploads source maps at build time so stack traces show real file and line names | Sentry > Settings > Auth Tokens (org token). Org and project are the slugs in the Sentry URL. |
 | Vercel Web Analytics | Cookie-free page-view counts | Vercel > jom > **Analytics** tab > Enable, then redeploy. No key needed. |
 
+## Split bill
+
+The Budget tab needs `supabase/migrations/20261226000000_split_bill.sql` (run it in the Supabase SQL Editor). No keys: daily exchange rates come from ExchangeRate-API's free open endpoint, which asks for the credit link shown on the tab. See [ADR 0028](docs/adr/0028-split-bill.md).
+
 ## Phone notifications (optional)
 
 Group trips can send a notification for a new poll, and when someone @mentions you in a trip's chat. It's standard web push with free VAPID keys, no paid service. Off until both keys are set. See [ADR 0027](docs/adr/0027-web-push-notifications.md).

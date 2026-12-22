@@ -3,7 +3,7 @@
  *
  * - App shell: /_next/static files, fonts and icons are cached the first time
  *   they load (cache first; their names change with every build).
- * - Trip pages (/trips, /trips/<id>, its stay and map tabs, /saved) are fetched
+ * - Trip pages (/trips, /trips/<id>, its stay, map and budget tabs, /saved) are fetched
  *   from the network first. Each good copy is kept, so a plan someone has
  *   opened, or that the trip list warmed, still opens with no signal.
  * - Every other page goes to the network, with an offline page as the fallback.
@@ -14,7 +14,7 @@
  *
  * Plain JS with no build step. Bump VERSION when this file's caching changes.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL = `jom-shell-${VERSION}`;
 const STATIC = `jom-static-${VERSION}`;
 const PAGES = `jom-pages-${VERSION}`;
@@ -42,7 +42,7 @@ function classify(pathname, mode) {
 /** Pages whose last good copy is kept for offline use. */
 function isSavedPage(pathname) {
   if (pathname === "/trips" || pathname === "/saved") return true;
-  return pathname !== "/trips/new" && /^\/trips\/[\w-]+(\/(map|stay))?$/.test(pathname);
+  return pathname !== "/trips/new" && /^\/trips\/[\w-]+(\/(map|stay|budget))?$/.test(pathname);
 }
 
 self.__jom = { classify, isSavedPage, PAGES };
