@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, BedDouble, Bus, Plus, Receipt, Settings2, ShoppingBag, Ticket, Utensils } from "lucide-react";
-import { inBase, summarise, type Transfer } from "@/lib/bills/balances";
+import { ArrowLeftRight, BedDouble, Bus, Check, Clock, Plus, Receipt, Settings2, ShoppingBag, Ticket, Utensils } from "lucide-react";
+import { setReady } from "@/app/bill-actions";
+import { Spinner } from "@/components/ui/Spinner";
+import { inBase, notReady, summarise, type Transfer } from "@/lib/bills/balances";
 import { formatMoney } from "@/lib/bills/money";
-import type { Bill, Category, Expense } from "@/lib/bills/types";
+import type { Bill, Category, Expense, Person } from "@/lib/bills/types";
 import { shortDate } from "@/lib/format";
 import type { Role } from "@/lib/groups/types";
 import { browserSupabase } from "@/lib/supabase/browser";
+import { type ExpenseDraft, ReceiptSheet, type ScanCopy } from "./ReceiptSheet";
 import { BillSettings, ExpenseSheet, PaymentSheet, RATES_CREDIT } from "./BillSheets";
 
 const LOOK: Record<Category, { label: string; icon: typeof Bus; bar: string; tile: string }> = {
@@ -20,12 +23,14 @@ const LOOK: Record<Category, { label: string; icon: typeof Bus; bar: string; til
   other: { label: "Other", icon: Receipt, bar: "bg-mute", tile: "bg-mist text-mute" },
 };
 
-type Open = { sheet: "expense"; expense?: Expense } | { sheet: "payment"; transfer: Transfer; payment?: Expense } | { sheet: "settings" } | null;
+type Open = { sheet: "expense"; expense?: Expense; draft?: ExpenseDraft } | { sheet: "receipt" } | { sheet: "payment"; transfer: Transfer; payment?: Expense } | { sheet: "settings" } | null;
 
 /** The Budget tab: what the trip cost, who owes whom, and every expense (ADR 0028). */
-export function BillView({ tripId, viewerId, role, bill, base }: { tripId: string; viewerId: string; role: Role; bill: Bill; base: string }) {
+export function BillView({ tripId, viewerId, role, bill, base, scan }: { /** The cost sheet for scanning, "locked" on the free plan, or undefined when AI is off. */ scan?: ScanCopy | "locked"; tripId: string; viewerId: string; role: Role; bill: Bill; base: string }) {
   const router = useRouter();
   const [open, setOpen] = useState<Open>(null);
+  // Amounts on screen are out of date until this ends, so Settled waits for it.
+  const [refreshing, startRefresh] = useTransition();
   const close = useCallback(() => setOpen(null), []);
   const sums = useMemo(() => summarise(bill, base), [bill, base]);
   const me = bill.people.find((p) => p.userId === viewerId)?.id;
@@ -64,12 +69,17 @@ export function BillView({ tripId, viewerId, role, bill, base }: { tripId: strin
 
   const saved = () => {
     if (open?.sheet !== "settings") close();
-    router.refresh();
+    startRefresh(() => router.refresh());
   };
   // Mine first: that's what someone opens this tab to see.
   const mine = sums.transfers.filter((t) => t.from === me || t.to === me);
   const others = sums.transfers.filter((t) => t.from !== me && t.to !== me);
   const active = bill.people.filter((p) => !p.removed);
+  // Final amounts wait until every member has added what they paid (ADR 0029).
+  const waiting = notReady(bill.people);
+  const final = waiting.length === 0;
+  const shared = active.length > 1 && bill.expenses.length > 0;
+  const myNet = me ? (sums.net.get(me) ?? 0) : 0;
   const converted = bill.expenses.some((e) => e.currency !== base);
   const editing = open?.sheet === "expense" ? open.expense : undefined;
   // People who left still show on the expenses they were part of.
@@ -94,7 +104,13 @@ export function BillView({ tripId, viewerId, role, bill, base }: { tripId: strin
               <Settings2 className="size-4" /> {base}
             </button>
           </div>
-          {mine.length > 0 && (
+          {shared && !final && (
+            <p className="mt-3 rounded-xl bg-white/10 p-2.5 text-sm font-bold">
+              {myNet === 0 ? "So far you're even." : myNet > 0 ? "So far you're owed " : "So far you owe "}
+              {myNet !== 0 && <span className="whitespace-nowrap tabular-nums text-lime">{formatMoney(Math.abs(myNet), base)}</span>}
+            </p>
+          )}
+          {final && mine.length > 0 && (
             <ul className="mt-3 grid gap-2">
               {mine.map((t) => (
                 <li key={`${t.from}${t.to}`} className="flex items-center gap-3 rounded-xl bg-white/10 p-2.5">
@@ -102,17 +118,19 @@ export function BillView({ tripId, viewerId, role, bill, base }: { tripId: strin
                     {t.from === me ? `You owe ${nameOf(t.to)} ` : `${nameOf(t.from)} owes you `}
                     <span className="whitespace-nowrap tabular-nums text-lime">{formatMoney(t.amount, base)}</span>
                   </p>
-                  <button type="button" onClick={() => setOpen({ sheet: "payment", transfer: t })} className="h-9 shrink-0 rounded-[10px] bg-lime px-3 text-xs font-extrabold text-forest">
-                    {t.from === me ? "Settle" : "Got it back"}
+                  <button type="button" disabled={refreshing} onClick={() => setOpen({ sheet: "payment", transfer: t })} className="disabled:opacity-50 h-9 shrink-0 rounded-[10px] bg-lime px-3 text-xs font-extrabold text-forest">
+                    Settled
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {bill.expenses.length > 0 && active.length > 1 && mine.length === 0 && <p className="mt-3 rounded-xl bg-white/10 p-2.5 text-sm font-bold">You&apos;re all settled up.</p>}
+          {shared && final && mine.length === 0 && <p className="mt-3 rounded-xl bg-white/10 p-2.5 text-sm font-bold">You&apos;re all settled up.</p>}
         </section>
 
-        {others.length > 0 && (
+        {shared && <ReadyCard tripId={tripId} members={active.filter((p) => p.userId)} me={me} owner={role === "owner"} nameOf={nameOf} payments={sums.transfers.length} onSaved={() => router.refresh()} />}
+
+        {final && others.length > 0 && (
           <section className="rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
             <h2 className="text-sm font-extrabold">Between the others</h2>
             <ul className="mt-1 divide-y divide-line">
@@ -121,8 +139,8 @@ export function BillView({ tripId, viewerId, role, bill, base }: { tripId: strin
                   <span className="min-w-0 flex-1">
                     {nameOf(t.from)} owes {nameOf(t.to)} <b className="whitespace-nowrap tabular-nums">{formatMoney(t.amount, base)}</b>
                   </span>
-                  <button type="button" onClick={() => setOpen({ sheet: "payment", transfer: t })} className="h-9 shrink-0 rounded-[10px] px-3 text-xs font-bold text-forest ring-[1.5px] ring-line">
-                    Mark paid
+                  <button type="button" disabled={refreshing} onClick={() => setOpen({ sheet: "payment", transfer: t })} className="disabled:opacity-50 h-9 shrink-0 rounded-[10px] px-3 text-xs font-bold text-forest ring-[1.5px] ring-line">
+                    Settled
                   </button>
                 </li>
               ))}
@@ -193,13 +211,102 @@ export function BillView({ tripId, viewerId, role, bill, base }: { tripId: strin
       </div>
 
       {open?.sheet === "expense" && (
-        <ExpenseSheet tripId={tripId} base={base} nameOf={nameOf} people={forSheet} me={me} expense={open.expense} canEdit={canEdit(open.expense)} onClose={close} onSaved={saved} />
+        <ExpenseSheet tripId={tripId} base={base} nameOf={nameOf} people={forSheet} me={me} meReady={bill.people.some((p) => p.id === me && p.ready) && active.length > 1} expense={open.expense} draft={open.draft} scan={open.expense || open.draft || !scan ? undefined : scan === "locked" ? "locked" : () => setOpen({ sheet: "receipt" })} canEdit={canEdit(open.expense)} onClose={close} onSaved={saved} />
+      )}
+      {open?.sheet === "receipt" && scan && scan !== "locked" && (
+        <ReceiptSheet tripId={tripId} base={base} people={active} nameOf={nameOf} confirm={scan} onClose={close} onDone={(draft) => setOpen({ sheet: "expense", draft })} />
       )}
       {open?.sheet === "payment" && (
         <PaymentSheet tripId={tripId} base={base} nameOf={nameOf} transfer={open.transfer} payment={open.payment} canEdit={canEdit(open.payment)} onClose={close} onSaved={saved} />
       )}
       {open?.sheet === "settings" && <BillSettings tripId={tripId} base={base} nameOf={nameOf} bill={bill} owner={role === "owner"} onClose={close} onSaved={saved} />}
     </div>
+  );
+}
+
+/** Who has added everything they paid. Once all members are ready, the final amounts show. */
+function ReadyCard({
+  tripId,
+  members,
+  me,
+  owner,
+  nameOf,
+  payments,
+  onSaved,
+}: {
+  tripId: string;
+  members: Person[];
+  me: string | undefined;
+  owner: boolean;
+  nameOf: (id: string) => string;
+  payments: number;
+  onSaved: () => void;
+}) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const mine = members.find((p) => p.id === me);
+  const ready = members.filter((p) => p.ready).length;
+  const all = ready === members.length;
+  const set = (personId: string, value: boolean) =>
+    start(async () => {
+      setError(null);
+      const r = await setReady(tripId, personId, value).catch(() => ({ ok: false as const, error: "You seem to be offline. Nothing was saved." }));
+      if (r.ok) onSaved();
+      else setError(r.error);
+    });
+  return (
+    <section className="rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
+      <h2 className="flex items-center justify-between gap-2 text-sm font-extrabold">
+        {all ? "Everyone's ready" : "Ready to settle up?"}
+        <span className="rounded-full bg-lime-soft px-2 py-0.5 text-xs font-bold text-lime-text">
+          {ready} of {members.length}
+        </span>
+      </h2>
+      <p className="mt-1 text-xs text-mute">
+        {!all
+          ? "Tap ready once you've added everything you paid. When everyone is ready, Jom works out who pays whom, with the fewest payments."
+          : payments === 0
+            ? "Everything is settled."
+            : `${payments} ${payments === 1 ? "payment settles" : "payments settle"} the whole trip. Tap Settled once the money is handed over.`}
+      </p>
+      {!all && (
+        <ul className="mt-2 divide-y divide-line">
+          {members.map((p) => (
+            <li key={p.id} className="flex min-h-11 items-center gap-2 py-1 text-sm font-semibold">
+              {p.ready ? <Check className="size-4 shrink-0 text-lime-text" aria-hidden="true" /> : <Clock className="size-4 shrink-0 text-mute" aria-hidden="true" />}
+              <span className="min-w-0 flex-1 truncate">{nameOf(p.id)}</span>
+              <span className="text-xs font-medium text-mute">{p.ready ? "Ready" : "Still adding"}</span>
+              {owner && p.id !== me && !p.ready && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => set(p.id, true)}
+                  aria-label={`Mark ${nameOf(p.id)} ready`}
+                  className="h-8 shrink-0 rounded-[10px] px-2.5 text-xs font-bold text-forest ring-[1.5px] ring-line disabled:opacity-50"
+                >
+                  Mark ready
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p role="alert" className="mt-2 text-xs font-semibold text-coral-text">
+          {error}
+        </p>
+      )}
+      {mine &&
+        (mine.ready ? (
+          <button type="button" disabled={pending} onClick={() => set(mine.id, false)} className="mt-2 text-xs font-bold text-forest underline-offset-2 hover:underline disabled:opacity-50">
+            I have more to add
+          </button>
+        ) : (
+          <button type="button" disabled={pending} onClick={() => set(mine.id, true)} className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-lime text-sm font-extrabold text-forest disabled:opacity-50">
+            {pending ? <Spinner className="size-4" /> : <Check className="size-4" />} I&apos;m ready
+          </button>
+        ))}
+    </section>
   );
 }
 

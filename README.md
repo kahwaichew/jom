@@ -97,7 +97,9 @@ Both are off until you turn them on, and both are free at Jom's size. See [ADR 0
 
 ## Split bill
 
-The Budget tab needs `supabase/migrations/20261226000000_split_bill.sql` (run it in the Supabase SQL Editor). No keys: daily exchange rates come from ExchangeRate-API's free open endpoint, which asks for the credit link shown on the tab. See [ADR 0028](docs/adr/0028-split-bill.md).
+The Budget tab needs `supabase/migrations/20261226000000_split_bill.sql`, then `20261227000000_bill_ready_and_percent.sql` (run them in the Supabase SQL Editor, in that order). No keys: daily exchange rates come from ExchangeRate-API's free open endpoint, which asks for the credit link shown on the tab. See [ADR 0028](docs/adr/0028-split-bill.md).
+
+Receipt scanning uses `ANTHROPIC_API_KEY` and is open to [test accounts](#test-accounts-no-monthly-limit) only until there is a paid plan; free accounts see it locked. To try the screens without a key, set `JOM_DEMO_RECEIPT=1`. See [ADR 0029](docs/adr/0029-ready-to-settle-and-receipt-scan.md).
 
 ## Phone notifications (optional)
 

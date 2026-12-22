@@ -60,12 +60,19 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-80 | In a group trip, open Budget and add a dinner you paid, split equally. | The total goes up; friends see it within a few seconds and see what they owe you. | must |
 | UAT-81 | Add an expense split by exact amounts that don't add up yet. | It says how much is left to split, and Save stays off until it adds up. | must |
 | UAT-82 | Add an expense in another currency. | Today's rate fills in and can be changed; the list shows both amounts. | must |
-| UAT-83 | Tap Settle on what you owe, then Mark as paid. | You're all settled up on every phone. The trip total doesn't change. | must |
+| UAT-83 | Once everyone is ready, tap Settled on what you owe, then Mark as settled. | You're all settled up on every phone. The trip total doesn't change. If the other person marks it too, it isn't counted twice. | must |
 | UAT-84 | (Member) Open an expense someone else added. | You can see the split but not change or delete it. The owner can. | must |
 | UAT-85 | Add someone who doesn't use Jom, then split an expense with them. | They appear in the split and in who owes whom. You can't remove them while they're on an expense. | should |
 | UAT-86 | (Owner) Change the currency under People and currency, before and after recording a payment. | Before: everything converts. After: the currency is fixed. | should |
 | UAT-87 | Have a member with expenses leave the trip. | Their expenses stay, marked "(left)", and balances don't change. | should |
 | UAT-88 | Turn on airplane mode, open Budget on a trip you've opened before, then try to add an expense. | The bill still shows. Saving says you seem to be offline and nothing was saved. | should |
+| UAT-89 | Add an expense someone else paid, split by percentage, leaving one person out. | "Paid by" and "split" read as one line. Save stays off until the percentages make 100%. | must |
+| UAT-90 | Each member taps I'm ready after adding what they paid. | Before the last one: only "So far you owe". After: the final amounts, with as few payments as possible. | must |
+| UAT-91 | After tapping ready, add one more expense. | Your ready is taken back, and the final amounts wait for you again. | must |
+| UAT-92 | (Owner) Mark a member ready who has stopped answering. | They show as ready. Other members can't do this for them. | should |
+| UAT-93 | (Test account) Scan a real restaurant receipt and tick who had what. | The cost (1 AI edit) shows first. Items, service and total match the paper, or it says they don't. Each share is right. | must |
+| UAT-94 | (Test account) Scan a photo that isn't a receipt. | It says nothing could be read, and the AI edit is given back. | should |
+| UAT-95 | (Free account) Open Add expense. | Scan a receipt is locked and says it's coming with Jom Plus. | should |
 
 ## AI edits
 | ID | Goal given to the tester | Acceptance criteria | Priority |
