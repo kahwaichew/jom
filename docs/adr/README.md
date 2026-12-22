@@ -33,3 +33,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0026](0026-polls-in-group-chat.md) | Polls in the group chat; the owner applies results as AI edits | Accepted |
 | [0027](0027-web-push-notifications.md) | Phone notifications with standard web push (VAPID), for new polls and @mentions | Accepted |
 | [0028](0028-split-bill.md) | Split bill: whole minor units, saved rates, fewest payments | Accepted |
+| [0029](0029-ready-to-settle-and-receipt-scan.md) | Settle once everyone is ready; receipts read by Claude, split by code | Accepted |

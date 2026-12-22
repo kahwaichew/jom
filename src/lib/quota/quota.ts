@@ -3,7 +3,7 @@
  * The UI shows this text on a confirm sheet before anything runs (Chew's rule:
  * no AI spend without an explicit tap).
  */
-export type AiAction = "generate_plan" | "edit_plan" | "add_stay" | "replan_day" | "add_links";
+export type AiAction = "generate_plan" | "edit_plan" | "add_stay" | "replan_day" | "add_links" | "scan_receipt";
 export type Meter = "plans" | "aiEdits";
 
 export const ACTION_METER: Record<AiAction, Meter> = {
@@ -12,6 +12,7 @@ export const ACTION_METER: Record<AiAction, Meter> = {
   add_stay: "aiEdits",
   replan_day: "aiEdits",
   add_links: "aiEdits",
+  scan_receipt: "aiEdits",
 };
 
 export const ACTION_LABEL: Record<AiAction, string> = {
@@ -20,6 +21,7 @@ export const ACTION_LABEL: Record<AiAction, string> = {
   add_stay: "Add your hotel",
   replan_day: "Replan this day",
   add_links: "Add saved links to this trip",
+  scan_receipt: "Scan a receipt",
 };
 
 /**
@@ -53,6 +55,8 @@ export async function refundUnits(store: QuotaStore, userId: string, ref: string
 
 /** "tester": an account with limits set by hand in `quota_overrides`, for testing. */
 export type Tier = "free" | "plus" | "trip_pass" | "tester";
+/** Receipt scanning is for paid plans (Chew, Dec 22). None is on sale yet, so today that means test accounts. */
+export const canScanReceipts = (tier: Tier) => tier !== "free";
 /** Longest trip each tier can plan (Chew: free plan up to 8 days, Dec 16). */
 export const MAX_TRIP_DAYS: Record<Tier, number> = { free: 8, plus: 21, trip_pass: 21, tester: 21 };
 

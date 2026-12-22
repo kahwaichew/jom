@@ -1,5 +1,5 @@
 import { allocate, convert } from "./money";
-import type { Bill, Category, Expense } from "./types";
+import type { Bill, Category, Expense, Person } from "./types";
 
 export type Transfer = { from: string; to: string; amount: number };
 
@@ -83,6 +83,9 @@ function greedy(people: [string, number][]): Transfer[] {
     to.left -= amount;
   }
 }
+
+/** Members who still have expenses to add. Guests can't tap Ready, so nobody waits for them. */
+export const notReady = (people: Person[]) => people.filter((p) => p.userId && !p.removed && !p.ready);
 
 /** Everything the Budget tab shows. Payments move balances but are not spending. */
 export function summarise(bill: Bill, base: string) {

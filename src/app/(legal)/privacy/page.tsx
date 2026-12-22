@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Shared expenses:</strong> in a trip&apos;s Budget tab, what was paid, by whom and for whom, and the names of people you add who don&apos;t
-          use Jom. Everyone in the trip can see them. Jom never handles payments or bank details.
+          use Jom. Everyone in the trip can see them. Jom never handles payments or bank details. Receipt photos you scan are read once and not kept.
         </li>
         <li>
           <strong>Your saved places:</strong> places you import, a short tip, and the link to the post if you give one. Screenshots you upload are read once to
@@ -60,7 +60,7 @@ export default function PrivacyPage() {
           <strong>Vercel</strong> hosts the app.
         </li>
         <li>
-          <strong>Anthropic (Claude)</strong> writes and edits plans and reads posts you import. It receives your trip preferences and the text or screenshots
+          <strong>Anthropic (Claude)</strong> writes and edits plans and reads posts you import and receipts you scan. It receives your trip preferences and the text or photos
           you give it, not your email. Anthropic does not train its models on this data.
         </li>
         <li>

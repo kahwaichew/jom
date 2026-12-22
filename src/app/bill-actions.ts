@@ -75,3 +75,11 @@ export async function removeGuest(tripId: string, personId: string): Promise<Res
     return { ok: true };
   });
 }
+
+/** "I've added everything": yourself, or anyone in the trip when you own it. */
+export async function setReady(tripId: string, personId: string, ready: boolean): Promise<Result> {
+  return asMember("bill-ready", tripId, async (bills, userId) => {
+    await bills.setReady(tripId, personId, ready === true, userId);
+    return { ok: true };
+  });
+}

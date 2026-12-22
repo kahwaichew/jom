@@ -67,6 +67,16 @@ export function parseMoney(text: string, currency: string): number | null {
   return minor <= MAX_AMOUNT ? minor : null;
 }
 
+/** Reads "33.33" or "50%" into hundredths of a percent, or null. */
+export function parsePercent(text: string): number | null {
+  const m = /^(\d{1,3})(?:[.,](\d{1,2}))?%?$/.exec(text.trim());
+  const n = m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
+  return n !== null && n <= 10_000 ? n : null;
+}
+
+/** 3333 -> "33.33", 5000 -> "50". */
+export const formatPercent = (hundredths: number) => String(hundredths / 100);
+
 /** Mirrors the check on expenses.amount. */
 export const MAX_AMOUNT = 1_000_000_000_000;
 

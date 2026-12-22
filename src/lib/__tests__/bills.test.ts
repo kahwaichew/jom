@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { balances, inBase, settleUp, summarise } from "@/lib/bills/balances";
-import { allocate, convert, CURRENCIES, currencyOf, formatMoney, isCurrency, parseMoney, toInput } from "@/lib/bills/money";
+import { balances, inBase, notReady, settleUp, summarise } from "@/lib/bills/balances";
+import { allocate, convert, CURRENCIES, currencyOf, formatMoney, isCurrency, parseMoney, parsePercent, toInput } from "@/lib/bills/money";
+import { splitReceipt, toScanned, type ReceiptLine } from "@/lib/bills/receipt";
+import { AnthropicReceiptReader, DemoReceiptReader, getReceiptReader } from "@/lib/llm/receipt-reader";
+import { canScanReceipts } from "@/lib/quota/quota";
 import { exchangeRate } from "@/lib/bills/rates";
 import { MemoryBillStore, rowToExpense } from "@/lib/bills/store";
+import { buildShares, percentInputs } from "@/lib/bills/split";
 import { type Expense, ExpenseInput } from "@/lib/bills/types";
 
 const exp = (paidBy: string, amount: number, shares: Record<string, number>, over: Partial<Expense> = {}): Expense => ({
@@ -97,6 +101,26 @@ describe("balances", () => {
   });
 });
 
+describe("splitting", () => {
+  it("equal: only the people ticked, down to the last cent", () => {
+    expect(buildShares("equal", 100, "SGD", ["c", "a", "b"], {})).toEqual({ gap: 0, shares: [{ personId: "a", amount: 34 }, { personId: "b", amount: 33 }, { personId: "c", amount: 33 }] });
+    expect(buildShares("equal", 100, "SGD", [], {}).shares).toEqual([]);
+  });
+  it("percent: starts even, adds up to 100%, and says what's left", () => {
+    const even = percentInputs(["a", "b", "c"]);
+    expect(even).toEqual({ a: "33.34", b: "33.33", c: "33.33" });
+    const three = buildShares("percent", 1000, "SGD", ["a", "b", "c"], even);
+    expect(three.gap).toBe(0);
+    expect(three.shares.reduce((x, s) => x + s.amount, 0)).toBe(1000);
+    expect(buildShares("percent", 1000, "SGD", ["a", "b"], { a: "60", b: "30,5" })).toMatchObject({ gap: 950, shares: [{ amount: 600, percent: 6000 }, { amount: 305, percent: 3050 }] });
+    expect(buildShares("percent", 1000, "SGD", ["a"], { a: "abc" }).gap).toBeNull();
+    expect([parsePercent("50%"), parsePercent("100"), parsePercent("100.01"), parsePercent("33.333")]).toEqual([5000, 10000, null, null]);
+  });
+  it("exact: ignores people who are unticked or left at zero", () => {
+    expect(buildShares("exact", 1000, "SGD", ["a", "b"], { a: "7", b: "", c: "3" })).toEqual({ gap: 300, shares: [{ personId: "a", amount: 700 }] });
+  });
+});
+
 describe("expense input", () => {
   const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
   const ok = { id: crypto.randomUUID(), title: "Dinner", amount: 100, currency: "CNY", base: "CNY", rate: 1, paidBy: a, spentOn: "2027-03-14", shares: [{ personId: a, amount: 50 }, { personId: b, amount: 50 }] };
@@ -107,6 +131,8 @@ describe("expense input", () => {
     expect(ExpenseInput.safeParse({ ...ok, rate: 2 }).success).toBe(false);
     expect(ExpenseInput.safeParse({ ...ok, currency: "XXX" }).success).toBe(false);
     expect(ExpenseInput.safeParse({ ...ok, kind: "payment", shares: [{ personId: a, amount: 100 }] }).success).toBe(false);
+    expect(ExpenseInput.safeParse({ ...ok, split: "percent" }).success).toBe(false);
+    expect(ExpenseInput.safeParse({ ...ok, split: "percent", shares: ok.shares.map((s) => ({ ...s, percent: 5000 })) }).success).toBe(true);
   });
 });
 
@@ -136,8 +162,29 @@ describe("demo bill store", () => {
     await store.setCurrency("t", "CNY", "SGD", 0.19, "owner");
     expect((await store.get("t"))!.expenses[0].rate).toBe(0.19);
     await expect(store.save("t", { ...dinner, id: crypto.randomUUID() }, "mei")).rejects.toMatchObject({ code: "bill_currency_changed" });
+    for (const u of ["owner", "mei", "alex"]) await store.setReady("t", pid(u), true, "owner");
     await store.save("t", { ...dinner, id: crypto.randomUUID(), kind: "payment", currency: "SGD", base: "SGD", paidBy: pid("alex"), shares: [{ personId: pid("mei"), amount: 100 }] }, "alex");
     await expect(store.setCurrency("t", "SGD", "CNY", 5, "owner")).rejects.toMatchObject({ code: "bill_settling" });
+  });
+  it("payments wait until every member is ready, and changing the bill takes yours back", async () => {
+    const { store, dinner, pid } = await setup();
+    await store.save("t", dinner, "mei");
+    const pay = { ...dinner, id: crypto.randomUUID(), kind: "payment" as const, paidBy: pid("alex"), shares: [{ personId: pid("mei"), amount: 100 }] };
+    const waiting = async () => notReady((await store.get("t"))!.people).map((p) => p.name);
+    await store.addGuest("t", "Grandma", "mei");
+    await expect(store.save("t", pay, "alex")).rejects.toMatchObject({ code: "not_everyone_ready" });
+    await store.setReady("t", pid("alex"), true, "alex");
+    await store.setReady("t", pid("mei"), true, "mei");
+    await expect(store.setReady("t", pid("owner"), true, "mei")).rejects.toMatchObject({ code: "ready_not_yours" });
+    expect(await waiting()).toEqual(["Chew"]);
+    await store.setReady("t", pid("owner"), true, "owner");
+    await store.save("t", pay, "alex");
+    expect(await waiting()).toEqual([]);
+    // Mei taps Settled for the same money.
+    await expect(store.save("t", { ...pay, id: crypto.randomUUID() }, "mei")).rejects.toMatchObject({ code: "already_settled" });
+    await expect(store.save("t", { ...pay, id: crypto.randomUUID() }, "alex")).rejects.toMatchObject({ code: "already_settled" });
+    await store.save("t", { ...dinner, id: crypto.randomUUID() }, "mei");
+    expect(await waiting()).toEqual(["Mei"]);
   });
   it("someone who leaves stays on the bill; guests go only when unused", async () => {
     const { store, members, dinner } = await setup();
@@ -174,5 +221,44 @@ describe("rows and rates", () => {
     expect(calls).toEqual(["SGD"]);
     expect(await exchangeRate("SGD", "IDR", fake)).toBe(12500);
     expect(await exchangeRate("SGD", "THB", fake)).toBeNull();
+  });
+});
+
+describe("receipts", () => {
+  const line = (amount: string, who: string[] = [], extra = false): ReceiptLine => ({ id: 0, name: "x", original: "", amount, extra, who });
+  const sum = (r: ReturnType<typeof splitReceipt>) => r!.shares.reduce((x, s) => x + s.amount, 0);
+  it("each pays for what they had, and service follows in proportion", () => {
+    const r = splitReceipt([line("60", ["a"]), line("30", ["b"]), line("10"), line("10", [], true)], ["a", "b"], "SGD");
+    expect(r).toEqual({ amount: 11000, shares: [{ personId: "a", amount: 7150 }, { personId: "b", amount: 3850 }] });
+  });
+  it("discounts reduce shares in proportion, and odd cents still add up", () => {
+    const r = splitReceipt([line("10", ["a", "b", "c"]), line("0.01", ["c"]), line("-3.33", [], true)], ["a", "b", "c"], "SGD");
+    expect(r!.amount).toBe(668);
+    expect(sum(r)).toBe(668);
+    // A full discount leaves nothing to split.
+    expect(splitReceipt([line("10"), line("-10", [], true)], ["a"], "SGD")).toBeNull();
+  });
+  it("waits for readable prices, and leaves out people who had nothing", () => {
+    expect(splitReceipt([line("abc")], ["a"], "SGD")).toBeNull();
+    expect(splitReceipt([line("1200")], [], "JPY")).toBeNull();
+    expect(splitReceipt([line("1200", ["a"])], ["a", "b"], "JPY")!.shares).toEqual([{ personId: "a", amount: 1200 }]);
+  });
+  it("drops currencies and dates it can't trust", async () => {
+    const { output } = await new DemoReceiptReader().read();
+    expect(toScanned(output)).toMatchObject({ currency: "CNY", date: "2027-03-15" });
+    expect(toScanned({ ...output, currency: "??", date: "2027-13-40" })).toMatchObject({ currency: null, date: null });
+    const r = splitReceipt(toScanned(output).lines, ["a", "b", "c"], "CNY");
+    expect(r!.amount).toBe(33000);
+  });
+  it("sends the photos to Haiku and reports the cost; stays off without a key", async () => {
+    const { output } = await new DemoReceiptReader().read();
+    const stream = vi.fn(() => ({ finalMessage: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(output) }], usage: { input_tokens: 3000, output_tokens: 1000 } }) }));
+    const reader = new AnthropicReceiptReader("k", undefined, { messages: { stream } } as never);
+    const r = await reader.read([{ mediaType: "image/jpeg", base64: "AA==" }]);
+    expect(r.output.items).toHaveLength(4);
+    expect(r.usage.costUsd).toBeCloseTo(0.0008);
+    expect(stream).toHaveBeenCalledWith(expect.objectContaining({ model: "claude-haiku-5-5" }));
+    expect(getReceiptReader({})).toBeNull();
+    expect([canScanReceipts("free"), canScanReceipts("tester"), canScanReceipts("plus")]).toEqual([false, true, true]);
   });
 });
