@@ -30,6 +30,16 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-21 | See today's stops on the map and open one in your maps app. | The map shows the day's stops in order; the stop opens in Google Maps, Amap or NAVER, as fits the country. | should |
 | UAT-22 | Turn on airplane mode and open your plan. | The opened plan shows offline with an offline pill; plans never opened show the offline page. | should |
 
+## Groups and invites
+| ID | Goal given to the tester | Acceptance criteria | Priority |
+|---|---|---|---|
+| UAT-60 | (Owner) Invite a friend to your trip and send them the link. | Invite friends gives a link with Copy and Share; it says how long it works and the 8-person limit. | must |
+| UAT-61 | (Friend, signed out) Open the invite link. | Sign-in says you were invited; after sign-in you land on the trip preview with the owner's name and dates, then Join opens the plan. | must |
+| UAT-62 | (Friend) Look around the trip you joined. | Plan, Map and Where to stay open; no Ask Jom, stop menu or Undo; the page says only the owner can change the plan; the trip is in your trips list as "Owner's trip". | must |
+| UAT-63 | (Owner) Make a new link, then the friend tries the old one. | The old link says it doesn't work; the new one works. | should |
+| UAT-64 | (Owner) Remove a member; (another member) Leave the trip. | Each asks first; afterwards the trip disappears from their list and opening its address shows "not found". | must |
+| UAT-65 | Change your name on Me, then look at the trip group. | Trip mates see the new name; nobody sees anyone's email. | should |
+
 ## AI edits
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|

@@ -10,7 +10,9 @@ import { loadCityPools } from "@/lib/spots/load";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
-import { requestStores } from "@/lib/store";
+import { groupStore, requestStores } from "@/lib/store";
+import { AvatarStack } from "@/components/trip/TripGroup";
+import type { Member } from "@/lib/groups/types";
 import { WarmTrips } from "@/components/pwa/WarmTrips";
 import { InstallBanner } from "@/components/pwa/install-ui";
 
@@ -30,11 +32,9 @@ export default function TripsPage() {
 async function TripList() {
   const userId = await currentUserId();
   // Failed trips are not shown: their plan was refunded and they hold nothing to open.
-  const trips = userId
-    ? (await (await requestStores()).trips.listByOwner(userId)).filter(
-        (t) => t.status !== "failed",
-      )
-    : [];
+  const { trips, members } = userId ? await visibleTrips(userId) : { trips: [], members: new Map<string, Member[]>() };
+  const groupOf = (id: string) => members.get(id) ?? [];
+  const roleOf = (t: (typeof trips)[number]): "owner" | "member" => (t.ownerId === userId ? "owner" : "member");
 
   if (trips.length === 0) {
     return (
@@ -74,6 +74,7 @@ async function TripList() {
       <div className="relative">
         <TripMenu
           tripId={next.id}
+          role={roleOf(next)}
           title={next.plan?.title ?? next.preferences.city}
           className="absolute right-3 top-3"
         />
@@ -103,6 +104,7 @@ async function TripList() {
                 {dateRange(next.preferences.startDate, next.preferences.days)} ·{" "}
                 {travellers(next.preferences)}
               </p>
+              <GroupLine members={groupOf(next.id)} mine={roleOf(next) === "owner"} />
             </div>
             <StatusPill status={next.status} />
           </div>
@@ -118,6 +120,7 @@ async function TripList() {
             <li key={t.id} className="relative">
               <TripMenu
                 tripId={t.id}
+                role={roleOf(t)}
                 title={`${t.preferences.city}, ${t.preferences.days} days`}
                 className="absolute right-3 top-1/2 -translate-y-1/2"
               />
@@ -138,6 +141,7 @@ async function TripList() {
                   <p className="text-xs text-mute">
                     {dateRange(t.preferences.startDate, t.preferences.days)}
                   </p>
+                  <GroupLine members={groupOf(t.id)} mine={roleOf(t) === "owner"} />
                 </div>
                 {t.status !== "ready" && <StatusPill status={t.status} />}
               </Link>
@@ -172,4 +176,36 @@ function StatusPill({ status }: { status: string }) {
       </span>
     );
   return <ChevronRight className="size-5 text-mute" />;
+}
+
+/**
+ * Trips the viewer owns plus ones they joined, newest first, with who's in each.
+ * If groups aren't set up yet (migration 20261222), this is just the owner's trips.
+ */
+async function visibleTrips(userId: string) {
+  const { trips: repo } = await requestStores();
+  const groups = await groupStore();
+  const sharedIds = await groups.sharedTripIds(userId).catch(() => []);
+  const own = await repo.listByOwner(userId);
+  const shared = (await Promise.all(sharedIds.map((id) => repo.get(id).catch(() => null)))).filter((t) => t !== null);
+  // Failed trips are not shown: their plan was refunded and they hold nothing to open.
+  const trips = [...own, ...shared].filter((t) => t.status !== "failed").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const members = new Map<string, Member[]>(
+    await Promise.all(trips.map(async (t) => [t.id, await groups.members(t.id).catch(() => [])] as const)),
+  );
+  return { trips, members };
+}
+
+/** "With Mei and Alex" on your trips; "Mei's trip" on ones you joined. */
+function GroupLine({ members, mine }: { members: Member[]; mine: boolean }) {
+  if (members.length < 2) return null;
+  const owner = members.find((m) => m.role === "owner");
+  const others = members.filter((m) => m.role !== "owner").map((m) => m.name);
+  const text = mine ? `With ${others.length > 2 ? `${others.slice(0, 2).join(", ")} and ${others.length - 2} more` : others.join(" and ")}` : `${owner?.name ?? "A friend"}'s trip`;
+  return (
+    <span className="mt-1 flex items-center gap-2 text-xs font-semibold text-mute">
+      <AvatarStack members={members} max={3} />
+      <span className="truncate">{text}</span>
+    </span>
+  );
 }

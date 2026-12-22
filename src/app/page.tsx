@@ -58,6 +58,7 @@ async function Panel({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const params = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
   const deleted = one(params.deleted) === "1";
+  const next = safeNext(one(params.next));
   return (
     <>
     {deleted && (
@@ -65,8 +66,13 @@ async function Panel({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
         Your account and everything in it was deleted. Thanks for trying Jom.
       </p>
     )}
+    {next.startsWith("/join/") && (
+      <p role="status" className="mb-4 rounded-2xl bg-white/60 px-4 py-3 text-center text-sm font-semibold text-forest">
+        You&apos;ve been invited to a trip. Sign in and you&apos;ll go straight to it.
+      </p>
+    )}
     <SignInPanel
-      next={safeNext(one(params.next))}
+      next={next}
       error={one(params.error)}
       providers={OAUTH_PROVIDERS}
       emailLink={EMAIL_LINK_ENABLED}
