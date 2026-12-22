@@ -16,12 +16,13 @@ export const maxDuration = 300;
 
 export default function NewTripPage() {
   return (
-    <>
+    // One centred column, so the title lines up with the cards and every step below it.
+    <div className="mx-auto max-w-2xl lg:max-w-4xl">
       <PageHeader eyebrow="Paste a plan, or start from scratch." title="Plan a trip" />
-      <Suspense fallback={<div className="mt-6 grid gap-5 lg:grid-cols-2"><CardSkeleton media={false} /><CardSkeleton media={false} /></div>}>
+      <Suspense fallback={<div className="mt-4 grid gap-4 md:grid-cols-2"><CardSkeleton media={false} /><CardSkeleton media={false} /></div>}>
         <FormWithQuota />
       </Suspense>
-    </>
+    </div>
   );
 }
 

@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import type { Trip } from "@/lib/domain/schemas";
 import { dateRange, travellers } from "@/lib/format";
 
-export function TripHeader({ trip, backHref = "/trips" }: { trip: Trip; backHref?: string }) {
+/** `group` (faces and Invite) sits at the far right of the back button row on wide screens, and under the title on phones. */
+export function TripHeader({ trip, backHref = "/trips", group }: { trip: Trip; backHref?: string; group?: ReactNode }) {
   const p = trip.preferences;
   return (
-    <header className="flex items-center gap-3">
+    <header className="flex flex-wrap items-center gap-3 md:flex-nowrap">
       <Link href={backHref} aria-label="Back" className="grid size-10 shrink-0 place-items-center rounded-full bg-card shadow-[0_0_0_1px_var(--color-line)]">
         <ChevronLeft className="size-5" />
       </Link>
@@ -17,6 +19,7 @@ export function TripHeader({ trip, backHref = "/trips" }: { trip: Trip; backHref
         </p>
       </div>
       <span className="size-10 shrink-0 md:hidden" aria-hidden="true" />
+      {group}
     </header>
   );
 }

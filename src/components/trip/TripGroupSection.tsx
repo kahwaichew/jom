@@ -2,7 +2,7 @@ import type { Role } from "@/lib/groups/types";
 import { groupStore } from "@/lib/store";
 import { TripGroup } from "./TripGroup";
 
-/** Loads who's in the trip for the faces and group sheet under the trip title. */
+/** Loads who's in the trip for the faces and group sheet in the trip header. */
 export async function TripGroupSection({ tripId, role, viewerId }: { tripId: string; role: Role; viewerId: string }) {
   const groups = await groupStore();
   const log = (e: unknown) => console.error("[trip-group]", e instanceof Error ? e.message : e);

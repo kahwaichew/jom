@@ -52,8 +52,7 @@ async function TripChat({ params }: { params: PageProps<"/trips/[id]/chat">["par
 
   return (
     <>
-      <TripHeader trip={trip} />
-      <TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />
+      <TripHeader trip={trip} group={<TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />} />
       <TripTabs tripId={trip.id} active="chat" />
       {members.length > 1 && <NotificationsPrompt />}
       <ChatRoom
