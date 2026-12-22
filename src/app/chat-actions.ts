@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { signInUrl } from "@/lib/auth/next-path";
 import { type ChatMessage, NewMessage } from "@/lib/groups/chat";
+import { notifyMentions } from "@/lib/notify/group";
 import { reportError } from "@/lib/observability/report";
 import { currentUserId } from "@/lib/session/user";
 import { chatStore, groupStore } from "@/lib/store";
@@ -28,11 +29,14 @@ export async function sendMessage(tripId: string, input: unknown): Promise<Resul
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check your message." };
   const userId = await member(tripId);
   if (!userId) return { ok: false, error: "You're not in this trip any more." };
+  let message: ChatMessage;
   try {
-    return { ok: true, message: await (await chatStore()).send(tripId, userId, parsed.data) };
+    message = await (await chatStore()).send(tripId, userId, parsed.data);
   } catch (e) {
     return failed("chat-send", e);
   }
+  if (parsed.data.kind === "text") await notifyMentions(tripId, userId, parsed.data.body).catch(() => undefined);
+  return { ok: true, message };
 }
 
 export async function deleteMessage(tripId: string, messageId: string): Promise<Result> {

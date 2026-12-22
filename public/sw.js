@@ -179,3 +179,42 @@ async function trim(name, max) {
   const keys = await cache.keys();
   for (const key of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(key);
 }
+
+/*
+ * Notifications (ADR 0027): new polls and @mentions in a trip's chat.
+ * The payload is JSON { title, body, url, tag } from src/lib/notify/push.ts.
+ * Tapping one focuses an open Jom window on that page, or opens one.
+ */
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/trips";
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Jom", {
+      body: data.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: data.tag || undefined,
+      renotify: Boolean(data.tag),
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/trips", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const same = windows.find((w) => w.url === url);
+      if (same) return same.focus();
+      const any = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (any && "navigate" in any) return any.navigate(url).then((w) => (w || any).focus());
+      return self.clients.openWindow(url);
+    }),
+  );
+});

@@ -48,6 +48,10 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-72 | (Member) On a plan stop, tap ⋯ then Ask the group. | A "Keep X on Day N?" poll with Keep / Swap / Drop opens in the chat, free. | must |
 | UAT-73 | (Owner) Close a stop poll where Drop won, then apply it. | The button names the stop and day; the cost sheet shows 1 AI edit; the Plan tab shows the preview without that stop. Members never see the button. | must |
 | UAT-74 | Close a poll that ended in a tie. | It says it's a tie and offers no button. | should |
+| UAT-75 | Turn on notifications on Me, then tap Send a test. | Your phone asks once for permission; the test notification arrives within a minute. On iPhone, Me asks you to add Jom to the Home Screen first. | must |
+| UAT-76 | Ask a friend to start a poll in your group trip while Jom is closed. | You get "New poll" with their question; tapping it opens that trip's chat. | must |
+| UAT-77 | Have a friend write "@YourName" in the trip chat. Type "@" yourself too. | Only you get "mentioned you"; typing "@" suggests the trip's names. | should |
+| UAT-78 | Turn notifications off on Me, then have a friend start a poll. | Nothing arrives on that device. | should |
 
 ## AI edits
 | ID | Goal given to the tester | Acceptance criteria | Priority |

@@ -31,3 +31,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0024](0024-trip-groups-and-invites.md) | Trip groups: invite links, members read, the owner changes the plan | Accepted |
 | [0025](0025-group-chat-realtime.md) | Group chat per trip on Supabase Realtime | Accepted |
 | [0026](0026-polls-in-group-chat.md) | Polls in the group chat; the owner applies results as AI edits | Accepted |
+| [0027](0027-web-push-notifications.md) | Phone notifications with standard web push (VAPID), for new polls and @mentions | Accepted |

@@ -10,6 +10,7 @@ import { memorySavedStore, type SavedStore, SupabaseSavedStore } from "@/lib/sav
 import { type GroupStore, MemoryGroupStore, SupabaseGroupStore } from "@/lib/groups/store";
 import { type ChatStore, MemoryChatStore, SupabaseChatStore } from "@/lib/groups/chat";
 import { MemoryPollStore, type PollStore, SupabasePollStore } from "@/lib/groups/polls";
+import { type PushStore, pushStoreFor } from "@/lib/notify/push";
 
 export type Stores = { trips: TripRepository; quota: QuotaStore };
 
@@ -89,4 +90,9 @@ export function memoryPollStore(): MemoryPollStore {
 export async function pollStore(): Promise<PollStore> {
   if (!isSupabaseEnabled()) return memoryPollStore();
   return new SupabasePollStore(await createRequestClient());
+}
+
+/** Devices with notifications on (own rows as the user; trip mates' with the secret key, to send). */
+export async function pushStore(): Promise<PushStore> {
+  return pushStoreFor(createRequestClient);
 }

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { signInUrl } from "@/lib/auth/next-path";
 import { NewPoll, type Poll, POLL_MESSAGES, PollError } from "@/lib/groups/polls";
+import { notifyPoll } from "@/lib/notify/group";
 import { reportError } from "@/lib/observability/report";
 import { currentUserId } from "@/lib/session/user";
 import { groupStore, pollStore, requestStores } from "@/lib/store";
@@ -30,11 +31,14 @@ export async function createPoll(tripId: string, input: unknown): Promise<Result
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the poll." };
   const userId = await member(tripId);
   if (!userId) return NOT_MEMBER;
+  let pollId: string;
   try {
-    return { ok: true, pollId: await (await pollStore()).create(tripId, parsed.data, userId) };
+    pollId = await (await pollStore()).create(tripId, parsed.data, userId);
   } catch (e) {
     return failed("poll-create", e);
   }
+  await notifyPoll(tripId, userId, parsed.data.question).catch(() => undefined);
+  return { ok: true, pollId };
 }
 
 /**
@@ -48,11 +52,12 @@ export async function askGroupAboutStop(tripId: string, stopId: string): Promise
   const day = trip?.plan?.days.find((d) => d.stops.some((s) => s.id === stopId));
   const stop = day?.stops.find((s) => s.id === stopId);
   if (!day || !stop) return { ok: false, error: "That stop isn't in the plan any more." };
+  const question = `Keep ${stop.place.name} on Day ${day.day}?`.slice(0, 140);
   try {
     await (await pollStore()).create(
       tripId,
       NewPoll.parse({
-        question: `Keep ${stop.place.name} on Day ${day.day}?`.slice(0, 140),
+        question,
         options: [
           { label: "Keep it", action: "keep" },
           { label: "Swap it for something else", action: "replace" },
@@ -66,6 +71,7 @@ export async function askGroupAboutStop(tripId: string, stopId: string): Promise
   } catch (e) {
     return failed("poll-ask-group", e);
   }
+  await notifyPoll(tripId, userId, question).catch(() => undefined);
   redirect(`/trips/${tripId}/chat`);
 }
 
