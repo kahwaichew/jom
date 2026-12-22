@@ -4,7 +4,7 @@
  */
 
 /** Must match PAGES in public/sw.js. */
-export const PAGES_CACHE = "jom-pages-v1";
+export const PAGES_CACHE = "jom-pages-v2";
 
 /** Remove every saved trip page from this device (sign-out, account deletion). */
 export async function clearOfflineCopies(): Promise<void> {

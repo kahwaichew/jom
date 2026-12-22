@@ -36,6 +36,7 @@ flowchart LR
 | Booking | `src/lib/booking` | Hotel and ticket deep links per partner and country |
 | Quota | `src/lib/quota` | AI actions, limits, confirm copy, reserve and refund |
 | Jobs | `src/lib/jobs` | Queue port; plan, edit and city-pool jobs; Inngest functions (`/api/inngest`, ADR 0019) |
+| Bills | `src/lib/bills` | Split bill: money as minor units, balances and fewest payments, exchange rates, store (ADR 0028) |
 | Store | `src/lib/store` | Trip repository port and adapters |
 
 ## The planning agent (ADR 0021)
