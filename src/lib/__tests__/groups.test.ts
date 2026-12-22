@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Trip } from "@/lib/domain/schemas";
-import { cleanName, MemoryGroupStore, SupabaseGroupStore } from "@/lib/groups/store";
+import { cleanName, type GroupStore, MemoryGroupStore, SupabaseGroupStore } from "@/lib/groups/store";
 import { GroupError, MAX_MEMBERS } from "@/lib/groups/types";
 
 const trip = {
@@ -56,7 +56,7 @@ describe("trip groups (demo store)", () => {
 
 describe("trip groups (Supabase store)", () => {
   const withRpc = (result: { data: unknown; error: { code?: string; message: string } | null }) =>
-    new SupabaseGroupStore({ rpc: async () => result } as unknown as SupabaseClient);
+    new SupabaseGroupStore({ rpc: async () => result } as unknown as SupabaseClient) as GroupStore;
 
   it("turns database join errors into GroupError codes", async () => {
     await expect(withRpc({ data: null, error: { code: "P0001", message: "trip_full" } }).join("t", "u")).rejects.toMatchObject({ code: "trip_full" });
@@ -72,8 +72,8 @@ describe("trip groups (Supabase store)", () => {
     const p = await withRpc({
       data: [{ trip_id: "t1", title: "Shanghai", city: "Shanghai", start_date: "2027-03-14", days: 5, owner_name: "Chew", member_names: ["Chew"], member_count: 1, status: "ok" }],
       error: null,
-    }).preview("tok");
+    }).preview("tok", "u");
     expect(p).toMatchObject({ tripId: "t1", ownerName: "Chew", memberCount: 1, status: "ok" });
-    expect(await withRpc({ data: [], error: null }).preview("tok")).toBeNull();
+    expect(await withRpc({ data: [], error: null }).preview("tok", "u")).toBeNull();
   });
 });

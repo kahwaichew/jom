@@ -24,12 +24,12 @@ export function TripHeader({ trip, backHref = "/trips" }: { trip: Trip; backHref
 const TABS = [
   { key: "plan", label: "Plan", href: (id: string) => `/trips/${id}` },
   { key: "map", label: "Map", href: (id: string) => `/trips/${id}/map` },
-  { key: "chat", label: "Chat", soon: "Group chat arrives in phase 2" },
+  { key: "chat", label: "Chat", href: (id: string) => `/trips/${id}/chat` },
   { key: "budget", label: "Budget", soon: "Split bill arrives in phase 3" },
   { key: "guide", label: "Guide", soon: "PDF guide arrives in phase 4" },
 ] as const;
 
-export function TripTabs({ tripId, active }: { tripId: string; active: "plan" | "map" }) {
+export function TripTabs({ tripId, active, chatUnread = 0 }: { tripId: string; active: "plan" | "map" | "chat"; chatUnread?: number }) {
   return (
     <nav aria-label="Trip" className="mt-4 flex gap-1 rounded-[14px] bg-card p-1 shadow-[0_0_0_1px_var(--color-line)]">
       {TABS.map((t) =>
@@ -41,6 +41,12 @@ export function TripTabs({ tripId, active }: { tripId: string; active: "plan" | 
             className={`flex-1 rounded-[10px] py-2 text-center text-sm font-bold ${active === t.key ? "bg-forest text-lime" : "text-mute"} ${t.key === "map" ? "xl:hidden" : ""}`}
           >
             {t.label}
+            {t.key === "chat" && chatUnread > 0 && active !== "chat" && (
+              <>
+                <span className="ml-1 inline-block size-2 rounded-full bg-coral align-middle" aria-hidden="true" />
+                <span className="sr-only">, {chatUnread} new</span>
+              </>
+            )}
           </Link>
         ) : (
           <span key={t.key} title={t.soon} aria-disabled="true" className="flex-1 cursor-not-allowed rounded-[10px] py-2 text-center text-sm font-bold text-mute/50">

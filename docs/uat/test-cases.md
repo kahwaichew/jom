@@ -39,6 +39,15 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-63 | (Owner) Make a new link, then the friend tries the old one. | The old link says it doesn't work; the new one works. | should |
 | UAT-64 | (Owner) Remove a member; (another member) Leave the trip. | Each asks first; afterwards the trip disappears from their list and opening its address shows "not found". | must |
 | UAT-65 | Change your name on Me, then look at the trip group. | Trip mates see the new name; nobody sees anyone's email. | should |
+| UAT-66 | (Two people on two phones) Open the trip's Chat and talk. | Messages appear on the other phone within a few seconds without refreshing; joined/left lines appear when people join or leave. | must |
+| UAT-67 | Share a place from the plan or your saves into the chat. | It shows as a place card that opens in the right maps app. | must |
+| UAT-68 | (Owner) Tap Add to plan on a shared place that isn't in the plan. | The cost sheet shows 1 AI edit first; after confirming, the Plan tab shows the edit preview. Members never see Add to plan. | should |
+| UAT-69 | Leave the chat closed while a friend posts, then open Trips. | The trip shows "N new in chat" and the Chat tab has a dot; opening Chat clears both. | should |
+| UAT-70 | Delete one of your own messages. | Everyone sees "Message deleted"; you can't delete other people's messages. | should |
+| UAT-71 | Start a poll with two typed options and one place; everyone votes. | Votes show on every phone within a few seconds; you can change your vote; with one choice, picking a second option moves your vote. | must |
+| UAT-72 | (Member) On a plan stop, tap ⋯ then Ask the group. | A "Keep X on Day N?" poll with Keep / Swap / Drop opens in the chat, free. | must |
+| UAT-73 | (Owner) Close a stop poll where Drop won, then apply it. | The button names the stop and day; the cost sheet shows 1 AI edit; the Plan tab shows the preview without that stop. Members never see the button. | must |
+| UAT-74 | Close a poll that ended in a tie. | It says it's a tie and offers no button. | should |
 
 ## AI edits
 | ID | Goal given to the tester | Acceptance criteria | Priority |
