@@ -2,7 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import type { Role } from "@/lib/groups/types";
 import { currentUserId } from "@/lib/session/user";
-import { groupStore, requestStores } from "@/lib/store";
+import { chatStore, groupStore, requestStores } from "@/lib/store";
 
 /**
  * Loads a trip the viewer owns or has joined, or 404s. With Supabase, row-level
@@ -16,4 +16,9 @@ export async function loadTrip(id: string) {
   const role: Role | null = trip.ownerId === userId ? "owner" : await (await groupStore()).roleOf(id, userId);
   if (!role) notFound();
   return { trip, role, viewerId: userId };
+}
+
+/** New chat messages from others since the viewer last opened the trip's chat. */
+export async function unreadFor(tripId: string, viewerId: string): Promise<number> {
+  return (await (await chatStore()).unreadCounts(viewerId).catch(() => new Map<string, number>())).get(tripId) ?? 0;
 }

@@ -10,7 +10,7 @@ import { loadCityPools } from "@/lib/spots/load";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
-import { groupStore, requestStores } from "@/lib/store";
+import { chatStore, groupStore, requestStores } from "@/lib/store";
 import { AvatarStack } from "@/components/trip/TripGroup";
 import type { Member } from "@/lib/groups/types";
 import { WarmTrips } from "@/components/pwa/WarmTrips";
@@ -32,7 +32,9 @@ export default function TripsPage() {
 async function TripList() {
   const userId = await currentUserId();
   // Failed trips are not shown: their plan was refunded and they hold nothing to open.
-  const { trips, members } = userId ? await visibleTrips(userId) : { trips: [], members: new Map<string, Member[]>() };
+  const { trips, members, unread } = userId
+    ? await visibleTrips(userId)
+    : { trips: [], members: new Map<string, Member[]>(), unread: new Map<string, number>() };
   const groupOf = (id: string) => members.get(id) ?? [];
   const roleOf = (t: (typeof trips)[number]): "owner" | "member" => (t.ownerId === userId ? "owner" : "member");
 
@@ -104,7 +106,7 @@ async function TripList() {
                 {dateRange(next.preferences.startDate, next.preferences.days)} ·{" "}
                 {travellers(next.preferences)}
               </p>
-              <GroupLine members={groupOf(next.id)} mine={roleOf(next) === "owner"} />
+              <GroupLine members={groupOf(next.id)} mine={roleOf(next) === "owner"} unread={unread.get(next.id) ?? 0} />
             </div>
             <StatusPill status={next.status} />
           </div>
@@ -141,7 +143,7 @@ async function TripList() {
                   <p className="text-xs text-mute">
                     {dateRange(t.preferences.startDate, t.preferences.days)}
                   </p>
-                  <GroupLine members={groupOf(t.id)} mine={roleOf(t) === "owner"} />
+                  <GroupLine members={groupOf(t.id)} mine={roleOf(t) === "owner"} unread={unread.get(t.id) ?? 0} />
                 </div>
                 {t.status !== "ready" && <StatusPill status={t.status} />}
               </Link>
@@ -193,11 +195,12 @@ async function visibleTrips(userId: string) {
   const members = new Map<string, Member[]>(
     await Promise.all(trips.map(async (t) => [t.id, await groups.members(t.id).catch(() => [])] as const)),
   );
-  return { trips, members };
+  const unread = await (await chatStore()).unreadCounts(userId).catch(() => new Map<string, number>());
+  return { trips, members, unread };
 }
 
 /** "With Mei and Alex" on your trips; "Mei's trip" on ones you joined. */
-function GroupLine({ members, mine }: { members: Member[]; mine: boolean }) {
+function GroupLine({ members, mine, unread }: { members: Member[]; mine: boolean; unread: number }) {
   if (members.length < 2) return null;
   const owner = members.find((m) => m.role === "owner");
   const others = members.filter((m) => m.role !== "owner").map((m) => m.name);
@@ -206,6 +209,11 @@ function GroupLine({ members, mine }: { members: Member[]; mine: boolean }) {
     <span className="mt-1 flex items-center gap-2 text-xs font-semibold text-mute">
       <AvatarStack members={members} max={3} />
       <span className="truncate">{text}</span>
+      {unread > 0 && (
+        <span className="shrink-0 rounded-full bg-coral-soft px-2 py-0.5 text-[11px] font-bold text-coral-text">
+          {unread > 99 ? "99+" : unread} new in chat
+        </span>
+      )}
     </span>
   );
 }

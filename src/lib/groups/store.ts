@@ -46,7 +46,11 @@ export class MemoryGroupStore implements GroupStore {
   private invites = new Map<string, Invite>();
   private names = new Map<string, string>();
 
-  constructor(private readonly trip: (id: string) => Promise<Trip | null>) {}
+  constructor(
+    private readonly trip: (id: string) => Promise<Trip | null>,
+    /** Demo stand-in for the database trigger that posts "joined" and "left" lines in the chat. */
+    private readonly onMembership: (tripId: string, line: string) => void = () => {},
+  ) {}
 
   private nameOf(userId: string) {
     return this.names.get(userId) ?? "Demo traveller";
@@ -106,11 +110,16 @@ export class MemoryGroupStore implements GroupStore {
     if (!p) throw new GroupError("invite_invalid");
     if (p.status === "expired") throw new GroupError("invite_expired");
     if (p.status === "full") throw new GroupError("trip_full");
-    if (p.status === "ok") this.joined.push({ tripId: p.tripId, userId, joinedAt: new Date().toISOString() });
+    if (p.status === "ok") {
+      this.joined.push({ tripId: p.tripId, userId, joinedAt: new Date().toISOString() });
+      this.onMembership(p.tripId, `${this.nameOf(userId)} joined the trip`);
+    }
     return p.tripId;
   }
   async remove(tripId: string, userId: string) {
+    const before = this.joined.length;
     this.joined = this.joined.filter((j) => !(j.tripId === tripId && j.userId === userId));
+    if (this.joined.length < before) this.onMembership(tripId, `${this.nameOf(userId)} is no longer in the trip`);
   }
   async displayName(userId: string) {
     return this.names.get(userId) ?? null;
@@ -211,7 +220,7 @@ export class SupabaseGroupStore implements GroupStore {
     return invite;
   }
 
-  async preview(token: string, _userId?: string) {
+  async preview(token: string) {
     const { data, error } = await this.db.rpc("invite_preview", { p_token: token });
     if (notSetUp(error)) throw new Error(GROUPS_NOT_SET_UP);
     if (error) throw new Error(`Could not read invite link: ${error.message}`);
@@ -230,7 +239,7 @@ export class SupabaseGroupStore implements GroupStore {
     };
   }
 
-  async join(token: string, _userId?: string) {
+  async join(token: string) {
     const { data, error } = await this.db.rpc("join_trip", { p_token: token });
     if (notSetUp(error)) throw new Error(GROUPS_NOT_SET_UP);
     const code = JOIN_ERRORS.find((c) => error?.message === c);

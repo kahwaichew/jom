@@ -10,7 +10,7 @@ import { getTripEditor } from "@/lib/llm/trip-editor";
 import { confirmCopy } from "@/lib/quota/quota";
 import { tripLegs } from "@/lib/domain/schemas";
 import { requestStores, savedStore } from "@/lib/store";
-import { loadTrip } from "@/lib/trips/load";
+import { loadTrip, unreadFor } from "@/lib/trips/load";
 import { planViewModel } from "@/lib/trips/view-model";
 
 export default function TripPlanPage({ params }: PageProps<"/trips/[id]">) {
@@ -41,7 +41,7 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
     <>
       <TripHeader trip={trip} />
       <TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />
-      <TripTabs tripId={trip.id} active="plan" />
+      <TripTabs tripId={trip.id} active="plan" chatUnread={await unreadFor(trip.id, viewerId)} />
       {trip.status === "ready" && trip.plan ? (
         <PlanView
           tripId={trip.id}

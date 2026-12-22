@@ -8,6 +8,7 @@ import { SupabaseTripRepository } from "./supabase-trips";
 import { memoryTripRepository, type TripRepository } from "./trips";
 import { memorySavedStore, type SavedStore, SupabaseSavedStore } from "@/lib/saved/store";
 import { type GroupStore, MemoryGroupStore, SupabaseGroupStore } from "@/lib/groups/store";
+import { type ChatStore, MemoryChatStore, SupabaseChatStore } from "@/lib/groups/chat";
 
 export type Stores = { trips: TripRepository; quota: QuotaStore };
 
@@ -56,8 +57,21 @@ export async function groupStore(): Promise<GroupStore> {
 }
 
 // Survive dev hot reloads: keep one demo group store on globalThis.
-const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore };
+const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore; __jomChat?: MemoryChatStore };
 export function memoryGroupStore(): MemoryGroupStore {
-  g.__jomGroups ??= new MemoryGroupStore((id) => memoryTripRepository().get(id));
+  g.__jomGroups ??= new MemoryGroupStore(
+    (id) => memoryTripRepository().get(id),
+    (tripId, line) => memoryChatStore().system(tripId, line),
+  );
   return g.__jomGroups;
+}
+export function memoryChatStore(): MemoryChatStore {
+  g.__jomChat ??= new MemoryChatStore();
+  return g.__jomChat;
+}
+
+/** Group chat as the signed-in user (members only, by row-level security). */
+export async function chatStore(): Promise<ChatStore> {
+  if (!isSupabaseEnabled()) return memoryChatStore();
+  return new SupabaseChatStore(await createRequestClient());
 }
