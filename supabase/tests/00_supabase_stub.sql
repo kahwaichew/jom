@@ -10,7 +10,7 @@ do $$ begin
 end $$;
 
 create schema auth;
-create table auth.users (id uuid primary key, email text, is_anonymous boolean not null default false);
+create table auth.users (id uuid primary key, email text, is_anonymous boolean not null default false, raw_user_meta_data jsonb not null default '{}'::jsonb);
 
 -- Same contract as Supabase's auth.uid(): the JWT subject of the current request.
 create function auth.uid() returns uuid language sql stable as $$

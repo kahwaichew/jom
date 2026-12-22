@@ -7,6 +7,7 @@ import { memoryCityPoolStore, SupabaseCityPoolStore, type CityPoolStore } from "
 import { SupabaseTripRepository } from "./supabase-trips";
 import { memoryTripRepository, type TripRepository } from "./trips";
 import { memorySavedStore, type SavedStore, SupabaseSavedStore } from "@/lib/saved/store";
+import { type GroupStore, MemoryGroupStore, SupabaseGroupStore } from "@/lib/groups/store";
 
 export type Stores = { trips: TripRepository; quota: QuotaStore };
 
@@ -46,4 +47,17 @@ export async function savedStore(): Promise<SavedStore> {
 export function systemSavedStore(): SavedStore {
   if (!isSupabaseEnabled()) return memorySavedStore();
   return new SupabaseSavedStore(createSystemClient());
+}
+
+/** Trip groups as the signed-in user (row-level security decides who sees what). */
+export async function groupStore(): Promise<GroupStore> {
+  if (!isSupabaseEnabled()) return memoryGroupStore();
+  return new SupabaseGroupStore(await createRequestClient());
+}
+
+// Survive dev hot reloads: keep one demo group store on globalThis.
+const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore };
+export function memoryGroupStore(): MemoryGroupStore {
+  g.__jomGroups ??= new MemoryGroupStore((id) => memoryTripRepository().get(id));
+  return g.__jomGroups;
 }

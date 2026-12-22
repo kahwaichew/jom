@@ -28,3 +28,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0021](0021-planning-agent.md) | Planning agent: Claude uses tools and fixes its own plan | Proposed |
 | [0022](0022-spot-photos-ratings-travel-options.md) | Restaurant ratings, dishes and cheaper ways to travel | Proposed |
 | [0023](0023-day-by-day-trip-outline.md) | Day-by-day trip outline instead of days per city | Accepted |
+| [0024](0024-trip-groups-and-invites.md) | Trip groups: invite links, members read, the owner changes the plan | Accepted |

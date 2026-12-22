@@ -4,12 +4,13 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PlanView } from "@/components/trip/PlanView";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { TripStatus } from "@/components/trip/TripStatus";
+import { TripGroupSection } from "@/components/trip/TripGroupSection";
 import { InstallSheet } from "@/components/pwa/install-ui";
 import { getTripEditor } from "@/lib/llm/trip-editor";
 import { confirmCopy } from "@/lib/quota/quota";
 import { tripLegs } from "@/lib/domain/schemas";
 import { requestStores, savedStore } from "@/lib/store";
-import { loadOwnTrip } from "@/lib/trips/load";
+import { loadTrip } from "@/lib/trips/load";
 import { planViewModel } from "@/lib/trips/view-model";
 
 export default function TripPlanPage({ params }: PageProps<"/trips/[id]">) {
@@ -22,10 +23,10 @@ export default function TripPlanPage({ params }: PageProps<"/trips/[id]">) {
 
 async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"] }) {
   const { id } = await params;
-  const trip = await loadOwnTrip(id);
-  // AI edits show only when Claude is connected; the cost sheet needs this month's count.
+  const { trip, role, viewerId } = await loadTrip(id);
+  // AI edits show only to the owner (Chew, Dec 22) and only when Claude is connected; the cost sheet needs this month's count.
   const editConfirm =
-    trip.status === "ready" && getTripEditor() ? confirmCopy("edit_plan", await (await requestStores()).quota.snapshot(trip.ownerId)) : undefined;
+    role === "owner" && trip.status === "ready" && getTripEditor() ? confirmCopy("edit_plan", await (await requestStores()).quota.snapshot(trip.ownerId)) : undefined;
   const legs = tripLegs(trip.preferences);
   // Saved places in this trip's cities that the plan doesn't have yet, for "Add a place".
   const inPlan = new Set(trip.plan?.days.flatMap((d) => d.stops.map((s) => s.place.providerPlaceId)) ?? []);
@@ -39,6 +40,7 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
   return (
     <>
       <TripHeader trip={trip} />
+      <TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />
       <TripTabs tripId={trip.id} active="plan" />
       {trip.status === "ready" && trip.plan ? (
         <PlanView
@@ -46,8 +48,8 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
           plan={trip.plan}
           country={trip.preferences.country}
           mode="plan"
-          edit={trip.edit}
-          canUndo={trip.versions.length > 0}
+          edit={role === "owner" ? trip.edit : null}
+          canUndo={role === "owner" && trip.versions.length > 0}
           editConfirm={editConfirm}
           saved={saved}
           legs={legs.map((l) => ({ city: l.city, country: l.country, firstDay: l.firstDay }))}

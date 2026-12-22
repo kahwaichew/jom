@@ -10,7 +10,8 @@ import { InstallCard } from "@/components/pwa/install-ui";
 import { LegalLinks } from "@/components/legal/LegalPage";
 import { emptySnapshot, remaining } from "@/lib/quota/quota";
 import { currentViewer } from "@/lib/session/user";
-import { requestStores } from "@/lib/store";
+import { groupStore, requestStores } from "@/lib/store";
+import { NameForm } from "@/components/account/NameForm";
 
 export const metadata: Metadata = { title: "Me" };
 
@@ -29,6 +30,7 @@ export default function MePage() {
 async function Usage() {
   const viewer = await currentViewer();
   const s = viewer ? await (await requestStores()).quota.snapshot(viewer.id) : emptySnapshot();
+  const groupName = viewer ? await (await groupStore()).displayName(viewer.id).catch(() => null) : null;
   const meters = [
     { label: "AI plans", used: s.used.plans, limit: s.limits.plans, left: remaining(s, "plans") },
     { label: "AI edits", used: s.used.aiEdits, limit: s.limits.aiEdits, left: remaining(s, "aiEdits") },
@@ -36,6 +38,7 @@ async function Usage() {
   return (
     <>
     {viewer && <AccountCard viewer={viewer} />}
+    {viewer && <NameForm name={groupName ?? viewer.name ?? viewer.email?.split("@")[0] ?? "Traveller"} />}
     <section className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <div className="flex items-baseline justify-between">
         <h2 className="font-extrabold">This month</h2>

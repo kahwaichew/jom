@@ -3,7 +3,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { BedDouble, ExternalLink } from "lucide-react";
 import { TripHeader } from "@/components/trip/TripHeader";
 import { hotelLinks, type AffiliateIds } from "@/lib/booking/links";
-import { loadOwnTrip } from "@/lib/trips/load";
+import { loadTrip } from "@/lib/trips/load";
 import { addDays } from "@/lib/planner/time";
 
 export default function StayPage({ params }: PageProps<"/trips/[id]/stay">) {
@@ -16,7 +16,7 @@ export default function StayPage({ params }: PageProps<"/trips/[id]/stay">) {
 
 async function Stay({ params }: { params: PageProps<"/trips/[id]/stay">["params"] }) {
   const { id } = await params;
-  const trip = await loadOwnTrip(id);
+  const { trip } = await loadTrip(id);
   const p = trip.preferences;
   const stays = trip.plan?.stays ?? [];
 

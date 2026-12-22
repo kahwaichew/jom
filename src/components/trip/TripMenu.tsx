@@ -4,12 +4,15 @@ import { useState, useTransition } from "react";
 import { MoreHorizontal, Trash2 } from "lucide-react";
 import { deleteTrip } from "@/app/actions";
 import { Spinner } from "@/components/ui/Spinner";
+import type { Role } from "@/lib/groups/types";
+import { LeaveTrip } from "./TripGroup";
 
 /**
  * The ⋯ menu on a trip card. Delete asks first, in place (no browser dialogs),
- * and says the plan it used is not given back (Chew's rule).
+ * and says the plan it used is not given back (Chew's rule). On a trip someone
+ * else owns, the menu offers Leave trip instead.
  */
-export function TripMenu({ tripId, title, className = "" }: { tripId: string; title: string; className?: string }) {
+export function TripMenu({ tripId, title, role = "owner", className = "" }: { tripId: string; title: string; role?: Role; className?: string }) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
@@ -30,7 +33,9 @@ export function TripMenu({ tripId, title, className = "" }: { tripId: string; ti
       </button>
       {open && (
         <div className="absolute right-0 top-11 w-64 rounded-2xl bg-card p-1.5 text-left shadow-lg ring-1 ring-line" role="menu">
-          {!asking ? (
+          {role === "member" ? (
+            <LeaveTrip tripId={tripId} compact />
+          ) : !asking ? (
             <button
               type="button"
               role="menuitem"
