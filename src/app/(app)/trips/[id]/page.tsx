@@ -39,8 +39,7 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
     : [];
   return (
     <>
-      <TripHeader trip={trip} />
-      <TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />
+      <TripHeader trip={trip} group={<TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />} />
       <TripTabs tripId={trip.id} active="plan" chatUnread={await unreadFor(trip.id, viewerId)} />
       {trip.status === "ready" && trip.plan ? (
         <PlanView

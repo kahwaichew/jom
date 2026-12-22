@@ -36,7 +36,7 @@ export function AvatarStack({ members, max = 4 }: { members: Pick<Member, "userI
 const expiry = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 /**
- * Faces under the trip title and the group sheet: the owner shares one invite
+ * Faces in the trip header and the group sheet: the owner shares one invite
  * link and removes people; members see who's going and can leave. ADR 0024.
  */
 export function TripGroup({
@@ -58,7 +58,7 @@ export function TripGroup({
   const others = members.filter((m) => m.userId !== viewerId);
   return (
     <>
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 md:justify-start">
+      <div className="flex w-full flex-wrap items-center justify-center gap-2 md:w-auto md:shrink-0 md:flex-nowrap">
         {members.length > 1 && <AvatarStack members={members} />}
         <button
           type="button"
@@ -68,7 +68,7 @@ export function TripGroup({
           {role === "owner" ? <UserPlus className="size-4" /> : <Users className="size-4" />}
           {role === "owner" ? (members.length > 1 ? "Group" : "Invite friends") : `${members.length} going`}
         </button>
-        {role === "member" && owner && <span className="text-xs text-mute">Only {owner.name} can change this plan.</span>}
+        {role === "member" && owner && <span className="text-xs text-mute md:order-first md:max-w-32 md:text-right lg:max-w-48">Only {owner.name} can change this plan.</span>}
       </div>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 md:items-center" role="dialog" aria-modal="true" aria-labelledby="group-title">

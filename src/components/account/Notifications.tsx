@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Bell, BellOff, X } from "lucide-react";
-import { removePushSubscription, savePushSubscription, sendTestPush } from "@/app/push-actions";
+import { removePushSubscription, savePushSubscription } from "@/app/push-actions";
 import { Spinner } from "@/components/ui/Spinner";
 import { type PushState, pushState, subscribeDevice, unsubscribeDevice } from "@/lib/pwa/push-client";
 
@@ -45,17 +45,12 @@ function useNotifications() {
       if (endpoint) await removePushSubscription(endpoint);
       setState("off");
     });
-  const test = () =>
-    start(async () => {
-      const r = await sendTestPush();
-      setMessage(r.ok ? { ok: true, text: "Sent. It should arrive in a few seconds." } : { ok: false, text: r.error });
-    });
-  return { state, message, pending, turnOn, turnOff, test };
+  return { state, message, pending, turnOn, turnOff };
 }
 
-/** Me page: notifications on this device, with a test button. Hidden until the server has VAPID keys. */
+/** Me page: notifications on this device. Hidden until the server has VAPID keys. */
 export function NotificationsCard() {
-  const { state, message, pending, turnOn, turnOff, test } = useNotifications();
+  const { state, message, pending, turnOn, turnOff } = useNotifications();
   if (!PUBLIC_KEY || state === null) return null;
   return (
     <section className="mt-4 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
@@ -76,14 +71,9 @@ export function NotificationsCard() {
               {pending && <Spinner className="size-4" />} Turn on
             </button>
           ) : (
-            <>
-              <button type="button" disabled={pending} onClick={test} className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-forest px-4 text-sm font-bold text-lime disabled:opacity-60">
-                {pending && <Spinner className="size-4" />} Send a test
-              </button>
-              <button type="button" disabled={pending} onClick={turnOff} className="h-11 rounded-[12px] px-4 text-sm font-bold text-forest ring-[1.5px] ring-line">
-                Turn off
-              </button>
-            </>
+            <button type="button" disabled={pending} onClick={turnOff} className="h-11 rounded-[12px] px-4 text-sm font-bold text-forest ring-[1.5px] ring-line">
+              Turn off
+            </button>
           )}
         </div>
       )}

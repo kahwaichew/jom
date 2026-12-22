@@ -143,7 +143,7 @@ export function NewTripFlow({ confirm, defaultStartDate, minDate, coverage, maxD
   const back = { paste: "start", scratch: "start", outline: from, details: "outline", start: "start" } as const;
 
   return (
-    <div className="mx-auto mt-4 max-w-2xl lg:max-w-4xl">
+    <div className="mt-4">
       {step !== "start" && (
         <div className="mb-4 flex items-center gap-3">
           <button type="button" onClick={() => go(back[step])} aria-label="Back" className="grid size-10 shrink-0 place-items-center rounded-full bg-card ring-1 ring-line">
