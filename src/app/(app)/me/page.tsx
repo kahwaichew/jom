@@ -12,6 +12,7 @@ import { emptySnapshot, remaining } from "@/lib/quota/quota";
 import { currentViewer } from "@/lib/session/user";
 import { groupStore, requestStores } from "@/lib/store";
 import { NameForm } from "@/components/account/NameForm";
+import { NotificationsCard } from "@/components/account/Notifications";
 
 export const metadata: Metadata = { title: "Me" };
 
@@ -38,6 +39,7 @@ async function Usage() {
   return (
     <>
     {viewer && <AccountCard viewer={viewer} />}
+    {viewer && <NotificationsCard />}
     {viewer && <NameForm name={groupName ?? viewer.name ?? viewer.email?.split("@")[0] ?? "Traveller"} />}
     <section className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <div className="flex items-baseline justify-between">

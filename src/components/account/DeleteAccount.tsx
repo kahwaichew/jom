@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { deleteAccount, type FormState } from "@/app/account-actions";
 import { Spinner } from "@/components/ui/Spinner";
 import { clearOfflineCopies } from "@/lib/pwa/client";
+import { unsubscribeDevice } from "@/lib/pwa/push-client";
 
 /** Delete my account: asks in place and needs the word DELETE typed (no browser dialogs). */
 export function DeleteAccount() {
@@ -22,7 +23,11 @@ export function DeleteAccount() {
     );
   }
   return (
-    <form action={action} onSubmit={() => void clearOfflineCopies()} role="alertdialog" aria-labelledby="delete-account-title" className="rounded-[18px] bg-coral-soft p-4 text-coral-text">
+    <form action={action} onSubmit={() => {
+        void clearOfflineCopies();
+        void unsubscribeDevice().catch(() => undefined);
+      }}
+      role="alertdialog" aria-labelledby="delete-account-title" className="rounded-[18px] bg-coral-soft p-4 text-coral-text">
       <h2 id="delete-account-title" className="font-extrabold">
         Delete your account?
       </h2>

@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import type { Place } from "@/lib/domain/schemas";
 import { type ChatMessage, MESSAGE_MAX, PAGE_SIZE, rowToMessage } from "@/lib/groups/chat";
 import { isOpen, type Poll, tally } from "@/lib/groups/polls";
+import { mentionQuery } from "@/lib/notify/mentions";
 import type { Member, Role } from "@/lib/groups/types";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { browserSupabase } from "@/lib/supabase/browser";
@@ -57,6 +58,9 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
   const [messages, setMessages] = useState(initial);
   const [hasOlder, setHasOlder] = useState(initial.length >= PAGE_SIZE);
   const [text, setText] = useState("");
+  const typing = mentionQuery(text);
+  const mentionOptions =
+    typing === null ? [] : members.filter((m) => m.userId !== viewerId && m.name.toLowerCase().startsWith(typing.toLowerCase()) && m.name.toLowerCase() !== typing.toLowerCase()).slice(0, 6);
   const [error, setError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -306,6 +310,22 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
         <p role="alert" className="px-3 pb-1 text-xs font-semibold text-coral-text">
           {error}
         </p>
+      )}
+      {mentionOptions.length > 0 && (
+        <div role="listbox" aria-label="Mention someone" className="flex gap-2 overflow-x-auto border-t border-line px-2 pt-2">
+          {mentionOptions.map((m) => (
+            <button
+              key={m.userId}
+              type="button"
+              role="option"
+              aria-selected={false}
+              onClick={() => setText((t) => `${t.slice(0, t.length - (mentionQuery(t)?.length ?? 0))}${m.name} `)}
+              className="h-9 shrink-0 rounded-full bg-lime-soft px-3 text-sm font-bold text-forest"
+            >
+              @{m.name}
+            </button>
+          ))}
+        </div>
       )}
       <form
         className="flex items-end gap-2 border-t border-line p-2"

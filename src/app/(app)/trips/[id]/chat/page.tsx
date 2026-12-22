@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { ChatRoom, type ShareablePlace } from "@/components/trip/ChatRoom";
+import { NotificationsPrompt } from "@/components/account/Notifications";
 import { TripGroupSection } from "@/components/trip/TripGroupSection";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { CardSkeleton } from "@/components/ui/Skeleton";
@@ -54,6 +55,7 @@ async function TripChat({ params }: { params: PageProps<"/trips/[id]/chat">["par
       <TripHeader trip={trip} />
       <TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />
       <TripTabs tripId={trip.id} active="chat" />
+      {members.length > 1 && <NotificationsPrompt />}
       <ChatRoom
         tripId={trip.id}
         viewerId={viewerId}
