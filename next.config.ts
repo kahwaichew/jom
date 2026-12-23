@@ -9,6 +9,14 @@ const nextConfig: NextConfig = {
     // Imports send screenshots and PDFs (shrunk in the browser first). Vercel caps bodies at 4.5 MB.
     serverActions: { bodySizeLimit: "4mb" },
   },
+  // The PDF guide reads its fonts from disk at run time, which file tracing cannot see.
+  outputFileTracingIncludes: {
+    // The key is a glob, where [id] would mean "i or d".
+    "/trips/*/guide/pdf": [
+      "./node_modules/@expo-google-fonts/plus-jakarta-sans/{500Medium,800ExtraBold}/*.ttf",
+      "./node_modules/@expo-google-fonts/noto-sans-{sc,kr}/{500Medium,700Bold}/*.ttf",
+    ],
+  },
   async headers() {
     return [
       {

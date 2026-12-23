@@ -3,7 +3,7 @@
  * The UI shows this text on a confirm sheet before anything runs (Chew's rule:
  * no AI spend without an explicit tap).
  */
-export type AiAction = "generate_plan" | "edit_plan" | "add_stay" | "replan_day" | "add_links" | "scan_receipt";
+export type AiAction = "generate_plan" | "edit_plan" | "add_stay" | "replan_day" | "add_links" | "scan_receipt" | "write_guide";
 export type Meter = "plans" | "aiEdits";
 
 export const ACTION_METER: Record<AiAction, Meter> = {
@@ -13,6 +13,7 @@ export const ACTION_METER: Record<AiAction, Meter> = {
   replan_day: "aiEdits",
   add_links: "aiEdits",
   scan_receipt: "aiEdits",
+  write_guide: "aiEdits",
 };
 
 export const ACTION_LABEL: Record<AiAction, string> = {
@@ -22,6 +23,7 @@ export const ACTION_LABEL: Record<AiAction, string> = {
   replan_day: "Replan this day",
   add_links: "Add saved links to this trip",
   scan_receipt: "Scan a receipt",
+  write_guide: "Write the travel guide",
 };
 
 /**

@@ -29,34 +29,28 @@ const TABS = [
   { key: "map", label: "Map", href: (id: string) => `/trips/${id}/map` },
   { key: "chat", label: "Chat", href: (id: string) => `/trips/${id}/chat` },
   { key: "budget", label: "Budget", href: (id: string) => `/trips/${id}/budget` },
-  { key: "guide", label: "Guide", soon: "PDF guide arrives in phase 4" },
+  { key: "guide", label: "Guide", href: (id: string) => `/trips/${id}/guide` },
 ] as const;
 
-export function TripTabs({ tripId, active, chatUnread = 0 }: { tripId: string; active: "plan" | "map" | "chat" | "budget"; chatUnread?: number }) {
+export function TripTabs({ tripId, active, chatUnread = 0 }: { tripId: string; active: "plan" | "map" | "chat" | "budget" | "guide"; chatUnread?: number }) {
   return (
     <nav aria-label="Trip" className="mt-4 flex gap-1 rounded-[14px] bg-card p-1 shadow-[0_0_0_1px_var(--color-line)]">
-      {TABS.map((t) =>
-        "href" in t ? (
-          <Link
-            key={t.key}
-            href={t.href(tripId)}
-            aria-current={active === t.key ? "page" : undefined}
-            className={`flex-1 rounded-[10px] py-2 text-center text-sm font-bold ${active === t.key ? "bg-forest text-lime" : "text-mute"} ${t.key === "map" ? "xl:hidden" : ""}`}
-          >
-            {t.label}
-            {t.key === "chat" && chatUnread > 0 && active !== "chat" && (
-              <>
-                <span className="ml-1 inline-block size-2 rounded-full bg-coral align-middle" aria-hidden="true" />
-                <span className="sr-only">, {chatUnread} new</span>
-              </>
-            )}
-          </Link>
-        ) : (
-          <span key={t.key} title={t.soon} aria-disabled="true" className="flex-1 cursor-not-allowed rounded-[10px] py-2 text-center text-sm font-bold text-mute/50">
-            {t.label}
-          </span>
-        ),
-      )}
+      {TABS.map((t) => (
+        <Link
+          key={t.key}
+          href={t.href(tripId)}
+          aria-current={active === t.key ? "page" : undefined}
+          className={`flex-1 rounded-[10px] py-2 text-center text-sm font-bold ${active === t.key ? "bg-forest text-lime" : "text-mute"} ${t.key === "map" ? "xl:hidden" : ""}`}
+        >
+          {t.label}
+          {t.key === "chat" && chatUnread > 0 && active !== "chat" && (
+            <>
+              <span className="ml-1 inline-block size-2 rounded-full bg-coral align-middle" aria-hidden="true" />
+              <span className="sr-only">, {chatUnread} new</span>
+            </>
+          )}
+        </Link>
+      ))}
     </nav>
   );
 }

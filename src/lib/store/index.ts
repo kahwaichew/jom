@@ -11,6 +11,7 @@ import { type GroupStore, MemoryGroupStore, SupabaseGroupStore } from "@/lib/gro
 import { type ChatStore, MemoryChatStore, SupabaseChatStore } from "@/lib/groups/chat";
 import { MemoryPollStore, type PollStore, SupabasePollStore } from "@/lib/groups/polls";
 import { type BillStore, MemoryBillStore, SupabaseBillStore } from "@/lib/bills/store";
+import { type GuideStore, MemoryGuideStore, SupabaseGuideStore } from "@/lib/guide/store";
 import { type PushStore, pushStoreFor } from "@/lib/notify/push";
 
 export type Stores = { trips: TripRepository; quota: QuotaStore };
@@ -60,7 +61,7 @@ export async function groupStore(): Promise<GroupStore> {
 }
 
 // Survive dev hot reloads: keep one demo group store on globalThis.
-const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore; __jomChat?: MemoryChatStore; __jomPolls?: MemoryPollStore; __jomBills?: MemoryBillStore };
+const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore; __jomChat?: MemoryChatStore; __jomPolls?: MemoryPollStore; __jomBills?: MemoryBillStore; __jomGuides?: MemoryGuideStore };
 export function memoryGroupStore(): MemoryGroupStore {
   g.__jomGroups ??= new MemoryGroupStore(
     (id) => memoryTripRepository().get(id),
@@ -102,6 +103,12 @@ export function memoryBillStore(): MemoryBillStore {
 export async function billStore(): Promise<BillStore> {
   if (!isSupabaseEnabled()) return memoryBillStore();
   return new SupabaseBillStore(await createRequestClient());
+}
+
+/** Travel guide text as the signed-in user (members read, the owner writes). */
+export async function guideStore(): Promise<GuideStore> {
+  if (!isSupabaseEnabled()) return (g.__jomGuides ??= new MemoryGuideStore());
+  return new SupabaseGuideStore(await createRequestClient());
 }
 
 /** Devices with notifications on (own rows as the user; trip mates' with the secret key, to send). */

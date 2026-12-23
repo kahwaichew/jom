@@ -1,0 +1,279 @@
+import type { PlanStop } from "@/lib/domain/schemas";
+import { haversineM } from "@/lib/maps/geo";
+import { fold } from "@/lib/plan-notes";
+
+/**
+ * Photos for the guide, from Wikimedia Commons and Wikipedia (ADR 0030): free,
+ * no key, and licensed for reuse in a file as long as the author is named.
+ * Google's photos cannot be used here, because its terms do not allow storing them.
+ */
+export interface GuidePhoto {
+  /** Thumbnail, JPEG or PNG. */
+  url: string;
+  width: number;
+  height: number;
+  title: string;
+  author: string;
+  license: string;
+  page: string;
+  /** Printed under the photo: the dish it shows. */
+  caption?: string;
+}
+
+const COMMONS = "https://commons.wikimedia.org/w/api.php";
+const WIKIPEDIA = "https://en.wikipedia.org/w/api.php";
+/** One of the sizes Wikimedia keeps ready-made. Three photos across the page print sharply at this width. */
+const THUMB = 500;
+const COVER = 1280;
+const MONTH_S = 30 * 24 * 60 * 60;
+const TIMEOUT_MS = 6000;
+const MAX_WAIT_S = 8;
+
+/** Wikimedia asks apps to name themselves and a way to reach them (Chew approved the site address, Dec 23). */
+const headers = (): Record<string, string> => ({ "User-Agent": `Jom/1.0 (${process.env.NEXT_PUBLIC_SITE_URL || "https://jom.global"})` });
+/** Requests without an account are counted per server address, which hosts share with other apps; a free token gives Jom its own, larger allowance. */
+const apiHeaders = () => ({ ...headers(), ...(process.env.WIKIMEDIA_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.WIKIMEDIA_ACCESS_TOKEN}` } : {}) });
+
+type Meta = Partial<Record<"Artist" | "LicenseShortName" | "Credit", { value?: string }>>;
+type FilePage = {
+  title: string;
+  imageinfo?: { thumburl?: string; width?: number; height?: number; mime?: string; descriptionurl?: string; extmetadata?: Meta }[];
+};
+type ArticlePage = { title: string; description?: string; pageimage?: string; coordinates?: { lat: number; lon: number }[] };
+type Answer<T> = { pages?: T[]; normalized?: { from: string; to: string }[]; redirects?: { from: string; to: string }[] };
+
+/**
+ * One guide's requests to Wikimedia. It allows a few hundred requests an hour,
+ * so answers are cached for a month, and once it says "too many" twice the rest
+ * of the guide's lookups are skipped rather than kept waiting.
+ */
+class Wikimedia {
+  busy = false;
+  async query<T>(base: string, params: Record<string, string>): Promise<Answer<T>> {
+    const url = `${base}?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params })}`;
+    for (let attempt = 0; attempt < 2 && !this.busy; attempt++) {
+      try {
+        const res = await fetch(url, { headers: apiHeaders(), signal: AbortSignal.timeout(TIMEOUT_MS), next: { revalidate: MONTH_S } });
+        if (res.ok) return ((await res.json()) as { query?: Answer<T> }).query ?? {};
+        if (res.status !== 429) return {};
+        const wait = Number(res.headers.get("retry-after") ?? 1);
+        if (attempt === 1 || !(wait <= MAX_WAIT_S)) this.busy = true;
+        else await new Promise((r) => setTimeout(r, wait * 1000));
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  }
+}
+
+const FILE_INFO = { prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiextmetadatafilter: "Artist|LicenseShortName", iiurlwidth: String(THUMB) };
+
+/** Words that say what kind of place it is, not which one. */
+const GENERIC = new Set(
+  "the of and at in on a de la le street road rd st avenue temple pagoda shrine church cathedral mosque museum gallery park garden gardens beach bridge market night square plaza tower building old town ancient city village mountain hill hills lake river island station mall centre center palace castle view point viewpoint district area cafe coffee restaurant".split(" "),
+);
+
+/** Does a photo or article title name this place? City words alone never count ("Shanghai at night" is not the Shanghai Museum). */
+export function namesPlace(title: string, place: { name: string; localName?: string }, cities: string[]): boolean {
+  const text = ` ${fold(title.replace(/^File:/, "").replace(/\.\w+$/, ""))} `;
+  const local = place.localName ? fold(place.localName) : "";
+  if (local.length >= 2 && text.includes(local)) return true;
+  const name = fold(place.name.replace(/\([^)]*\)/g, " "));
+  if (name.length >= 5 && text.includes(` ${name} `)) return true;
+  const skip = new Set(cities.flatMap((c) => fold(c).split(" ")));
+  const words = name.split(" ").filter((w) => w && !GENERIC.has(w) && !skip.has(w));
+  return words.some((w) => w.length >= 4) && words.every((w) => text.includes(` ${w} `));
+}
+
+const plain = (html = "") =>
+  html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&\w+;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** A usable photo, or null: a real picture, big enough, with a licence that allows reuse. */
+export function toPhoto(p: FilePage): GuidePhoto | null {
+  const i = p.imageinfo?.[0];
+  const license = plain(i?.extmetadata?.LicenseShortName?.value);
+  if (!i?.thumburl || !i.width || !i.height || i.mime !== "image/jpeg") return null;
+  if (i.width < THUMB || i.height < 300 || i.width / i.height > 2.6 || i.height / i.width > 2) return null;
+  if (!/^(cc0|cc by(-sa)?\b|public domain|pd\b)/i.test(license) || /\b(nc|nd)\b/i.test(license)) return null;
+  if (/\b(map|plan|logo|diagram|sign|plaque|ticket|menu|coat of arms)\b/i.test(p.title)) return null;
+  return {
+    url: i.thumburl,
+    width: i.width,
+    height: i.height,
+    title: p.title.replace(/^File:/, "").replace(/\.\w+$/, "").replace(/_/g, " "),
+    author: plain(i.extmetadata?.Artist?.value).slice(0, 80) || "Unknown author",
+    license,
+    page: i.descriptionurl ?? "https://commons.wikimedia.org",
+  };
+}
+
+/** The same photo at cover size, or as it is when the original is smaller. */
+export const coverSize = (p: GuidePhoto): string => (p.width > COVER ? p.url.replace(`/${THUMB}px-`, `/${COVER}px-`) : p.url);
+
+const FOOD = /\b(dish|food|soup|noodles?|bread|cuisine|dessert|snack|sandwich|pastry|cake|drink|beverage|dumplings?|rice|salad|sauce|pancake|sausage|stew|curry|cheese|tea|coffee|confectionery|seafood|sushi|pizza|pasta|bun|roll|hot ?pot|barbecue|delicacy)\b/i;
+
+/** Runs jobs a few at a time: Wikimedia asks for few parallel requests. */
+export async function pooled<T, R>(items: T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await run(items[i]);
+      }
+    }),
+  );
+  return out;
+}
+
+const chunks = <T>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
+
+/** Wikipedia articles by title, following redirects ("Bánh xèo" to "Banh xeo"). Keyed by the title asked for. */
+async function articles(wiki: Wikimedia, titles: string[]): Promise<Map<string, ArticlePage>> {
+  const out = new Map<string, ArticlePage>();
+  for (const part of chunks([...new Set(titles)], 50)) {
+    const q = await wiki.query<ArticlePage>(WIKIPEDIA, { titles: part.join("|"), redirects: "1", prop: "pageimages|description|coordinates", piprop: "name", pilimit: "50", pilicense: "free", colimit: "50" });
+    for (const asked of part) {
+      const normal = q.normalized?.find((n) => n.from === asked)?.to ?? asked;
+      const title = q.redirects?.find((r) => r.from === normal)?.to ?? normal;
+      const page = q.pages?.find((p) => p.title === title);
+      if (page?.pageimage) out.set(asked, page);
+    }
+  }
+  return out;
+}
+
+const fileName = (n: string) => n.replace(/^File:/, "").replace(/_/g, " ");
+
+/** Commons files by name, checked for size and licence. */
+async function filesByName(wiki: Wikimedia, names: string[]): Promise<Map<string, GuidePhoto>> {
+  const out = new Map<string, GuidePhoto>();
+  for (const part of chunks([...new Set(names)], 50)) {
+    for (const p of (await wiki.query<FilePage>(COMMONS, { ...FILE_INFO, titles: part.map((n) => `File:${n}`).join("|") })).pages ?? []) {
+      const photo = toPhoto(p);
+      if (photo) out.set(fileName(p.title), photo);
+    }
+  }
+  return out;
+}
+
+const MAX_PER_PLACE = 3;
+/** Wikipedia puts a beach or a mountain at its middle, which can be some way from where the map puts it. */
+const SAME_PLACE_KM = 5;
+/** Titles that can be sent in one request: "|" separates them and brackets are not allowed. */
+const askable = (t: string) => t.replace(/\([^)]*\)/g, " ").replace(/[|[\]{}<>#]/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Up to three photos per sight (its Wikipedia photo, then ones taken near it and
+ * named after it), and one per dish for places to eat. Whatever fails is left
+ * out: a guide without a photo is better than no guide. `busy` says Wikimedia
+ * was turning requests away, so trying again later may find more.
+ */
+export async function findPhotos(stops: PlanStop[], cities: string[]): Promise<{ found: Map<string, GuidePhoto[]>; busy: boolean }> {
+  const wiki = new Wikimedia();
+  const sights = stops.filter((s) => s.kind === "visit" && (s.place.location.lat !== 0 || s.place.location.lng !== 0));
+  const meals = stops.filter((s) => s.kind === "meal" && s.dishes?.length);
+  const pages = await articles(wiki, [...sights.map((s) => askable(s.place.name)), ...meals.flatMap((s) => s.dishes!.slice(0, 3).map(askable))].filter(Boolean));
+
+  /** A sight's article must be about something at that spot: many places share a name. */
+  const leadOfSight = (s: PlanStop) => {
+    const page = pages.get(askable(s.place.name));
+    const at = page?.coordinates?.[0];
+    return at && haversineM(s.place.location, { lat: at.lat, lng: at.lon }) <= SAME_PLACE_KM * 1000 ? fileName(page!.pageimage!) : "";
+  };
+  /** "Duck" is a bird and "Turkey" a country: only articles about food count. */
+  const leadOfDish = (dish: string) => {
+    const page = pages.get(askable(dish));
+    return page && FOOD.test(page.description ?? "") ? fileName(page.pageimage!) : "";
+  };
+  const leads = await filesByName(wiki, [...sights.map(leadOfSight), ...meals.flatMap((s) => s.dishes!.slice(0, 3).map(leadOfDish))].filter(Boolean));
+
+  const near = await pooled(sights, 3, async (s) => {
+    const at = `${s.place.location.lat}|${s.place.location.lng}`;
+    const { pages: files = [] } = await wiki.query<FilePage>(COMMONS, { ...FILE_INFO, generator: "geosearch", ggsnamespace: "6", ggscoord: at, ggsradius: "1000", ggslimit: "50" });
+    return files.filter((f) => namesPlace(f.title, s.place, cities)).flatMap((f) => toPhoto(f) ?? []);
+  });
+
+  const used = new Set<string>();
+  const take = (list: (GuidePhoto | undefined)[]) => {
+    const out: GuidePhoto[] = [];
+    for (const p of list) {
+      if (!p || used.has(p.page) || out.length >= MAX_PER_PLACE) continue;
+      used.add(p.page);
+      out.push(p);
+    }
+    return out;
+  };
+  const found = new Map<string, GuidePhoto[]>();
+  const keep = (s: PlanStop, photos: GuidePhoto[]) => void (photos.length && found.set(s.place.providerPlaceId, photos));
+  sights.forEach((s, i) => keep(s, take([leads.get(leadOfSight(s)), ...spread(near[i])])));
+  for (const s of meals) {
+    keep(
+      s,
+      take(
+        s.dishes!.slice(0, 3).map((d) => {
+          const p = leads.get(leadOfDish(d));
+          return p && { ...p, caption: d };
+        }),
+      ),
+    );
+  }
+  return { found, busy: wiki.busy };
+}
+
+/** Different photographers first, so three photos are not three frames of one shot. */
+function spread(files: GuidePhoto[]): GuidePhoto[] {
+  const seen = new Set<string>();
+  const first: GuidePhoto[] = [];
+  const rest: GuidePhoto[] = [];
+  for (const f of files) (seen.has(f.author) ? rest : (seen.add(f.author), first)).push(f);
+  return [...first, ...rest];
+}
+
+/** Vercel functions answer with a few MB at most, and people send guides over chat. */
+export const MAX_PHOTO_BYTES = 3_600_000;
+
+export type LoadedPhoto = GuidePhoto & { data: Buffer };
+
+/** Downloads a photo. Null when it is missing or not a JPEG. */
+async function load(photo: GuidePhoto, url = photo.url): Promise<LoadedPhoto | null> {
+  try {
+    const res = await fetch(url, { headers: headers(), signal: AbortSignal.timeout(TIMEOUT_MS), next: { revalidate: MONTH_S } });
+    if (!res.ok) return null;
+    const data = Buffer.from(await res.arrayBuffer());
+    return data[0] === 0xff && data[1] === 0xd8 ? { ...photo, data } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Downloads the cover, then every place's first photo, then second and third ones while there is room. */
+export async function loadPhotos(found: Map<string, GuidePhoto[]>, order: PlanStop[]): Promise<{ cover: LoadedPhoto | null; places: Map<string, LoadedPhoto[]> }> {
+  const sight = order.find((s) => s.kind === "visit" && found.get(s.place.providerPlaceId)?.some((p) => p.width >= p.height));
+  const pick = sight && found.get(sight.place.providerPlaceId)!.find((p) => p.width >= p.height);
+  const cover = pick ? ((await load(pick, coverSize(pick))) ?? (await load(pick))) : null;
+  let left = MAX_PHOTO_BYTES - (cover?.data.length ?? 0);
+  const places = new Map<string, LoadedPhoto[]>();
+  for (let round = 0; round < MAX_PER_PLACE; round++) {
+    const wanted = order.flatMap((s) => {
+      const p = found.get(s.place.providerPlaceId)?.[round];
+      return p ? [{ id: s.place.providerPlaceId, p }] : [];
+    });
+    const got = left > 0 ? await pooled(wanted, 6, async ({ id, p }) => ({ id, photo: await load(p) })) : [];
+    for (const { id, photo } of got) {
+      if (!photo || photo.data.length > left) continue;
+      left -= photo.data.length;
+      places.set(id, [...(places.get(id) ?? []), photo]);
+    }
+  }
+  return { cover, places };
+}
