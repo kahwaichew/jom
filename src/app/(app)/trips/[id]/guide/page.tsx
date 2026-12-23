@@ -4,7 +4,7 @@ import { TripGroupSection } from "@/components/trip/TripGroupSection";
 import { TripHeader, TripTabs } from "@/components/trip/TripHeader";
 import { TripStatus } from "@/components/trip/TripStatus";
 import { CardSkeleton } from "@/components/ui/Skeleton";
-import { staleness } from "@/lib/guide/model";
+import { flightOrigin, staleness } from "@/lib/guide/model";
 import { GUIDE_LANGS, GUIDE_NOT_SET_UP } from "@/lib/guide/types";
 import { getGuideWriter } from "@/lib/guide/writer";
 import { confirmCopy } from "@/lib/quota/quota";
@@ -38,6 +38,7 @@ async function TripGuide({ params }: { params: PageProps<"/trips/[id]/guide">["p
           owner={role === "owner"}
           confirm={confirm}
           notSetUp={role === "owner" && !written ? GUIDE_NOT_SET_UP : undefined}
+          flightFrom={flightOrigin(trip)}
           from={GUIDE_LANGS.map((l) => written?.[l.id]?.from).find(Boolean) ?? ""}
           written={Object.fromEntries(GUIDE_LANGS.flatMap((l) => (written?.[l.id] ? [[l.id, { changes: staleness(trip, written[l.id]!), title: written[l.id]!.title }]] : [])))}
         />

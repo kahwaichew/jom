@@ -1,6 +1,6 @@
 import type { PlanStop, Ticket, Trip } from "@/lib/domain/schemas";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
-import { splitNotes } from "@/lib/plan-notes";
+import { fold, splitNotes } from "@/lib/plan-notes";
 import { addDays } from "@/lib/planner/time";
 import { tripLegs } from "@/lib/domain/schemas";
 import { LABELS } from "./labels";
@@ -133,6 +133,19 @@ function ticketRow(t: Ticket, lang: GuideLang): GuideDay["rows"][number] {
   const L = LABELS[lang];
   const arrive = t.arriveAt ? (t.arriveAt.slice(0, 10) === t.departAt.slice(0, 10) ? t.arriveAt.slice(11) : `${t.arriveAt.slice(11)}, ${L.date(t.arriveAt.slice(0, 10))}`) : "";
   return { time: t.departAt.slice(11), text: L.labelled(L.ticket[t.mode], `${t.from} → ${t.to}`), hint: arrive ? L.arrives(arrive) : "", kind: "ticket" };
+}
+
+/**
+ * Where the travellers set off from, read from their flight there: the first
+ * flight leaving by the trip's first day, unless it starts in one of the trip's
+ * own cities. Empty when the plan has no such flight, and then the Guide tab asks.
+ */
+export function flightOrigin(trip: Pick<Trip, "preferences">): string {
+  const p = trip.preferences;
+  const first = p.tickets.filter((t) => t.mode === "flight" && t.departAt.slice(0, 10) <= p.startDate).sort((a, b) => a.departAt.localeCompare(b.departAt))[0];
+  if (!first) return "";
+  const from = ` ${fold(first.from)} `;
+  return tripLegs(p).some((l) => from.includes(` ${fold(l.city)} `)) ? "" : first.from.trim();
 }
 
 /** How the stored text compares with the plan now: places with no text yet, and days that changed since. */

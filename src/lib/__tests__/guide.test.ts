@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Trip } from "@/lib/domain/schemas";
 import { breakWord, fontsFor } from "@/lib/guide/fonts";
 import { LABELS } from "@/lib/guide/labels";
-import { buildGuide, staleness } from "@/lib/guide/model";
+import { buildGuide, flightOrigin, staleness } from "@/lib/guide/model";
 import { MAX_HEIGHT, renderGuide } from "@/lib/guide/pdf";
 import { coverSize, findPhotos, type GuidePhoto, loadPhotos, namesPlace, toPhoto } from "@/lib/guide/photos";
 import { GuideText } from "@/lib/guide/types";
@@ -23,6 +23,16 @@ describe("what Claude is asked and what is kept", () => {
     expect(sent).not.toContain("SECRET NOTE");
     expect(sent).not.toContain("Seashore Hotel");
     expect(sent).not.toContain("Kuala Lumpur");
+  });
+
+  it("knows where they come from by their flight there, not by later or home flights", () => {
+    expect(flightOrigin(daNang)).toBe("Kuala Lumpur");
+    const withTickets = (tickets: Partial<(typeof daNang.preferences.tickets)[number]>[]) => ({ preferences: { ...daNang.preferences, tickets: tickets.map((t) => ({ ...daNang.preferences.tickets[0], ...t })) } });
+    expect(flightOrigin(withTickets([]))).toBe("");
+    expect(flightOrigin(withTickets([{ mode: "train" }]))).toBe("");
+    expect(flightOrigin(withTickets([{ from: "Da Nang (DAD)", to: "Kuala Lumpur" }]))).toBe("");
+    expect(flightOrigin(withTickets([{ from: "Hanoi", departAt: "2027-11-03T09:00" }]))).toBe("");
+    expect(flightOrigin(withTickets([{ from: "Bangkok" }, { from: "Singapore", departAt: "2027-11-01T22:00" }]))).toBe("Singapore");
   });
 
   it("maps short ids back, drops unknown ones and repeated cards, and survives storage", () => {

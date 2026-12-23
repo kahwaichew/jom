@@ -19,6 +19,7 @@ export function GuidePanel({
   owner,
   confirm,
   notSetUp,
+  flightFrom,
   from: savedFrom,
   written,
 }: {
@@ -28,6 +29,8 @@ export function GuidePanel({
   /** Cost sheet copy. Missing when the viewer can't write the guide (a member, or no Claude). */
   confirm?: { title: string; detail: string; allowed: boolean };
   notSetUp?: string;
+  /** Where their flight there leaves from. Empty: the plan has no flight, so ask. */
+  flightFrom: string;
   from: string;
   /** Languages already written, and how many places or days changed since. */
   written: Partial<Record<GuideLang, { changes: number; title: string }>>;
@@ -105,7 +108,7 @@ export function GuidePanel({
           </div>
         </fieldset>
 
-        {confirm && (
+        {confirm && !flightFrom && (
           <label className="mt-4 block text-sm font-bold">
             Where are you travelling from? <span className="font-medium text-mute">(optional)</span>
             <input
@@ -150,8 +153,13 @@ export function GuidePanel({
             <>
               {!current && confirm && (
                 <button type="button" disabled={busy} onClick={() => setAsking(true)} className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-lime font-extrabold text-forest disabled:opacity-60">
-                  {writing ? <Spinner className="size-4" /> : <Sparkles className="size-5" />} {writing ? "Writing your guide…" : "Write my guide"}
+                  {writing ? <Spinner className="size-4" /> : <Sparkles className="size-5" />} {writing ? "Writing your guide…" : "Write my full guide"}
                 </button>
+              )}
+              {!current && confirm && !writing && (
+                <p className="mb-3 text-center text-xs text-mute">
+                  Uses AI. Adds what to prepare, an introduction to every place and tips, in {language.label}.{flightFrom && ` Entry and plug notes are for travellers from ${flightFrom}, from your flight.`}
+                </p>
               )}
               {canMake && !(writing && !current) && (
                 <button
@@ -160,9 +168,10 @@ export function GuidePanel({
                   onClick={() => startMaking(make)}
                   className={`flex h-12 items-center justify-center gap-2 rounded-[14px] disabled:opacity-60 ${current ? "bg-lime font-extrabold text-forest" : "font-bold text-forest ring-[1.5px] ring-line"}`}
                 >
-                  {making && <Spinner className="size-4" />} {making ? "Finding photos and making the PDF…" : current ? "Make the PDF" : "Make a simple PDF from the plan, free"}
+                  {making && <Spinner className="size-4" />} {making ? "Finding photos and making the PDF…" : current ? "Make the PDF" : "Make a basic PDF, free"}
                 </button>
               )}
+              {canMake && !current && !writing && <p className="text-center text-xs text-mute">No AI. Your timetable, photos and the short notes already in your plan, in English.</p>}
             </>
           )}
           {writing && <p className="text-center text-xs text-mute">This can take a minute or two. Keep this page open.</p>}

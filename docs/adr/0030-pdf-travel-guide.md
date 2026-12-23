@@ -7,6 +7,7 @@ Phase 4 of the roadmap: one long PDF page per trip that looks like a travel agen
 
 ## Decision
 - **Claude writes only the words.** One call (Haiku 5.5, well under US$0.01) returns the title, "before you go" cards, a safety reminder, a special section when a serious risk runs through the trip (altitude), each day's theme and notes, and each place's name, introduction and tip in the chosen language. Times, order, tickets and hotels are printed from the plan, so the guide can't disagree with it. Places are sent as p1, p2 and mapped back by code.
+- **Where they come from** (for entry, time and plug notes) is read from the flight there. The Guide tab asks only when the plan has no such flight.
 - **1 AI edit per language**, after the cost sheet, given back on failure. The text is kept in `trip_guides` (one row per trip and language). Making and downloading the PDF is free, for the owner and members. Without written text, a simple English guide comes from the plan's own notes, also free.
 - **Plan changes don't break a guide.** Text is stored by place, and by a key of each day's contents. A changed day or new place falls back to the plan's own words, and the Guide tab says so.
 - **English and Simplified Chinese first.** A language is an entry in `types.ts`, its fixed words in `labels.ts` and a font in `fonts.ts`.

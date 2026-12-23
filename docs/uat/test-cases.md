@@ -70,7 +70,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-90 | Each member taps I'm ready after adding what they paid. | Before the last one: only "So far you owe". After: the final amounts, with as few payments as possible. | must |
 | UAT-91 | After tapping ready, add one more expense. | Your ready is taken back, and the final amounts wait for you again. | must |
 | UAT-92 | (Owner) Mark a member ready who has stopped answering. | They show as ready. Other members can't do this for them. | should |
-| UAT-93 | (Test account) Scan a real restaurant receipt and tick who had what. | The cost (1 AI edit) shows first. Items, service and total match the paper, or it says they don't. Each share is right. | must |
+| UAT-93 | (Test account) Scan a real restaurant receipt and tick who had what. | It asks where you're travelling from only when the trip has no flight. The cost (1 AI edit) shows first. Items, service and total match the paper, or it says they don't. Each share is right. | must |
 | UAT-94 | (Test account) Scan a photo that isn't a receipt. | It says nothing could be read, and the AI edit is given back. | should |
 | UAT-95 | (Free account) Open Add expense. | Scan a receipt is locked and says it's coming with Jom Plus. | should |
 
@@ -78,14 +78,14 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 
 | ID | Steps | Expected | Priority |
 |---|---|---|---|
-| UAT-100 | (Owner) Open Guide, pick a language, say where you're travelling from, tap Write my guide. | The cost (1 AI edit) shows first. Then Make the PDF gives one long page: cover, what to prepare, each day's timetable, every place with an introduction. | must |
+| UAT-100 | (Owner) Open Guide, pick a language, tap Write my full guide. Try one trip with your flight in it and one without. | The cost (1 AI edit) shows first. Then Make the PDF gives one long page: cover, what to prepare, each day's timetable, every place with an introduction. | must |
 | UAT-101 | Read the guide against the plan. | Same places, times, tickets and hotel as the plan. Nothing invented. What it says about places and entry rules is right. | must |
 | UAT-102 | Write the guide in 简体中文. | Everything around the original place names is natural Chinese, and no line starts with a comma or full stop. | must |
 | UAT-103 | Look at the photos. | Each shows the place or dish it sits under. Places with no free photo have none. Credits are at the end. | must |
 | UAT-104 | On a phone, tap Share or save to phone. | The PDF opens in WhatsApp or WeChat, or saves to Files, and the links on place names open the map. | must |
 | UAT-105 | Change a stop with an AI edit, then open Guide. | It says the plan changed. A PDF made now already has the new stop, with the plan's own note. | should |
 | UAT-106 | (Member) Open Guide in a trip you joined. | You can make and download the PDF, but not write the guide. | should |
-| UAT-107 | Make a simple PDF from the plan without writing a guide. | Free, in English, with the plan's own notes. | should |
+| UAT-107 | Make a basic PDF without writing a guide. | Free, in English, with the plan's own notes. | should |
 
 ## AI edits
 | ID | Goal given to the tester | Acceptance criteria | Priority |

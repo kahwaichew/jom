@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { flightOrigin } from "@/lib/guide/model";
 import { GUIDE_NOT_SET_UP, GuideLang } from "@/lib/guide/types";
 import { getGuideWriter } from "@/lib/guide/writer";
 import { reportError } from "@/lib/observability/report";
@@ -39,7 +40,7 @@ export async function writeGuide(tripId: string, lang: string, from: string): Pr
   }
   const system = systemStores().quota;
   try {
-    const { text, usage } = await writer.write(trip, language.data, String(from).trim().slice(0, 60));
+    const { text, usage } = await writer.write(trip, language.data, flightOrigin(trip) || String(from).trim().slice(0, 60));
     await system.record(userId, ref, usage).catch((e: Error) => console.error("[guide] usage log failed", e.message));
     await store.save(tripId, language.data, text);
   } catch (e) {
