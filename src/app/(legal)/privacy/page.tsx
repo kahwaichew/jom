@@ -60,11 +60,14 @@ export default function PrivacyPage() {
           <strong>Vercel</strong> hosts the app.
         </li>
         <li>
-          <strong>Anthropic (Claude)</strong> writes and edits plans and reads posts you import and receipts you scan. It receives your trip preferences and the text or photos
+          <strong>Anthropic (Claude)</strong> writes and edits plans and travel guides, and reads posts you import and receipts you scan. It receives your trip preferences and the text or photos
           you give it, not your email. Anthropic does not train its models on this data.
         </li>
         <li>
           <strong>Google Maps, Amap and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
+        </li>
+        <li>
+          <strong>Wikipedia and Wikimedia Commons</strong> supply photos for the PDF guide. They receive the names and locations of places in it, not who you are.
         </li>
         <li>
           <strong>Resend</strong> sends sign-in emails.

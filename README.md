@@ -101,6 +101,10 @@ The Budget tab needs `supabase/migrations/20261226000000_split_bill.sql`, then `
 
 Receipt scanning uses `ANTHROPIC_API_KEY` and is open to [test accounts](#test-accounts-no-monthly-limit) only until there is a paid plan; free accounts see it locked. To try the screens without a key, set `JOM_DEMO_RECEIPT=1`. See [ADR 0029](docs/adr/0029-ready-to-settle-and-receipt-scan.md).
 
+## PDF travel guide
+
+Run `20261228000000_trip_guides.sql` in the SQL Editor. Writing uses `ANTHROPIC_API_KEY` (`JOM_GUIDE_MODEL`, Haiku 5.5 by default); to try it without a key, set `JOM_DEMO_GUIDE=1`. Photos come from Wikimedia, which needs no key but counts requests per server address, and Vercel shares those between apps. If guides keep saying the photo library was busy, create a free personal API token at [api.wikimedia.org](https://api.wikimedia.org) and set it as `WIKIMEDIA_ACCESS_TOKEN`. See [ADR 0030](docs/adr/0030-pdf-travel-guide.md).
+
 ## Phone notifications (optional)
 
 Group trips can send a notification for a new poll, and when someone @mentions you in a trip's chat. It's standard web push with free VAPID keys, no paid service. Off until both keys are set. See [ADR 0027](docs/adr/0027-web-push-notifications.md).
