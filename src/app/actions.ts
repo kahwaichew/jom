@@ -3,14 +3,15 @@
 import { redirect } from "next/navigation";
 import { signInUrl } from "@/lib/auth/next-path";
 import { TripPreferences, tripLegs } from "@/lib/domain/schemas";
-import { enqueue } from "@/lib/jobs/queue";
+import { durableJobsEnabled, enqueue } from "@/lib/jobs/queue";
 import { MAX_TRIP_DAYS, QuotaExceededError } from "@/lib/quota/quota";
 import { CURATED_CITIES } from "@/fixtures/cities";
 import { coverageFor, notCoveredMessage } from "@/lib/maps/coverage";
 import { liveProviders } from "@/lib/maps/registry";
 import { currentUserId } from "@/lib/session/user";
 import { supabaseEnv } from "@/lib/supabase/env";
-import { requestStores } from "@/lib/store";
+import { groupStore, requestStores } from "@/lib/store";
+import { progressAt } from "@/lib/trips/progress";
 
 export type CreateTripState = { error?: string; fieldErrors?: Record<string, string[]> };
 
@@ -20,6 +21,32 @@ export type CreateTripState = { error?: string; fieldErrors?: Record<string, str
  * so the counter the user saw and the bill always match.
  */
 export async function createTrip(input: unknown): Promise<CreateTripState> {
+  const started = await startTrip(input);
+  if (!("tripId" in started)) return started;
+  redirect(`/trips/${started.tripId}`);
+}
+
+/**
+ * Plans a failed trip again with the same details, after the cost sheet (its
+ * plan was given back when it failed). It is a new trip with a new id, so a
+ * late answer from the old job can't touch it. The failed one is removed,
+ * unless friends have joined it.
+ */
+export async function retryTrip(tripId: string): Promise<CreateTripState> {
+  const userId = await currentUserId();
+  if (!userId) redirect(signInUrl(`/trips/${tripId}`));
+  const { trips } = await requestStores();
+  const trip = await trips.get(tripId);
+  if (!trip || trip.ownerId !== userId || trip.status !== "failed") return { error: "This trip can't be planned again. Reload the page to see where it is." };
+  const started = await startTrip(trip.preferences);
+  if (!("tripId" in started)) return started;
+  // Not knowing who joined counts as someone having joined.
+  const alone = await (await groupStore()).members(tripId).then((m) => m.length <= 1, () => false);
+  if (alone) await trips.delete(tripId).catch((e) => console.error(`[retry ${tripId}] old trip not removed`, e));
+  redirect(`/trips/${started.tripId}`);
+}
+
+async function startTrip(input: unknown): Promise<CreateTripState | { tripId: string }> {
   const parsed = TripPreferences.safeParse(input);
   if (!parsed.success) {
     const fieldErrors: Record<string, string[]> = {};
@@ -69,9 +96,10 @@ export async function createTrip(input: unknown): Promise<CreateTripState> {
     usage: null,
     versions: [],
     edit: null,
+    progress: progressAt("queued", durableJobsEnabled() ? "durable" : "in-process"),
   });
   await enqueue("generate-plan", { tripId });
-  redirect(`/trips/${tripId}`);
+  return { tripId };
 }
 
 /**

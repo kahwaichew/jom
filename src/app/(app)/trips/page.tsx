@@ -10,6 +10,7 @@ import { loadCityPools } from "@/lib/spots/load";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
+import { settleStalled } from "@/lib/trips/stalled";
 import { chatStore, groupStore, requestStores } from "@/lib/store";
 import { AvatarStack } from "@/components/trip/TripGroup";
 import type { Member } from "@/lib/groups/types";
@@ -31,7 +32,6 @@ export default function TripsPage() {
 
 async function TripList() {
   const userId = await currentUserId();
-  // Failed trips are not shown: their plan was refunded and they hold nothing to open.
   const { trips, members, unread } = userId
     ? await visibleTrips(userId)
     : { trips: [], members: new Map<string, Member[]>(), unread: new Map<string, number>() };
@@ -190,8 +190,11 @@ async function visibleTrips(userId: string) {
   const sharedIds = await groups.sharedTripIds(userId).catch(() => []);
   const own = await repo.listByOwner(userId);
   const shared = (await Promise.all(sharedIds.map((id) => repo.get(id).catch(() => null)))).filter((t) => t !== null);
-  // Failed trips are not shown: their plan was refunded and they hold nothing to open.
-  const trips = [...own, ...shared].filter((t) => t.status !== "failed").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // A trip whose plan job died is failed and refunded here too (ADR 0031).
+  const all = await Promise.all([...own, ...shared].map(settleStalled));
+  // Your failed trips stay for a week, to try again; after that they hold nothing to open.
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const trips = all.filter((t) => t.status !== "failed" || (t.ownerId === userId && Date.parse(t.createdAt) > weekAgo)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const members = new Map<string, Member[]>(
     await Promise.all(trips.map(async (t) => [t.id, await groups.members(t.id).catch(() => [])] as const)),
   );

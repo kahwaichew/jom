@@ -22,6 +22,8 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-17 | Read the plan and decide if you'd follow it. | The tester rates "I would follow this plan" 4 or 5 out of 5. Record why if lower. | must |
 | UAT-18 | (Coordinator, during the round) Check the Inngest run and `agent-done` log for each plan. | At least 90% of plans stop as `accepted`; no plan costs more than US$0.30; no plan fails without a refund. | must |
 | UAT-19 | (Coordinator) With `JOM_TRIP_AGENT=0` on a preview, plan the same trip as UAT-10. | Both plans arrive; note which one the tester prefers and why. Record the cost of each. This compares the agent with the one-call planner. | should |
+| UAT-24 | Start a plan, close Jom straight away, and come back in 5 minutes. | The loader said closing is fine; the plan is ready in Your trips. | must |
+| UAT-25 | Watch a plan being made. | The steps tick off in order with the time so far. No plan is still loading after 15 min: it is ready, or it says it stopped, the plan is given back, and Try again works without filling the form in again. | must |
 
 ## Plan screens and booking
 | ID | Goal given to the tester | Acceptance criteria | Priority |

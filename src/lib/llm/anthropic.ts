@@ -19,6 +19,9 @@ You receive a finished day-by-day timetable of real places that code has already
 
 Rules: never add, remove, rename or reorder places. Return every stop id you were given exactly once. Write in English; keep local-script names as they are.`;
 
+/** Simple notes are used past this: the traveller has usually waited long already when the code planner runs. */
+const WRITER_MS = 20_000;
+
 export class AnthropicPlanWriter implements PlanWriter {
   readonly name: string;
   private readonly client: Anthropic;
@@ -45,7 +48,7 @@ export class AnthropicPlanWriter implements PlanWriter {
         format: jsonFormat(PlanWriterOutput),
       },
       messages: [{ role: "user", content: JSON.stringify(input) }],
-    });
+    }, { signal: AbortSignal.timeout(WRITER_MS) });
 
     const output = readJson(response, PlanWriterOutput, {
       refusal: "The model declined to write this plan.",

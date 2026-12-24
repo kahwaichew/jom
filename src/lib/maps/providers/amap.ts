@@ -1,3 +1,4 @@
+import { mapFetch } from "@/lib/maps/fetch";
 import type { LatLng, Place, PlaceCategory } from "@/lib/domain/schemas";
 import { estimateTravel, gcj02ToWgs84, wgs84ToGcj02 } from "../geo";
 import type {
@@ -54,7 +55,7 @@ export class AmapProvider implements MapProvider {
       params.set("radius", String(input.radiusM ?? 3000));
       url = `${BASE}/place/around?${params}`;
     }
-    const res = await fetch(url);
+    const res = await mapFetch(url);
     if (!res.ok) throw new Error(`Amap search failed: ${res.status}`);
     const json = (await res.json()) as {
       status: string;
@@ -68,7 +69,7 @@ export class AmapProvider implements MapProvider {
 
   async getPlace(providerPlaceId: string): Promise<Place | null> {
     const params = new URLSearchParams({ key: this.key, id: providerPlaceId });
-    const res = await fetch(`${BASE}/place/detail?${params}`);
+    const res = await mapFetch(`${BASE}/place/detail?${params}`);
     if (!res.ok) return null;
     const json = (await res.json()) as { pois?: AmapPoi[] };
     const p = json.pois?.[0];
@@ -87,7 +88,7 @@ export class AmapProvider implements MapProvider {
 
   async geocode(text: string): Promise<LatLng | null> {
     const params = new URLSearchParams({ key: this.key, address: text });
-    const res = await fetch(`${BASE}/geocode/geo?${params}`);
+    const res = await mapFetch(`${BASE}/geocode/geo?${params}`);
     if (!res.ok) return null;
     const json = (await res.json()) as { geocodes?: { location: string }[] };
     const loc = json.geocodes?.[0]?.location;

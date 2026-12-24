@@ -35,6 +35,8 @@ export type PipelineDeps = {
    * so a resumed job does not repeat them. Defaults to running them directly.
    */
   runStep?: RunStep;
+  /** When the server will stop this job (epoch ms). Only for in-process runs; durable ones resume. */
+  deadline?: number;
 };
 
 export type PipelineInput = {

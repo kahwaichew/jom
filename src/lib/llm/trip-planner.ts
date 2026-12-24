@@ -121,7 +121,12 @@ export const TripPlannerOutput = z.object({
 export type TripPlannerOutput = z.infer<typeof TripPlannerOutput>;
 
 /** What the planning agent works with: its tools' world, and how to run a durable step (ADR 0021). */
-export type PlannerRun = { world: AgentWorld; runStep: RunStep };
+export type PlannerRun = {
+  world: AgentWorld;
+  runStep: RunStep;
+  /** When the server will stop this job (epoch ms), if it can't be resumed. */
+  deadline?: number;
+};
 
 export interface TripPlanner {
   readonly name: string;

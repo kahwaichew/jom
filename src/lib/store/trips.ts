@@ -1,4 +1,4 @@
-import type { Trip } from "@/lib/domain/schemas";
+import type { PlanProgress, Trip } from "@/lib/domain/schemas";
 
 /**
  * Storage port for trips. Supabase in real deployments (see supabase-trips.ts),
@@ -9,6 +9,8 @@ export interface TripRepository {
   get(id: string): Promise<Trip | null>;
   listByOwner(ownerId: string): Promise<Trip[]>;
   update(id: string, patch: Partial<Omit<Trip, "id" | "ownerId">>): Promise<Trip>;
+  /** Notes what the plan job is doing, while the trip is generating. Best effort: never throws. */
+  reportProgress(id: string, progress: PlanProgress): Promise<void>;
   /** Deletes a trip. Usage stays in the ledger: deleting never refunds a plan. */
   delete(id: string): Promise<void>;
 }
@@ -36,6 +38,10 @@ export class MemoryTripRepository implements TripRepository {
     const next = { ...t, ...patch };
     this.trips.set(id, next);
     return structuredClone(next);
+  }
+  async reportProgress(id: string, progress: PlanProgress) {
+    const t = this.trips.get(id);
+    if (t?.status === "generating") this.trips.set(id, { ...t, progress });
   }
   async delete(id: string) {
     this.trips.delete(id);

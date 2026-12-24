@@ -51,8 +51,8 @@ describe("plan job steps", () => {
   it("saves the plan once; a retry after success plans nothing and bills nothing", async () => {
     const { id, owner } = await newTrip();
     planner.impl = async () => ({ plan, usage });
-    await writePlan(id, inputs);
-    await writePlan(id, inputs);
+    await writePlan(id, inputs, { runner: "durable" });
+    await writePlan(id, inputs, { runner: "durable" });
     expect(planner.calls).toHaveLength(1);
     expect((await memoryTripRepository().get(id))?.status).toBe("ready");
     expect(await plansUsed(owner)).toBe(1);
@@ -61,7 +61,7 @@ describe("plan job steps", () => {
   it("throws unexpected errors so the runner retries, and leaves the trip generating", async () => {
     const { id, owner } = await newTrip();
     planner.impl = async () => { throw new Error("socket hang up"); };
-    await expect(writePlan(id, inputs)).rejects.toThrow("socket hang up");
+    await expect(writePlan(id, inputs, { runner: "durable" })).rejects.toThrow("socket hang up");
     expect((await memoryTripRepository().get(id))?.status).toBe("generating");
     expect(await plansUsed(owner)).toBe(1);
   });
@@ -69,7 +69,7 @@ describe("plan job steps", () => {
   it("fails an explained PlanningError at once, with its message and a refund", async () => {
     const { id, owner } = await newTrip();
     planner.impl = async () => { throw new PlanningError("We could not find Tokyo on the map."); };
-    await writePlan(id, inputs);
+    await writePlan(id, inputs, { runner: "durable" });
     expect(await memoryTripRepository().get(id)).toMatchObject({ status: "failed", error: "We could not find Tokyo on the map." });
     expect(await plansUsed(owner)).toBe(0);
   });
@@ -83,7 +83,7 @@ describe("plan job steps", () => {
 
     const done = await newTrip();
     planner.impl = async () => ({ plan, usage });
-    await writePlan(done.id, inputs);
+    await writePlan(done.id, inputs, { runner: "durable" });
     await failPlan(done.id, new Error("late failure"));
     expect((await memoryTripRepository().get(done.id))?.status).toBe("ready");
     expect(await plansUsed(done.owner)).toBe(1);

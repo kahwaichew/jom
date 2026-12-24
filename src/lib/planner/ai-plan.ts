@@ -17,6 +17,7 @@ type Deps = {
   log?: (step: string, detail?: Record<string, unknown>) => void;
   /** Durable steps for map calls and the agent's turns (ADR 0021). In-process: runs them directly. */
   runStep?: RunStep;
+  deadline?: number;
 };
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -153,7 +154,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
       // A copy: places the agent finds later are added to `places`, not to what Claude was first sent.
       places: [...places],
     },
-    { world, runStep },
+    { world, runStep, deadline: deps.deadline },
   );
   log("ai-planned", { model: usage.model, costUsd: usage.costUsd, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens });
 
