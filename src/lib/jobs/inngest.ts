@@ -76,7 +76,15 @@ export const editPlanFn = inngest.createFunction(
 );
 
 export const buildCityPoolFn = inngest.createFunction(
-  { id: "build-city-pool", triggers: [cityPoolRequested], retries: 1 },
+  {
+    id: "build-city-pool",
+    triggers: [cityPoolRequested],
+    retries: 1,
+    // Every load of the trips list can ask for the same city again. One run at a
+    // time per city, so the second run finds the first one's pool and stops,
+    // instead of both claiming the city at once and paying Claude twice.
+    concurrency: { limit: 1, key: 'event.data.country + ":" + event.data.city' },
+  },
   async ({ event, step }) => {
     // The job claims the city first, so a duplicate or retried run does nothing while a build is fresh.
     await step.run("build-pool", () => runBuildCityPoolJob(event.data, { store: cityPoolStore() }));

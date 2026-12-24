@@ -24,7 +24,7 @@ vi.mock("@/lib/planner/pipeline", async (importOriginal) => ({
 
 const { PlanningError } = await import("@/lib/planner/pipeline");
 const { failPlan, writePlan } = await import("@/lib/jobs/generate-plan");
-const { generatePlanFn } = await import("@/lib/jobs/inngest");
+const { buildCityPoolFn, generatePlanFn } = await import("@/lib/jobs/inngest");
 const { durableJobsEnabled } = await import("@/lib/jobs/queue");
 
 const prefs = TripPreferences.parse({ city: "Tokyo", country: "JP", startDate: "2027-03-15", days: 2 });
@@ -115,6 +115,12 @@ describe("durable generate-plan function", () => {
     });
     expect(result).toEqual({ skipped: true });
     expect(planner.calls).toHaveLength(0);
+  });
+});
+
+describe("durable build-city-pool function", () => {
+  it("runs one build at a time per city, so repeated requests can't pay for the same pool twice", () => {
+    expect(buildCityPoolFn.opts.concurrency).toEqual({ limit: 1, key: 'event.data.country + ":" + event.data.city' });
   });
 });
 
