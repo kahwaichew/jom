@@ -91,6 +91,80 @@ body {
   }
 }
 
+/*
+ * The plan loader's suitcase (PackingScene.tsx). One beat: a thing drops in,
+ * the case gives under it, it peeks out while its line is read, then sinks.
+ */
+:root {
+  --jom-pack-beat: 4.8s; /* LINE_MS in PlanningProgress.tsx */
+}
+@keyframes jom-pack-drop {
+  0% {
+    transform: translateY(-150px) rotate(-24deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  11% {
+    transform: translateY(12px) rotate(5deg);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  17% {
+    transform: translateY(-9px) rotate(-3deg);
+    animation-timing-function: ease-in-out;
+  }
+  23%,
+  84% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+  }
+  94% {
+    opacity: 1;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: translateY(54px) scale(0.8);
+  }
+}
+@keyframes jom-pack-give {
+  0%,
+  9%,
+  24%,
+  100% {
+    transform: none;
+  }
+  13% {
+    transform: scale(1.035, 0.94);
+  }
+  18% {
+    transform: scale(0.99, 1.02);
+  }
+}
+@keyframes jom-pack-say {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.jom-pack-item {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jom-pack-drop var(--jom-pack-beat) both;
+}
+.jom-pack-case {
+  transform-origin: 50% 96%;
+  animation: jom-pack-give var(--jom-pack-beat) both;
+}
+.jom-pack-line {
+  animation: jom-pack-say 0.35s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jom-pack-item,
+  .jom-pack-case,
+  .jom-pack-line {
+    animation: none;
+  }
+}
+
 /* Tile map pins and popups (LiveMap.tsx, ADR 0020). Same look as the schematic map. */
 .jom-pin {
   display: grid;
