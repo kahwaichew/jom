@@ -27,6 +27,8 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
   // AI edits show only to the owner (Chew, Dec 22) and only when Claude is connected; the cost sheet needs this month's count.
   const editConfirm =
     role === "owner" && trip.status === "ready" && getTripEditor() ? confirmCopy("edit_plan", await (await requestStores()).quota.snapshot(trip.ownerId)) : undefined;
+  // A failed plan was given back, so trying again shows the cost first, like the first time.
+  const retry = role === "owner" && trip.status === "failed" ? confirmCopy("generate_plan", await (await requestStores()).quota.snapshot(trip.ownerId)) : undefined;
   const legs = tripLegs(trip.preferences);
   // Saved places in this trip's cities that the plan doesn't have yet, for "Add a place".
   const inPlan = new Set(trip.plan?.days.flatMap((d) => d.stops.map((s) => s.place.providerPlaceId)) ?? []);
@@ -56,7 +58,7 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
           {...planViewModel(trip)}
         />
       ) : (
-        <TripStatus trip={trip} />
+        <TripStatus trip={trip} retry={retry} />
       )}
       {/* Once a plan is ready: offer to put Jom on the home screen (snoozed 30 days if dismissed). */}
       {trip.status === "ready" && trip.plan && <InstallSheet />}

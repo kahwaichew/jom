@@ -44,7 +44,7 @@ export const generatePlanFn = inngest.createFunction(
   async ({ event, step }) => {
     const { tripId } = event.data;
     // Step 1 is saved once done, so a retry of a later step does not rebuild pools.
-    const inputs = (await step.run("gather-places", () => gatherPlanInputs(tripId))) as PlanInputs | null;
+    const inputs = (await step.run("gather-places", () => gatherPlanInputs(tripId, "durable"))) as PlanInputs | null;
     if (!inputs) return { skipped: true };
     // The planner runs here, not inside one big step: its map calls and each of the
     // planning agent's turns are steps of their own (find-city, gather-map,
@@ -52,7 +52,7 @@ export const generatePlanFn = inngest.createFunction(
     // runs again on every replay, so it only reads the trip and does pure work.
     // Step results come back as stored JSON; the planner only returns plain JSON from steps.
     const runStep: RunStep = <T,>(id: string, fn: () => Promise<T>) => step.run(id, fn) as unknown as Promise<T>;
-    await writePlan(tripId, inputs, runStep);
+    await writePlan(tripId, inputs, { runner: "durable", runStep });
     return { tripId };
   },
 );

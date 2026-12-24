@@ -145,7 +145,7 @@ form -> saved places + city spot pools + food nearby
      -> verify every place on the map -> save
 ```
 
-Limits per plan: 10 turns, 4 checks, US$0.25 (`JOM_AGENT_MAX_USD`). If Claude is unavailable, the code planner ([ADR 0012](docs/adr/0012-planner-v2.md)) makes the plan; `JOM_TRIP_AGENT=0` switches to the one-call planner ([ADR 0013](docs/adr/0013-claude-plans-the-trip.md)).
+Limits per plan: 10 turns, 4 checks, US$0.25 (`JOM_AGENT_MAX_USD`), and time limits so a plan never loads forever ([ADR 0031](docs/adr/0031-plans-never-hang.md); needs `supabase/migrations/20261229000000_trip_progress.sql` for live progress). If Claude is unavailable, the code planner ([ADR 0012](docs/adr/0012-planner-v2.md)) makes the plan; `JOM_TRIP_AGENT=0` switches to the one-call planner ([ADR 0013](docs/adr/0013-claude-plans-the-trip.md)).
 
 ## Stack
 

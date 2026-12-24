@@ -1,3 +1,4 @@
+import { mapFetch } from "@/lib/maps/fetch";
 import type { LatLng, Place, PlaceCategory } from "@/lib/domain/schemas";
 import { estimateTravel } from "../geo";
 import type {
@@ -257,7 +258,7 @@ export class GoogleProvider implements MapProvider {
         },
       };
     }
-    const res = await fetch(`${PLACES_URL}/places:searchText`, {
+    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -281,7 +282,7 @@ export class GoogleProvider implements MapProvider {
   }
 
   async getPlace(providerPlaceId: string): Promise<Place | null> {
-    const res = await fetch(
+    const res = await mapFetch(
       `${PLACES_URL}/places/${encodeURIComponent(providerPlaceId)}`,
       {
         headers: {
@@ -309,7 +310,7 @@ export class GoogleProvider implements MapProvider {
   }
 
   async geocode(text: string, country: string): Promise<LatLng | null> {
-    const res = await fetch(`${PLACES_URL}/places:searchText`, {
+    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -339,7 +340,7 @@ export class GoogleProvider implements MapProvider {
     country: string,
   ): Promise<FoundPlace | null> {
     const mask = `${FIELD_MASK},places.businessStatus,places.regularOpeningHours.weekdayDescriptions`;
-    const res = await fetch(`${PLACES_URL}/places:searchText`, {
+    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -372,7 +373,7 @@ export class GoogleProvider implements MapProvider {
     country: string,
     maxWidthPx = 1200,
   ): Promise<{ uri: string; author?: string; authorUri?: string } | null> {
-    const res = await fetch(`${PLACES_URL}/places:searchText`, {
+    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -390,7 +391,7 @@ export class GoogleProvider implements MapProvider {
     const photo = ((await res.json()) as { places?: GooglePlace[] }).places?.[0]
       ?.photos?.[0];
     if (!photo) return null;
-    const media = await fetch(
+    const media = await mapFetch(
       `${PLACES_URL}/${photo.name}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true`,
       {
         headers: { "X-Goog-Api-Key": this.apiKey },

@@ -1,3 +1,4 @@
+import { mapFetch } from "@/lib/maps/fetch";
 import type { LatLng, Place, PlaceCategory } from "@/lib/domain/schemas";
 import { estimateTravel } from "../geo";
 import type {
@@ -56,7 +57,7 @@ export class NaverProvider implements MapProvider {
       display: "5",
       sort: "comment",
     });
-    const res = await fetch(`${LOCAL_SEARCH_URL}?${params}`, {
+    const res = await mapFetch(`${LOCAL_SEARCH_URL}?${params}`, {
       headers: {
         "X-NCP-APIGW-API-KEY-ID": this.clientId,
         "X-NCP-APIGW-API-KEY": this.clientSecret,

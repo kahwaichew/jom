@@ -2,16 +2,43 @@ import { tripLegs } from "@/lib/domain/schemas";
 import { getPlanWriter } from "@/lib/llm";
 import { getTripPlanner } from "@/lib/llm/trip-agent";
 import { resolveProvider } from "@/lib/maps/registry";
-import type { Place } from "@/lib/domain/schemas";
+import type { PlanProgress, Place, Trip } from "@/lib/domain/schemas";
+import { progressAt, stageOfStep } from "@/lib/trips/progress";
 import { generatePlan, PlanningError } from "@/lib/planner/pipeline";
 import type { Spot } from "@/lib/spots/types";
 import { cityPoolStore, systemSavedStore, systemStores } from "@/lib/store";
 import { ensureCityPool } from "./build-city-pool";
 import { reportError } from "@/lib/observability/report";
-import type { RunStep } from "@/lib/planner/agent/run-step";
+import { type RunStep, runInline } from "@/lib/planner/agent/run-step";
 
 const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
+const TOO_LONG = "Planning took too long, so we stopped it. Your plan was not used up. Trying again usually works.";
 const GENERIC_FAILURE = "Something went wrong while planning. Your free plan was not used.";
+
+/**
+ * How long the in-process job gives itself. The server stops it at 300 s
+ * without running another line, so it must finish, or fail and refund, before.
+ */
+export const IN_PROCESS_BUDGET_MS = 280_000;
+
+/** Longest wait for a city's spot list. Past it, Claude plans from its own knowledge and map searches. */
+const POOL_WAIT_MS = 100_000;
+
+/** The in-process job ran out of time. */
+export class PlanTimeoutError extends Error {
+  constructor() {
+    super("Planning took too long and was stopped.");
+    this.name = "PlanTimeoutError";
+  }
+}
+
+/** The job stopped without reporting: found by the trip page (ADR 0031). */
+export class PlanStalledError extends Error {
+  constructor(trip: Pick<Trip, "progress">) {
+    super(`The plan job stopped without finishing (runner: ${trip.progress?.runner ?? "unknown"}, last stage: ${trip.progress?.stage ?? "unknown"}).`);
+    this.name = "PlanStalledError";
+  }
+}
 
 /** What the planner needs besides the trip itself. Plain JSON, so a durable step can store it. */
 export type PlanInputs = {
@@ -27,13 +54,33 @@ const logFor = (tripId: string) => (step: string, detail?: unknown) => console.i
  * below one by one, so a crash or timeout resumes at the step that failed
  * instead of losing the plan (ADR 0019).
  */
-export async function runGeneratePlanJob(tripId: string): Promise<void> {
+export async function runGeneratePlanJob(tripId: string, budgetMs = IN_PROCESS_BUDGET_MS): Promise<void> {
+  const deadline = Date.now() + budgetMs;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const work = async () => {
+    const inputs = await gatherPlanInputs(tripId, "in-process");
+    if (inputs) await writePlan(tripId, inputs, { runner: "in-process", deadline });
+  };
   try {
-    const inputs = await gatherPlanInputs(tripId);
-    if (inputs) await writePlan(tripId, inputs);
+    await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new PlanTimeoutError()), budgetMs);
+      }),
+    ]);
   } catch (e) {
     await failPlan(tripId, e);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Not ready after ${ms} ms`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -41,17 +88,20 @@ export async function runGeneratePlanJob(tripId: string): Promise<void> {
  * Returns null when there is nothing to do (trip gone, or already planned).
  * Missing pools or saved places are not fatal: the planner searches instead.
  */
-export async function gatherPlanInputs(tripId: string): Promise<PlanInputs | null> {
+export async function gatherPlanInputs(tripId: string, runner: PlanProgress["runner"]): Promise<PlanInputs | null> {
   const { trips } = systemStores();
   const trip = await trips.get(tripId);
   if (!trip || trip.status !== "generating") return null;
+  // Inngest started late and this plan is already being made in-process (see rescueUnstarted).
+  if (runner === "durable" && trip.progress?.runner === "in-process") return null;
+  await trips.reportProgress(tripId, progressAt("places", runner));
   const log = logFor(tripId);
   const legs = tripLegs(trip.preferences);
   const spotPools = await Promise.all(
     legs.map(async (leg) => ({
       city: leg.city,
       country: leg.country,
-      spots: await ensureCityPool(leg, { store: cityPoolStore() }).catch((e: unknown) => {
+      spots: await within(POOL_WAIT_MS, ensureCityPool(leg, { store: cityPoolStore() })).catch((e: unknown) => {
         log("pool unavailable", { city: leg.city, error: e instanceof Error ? e.message : e });
         return [];
       }),
@@ -83,7 +133,11 @@ export async function gatherPlanInputs(tripId: string): Promise<PlanInputs | nul
  * planning agent is its own step (ADR 0021): a crash resumes at the turn it
  * was on. Without it, everything runs in this call.
  */
-export async function writePlan(tripId: string, inputs: PlanInputs, runStep?: RunStep): Promise<void> {
+export async function writePlan(
+  tripId: string,
+  inputs: PlanInputs,
+  { runner, runStep = runInline, deadline }: { runner: PlanProgress["runner"]; runStep?: RunStep; deadline?: number },
+): Promise<void> {
   const { trips: repo, quota } = systemStores();
   const trip = await repo.get(tripId);
   if (!trip || trip.status !== "generating") return;
@@ -91,6 +145,12 @@ export async function writePlan(tripId: string, inputs: PlanInputs, runStep?: Ru
   const { provider, wanted, usingFallback } = resolveProvider(trip.preferences.country);
   const started = Date.now();
   const log = logFor(tripId);
+  // Reports inside the step, so a replay of finished steps reports nothing and each retry does.
+  const reportingStep: RunStep = (id, fn) =>
+    runStep(id, async () => {
+      await repo.reportProgress(tripId, progressAt(stageOfStep(id), runner));
+      return fn();
+    });
   let result;
   try {
     result = await generatePlan(
@@ -100,7 +160,7 @@ export async function writePlan(tripId: string, inputs: PlanInputs, runStep?: Ru
         spotPools: inputs.spotPools,
         savedPlaces: inputs.savedPlaces,
       },
-      { provider, writer: getPlanWriter(), tripPlanner: getTripPlanner(process.env, log), log, runStep },
+      { provider, writer: getPlanWriter(), tripPlanner: getTripPlanner(process.env, log), log, runStep: reportingStep, deadline },
     );
   } catch (e) {
     if (e instanceof PlanningError) return failPlan(tripId, e);
@@ -129,7 +189,7 @@ export async function failPlan(tripId: string, error: unknown): Promise<void> {
   const { trips: repo, quota } = systemStores();
   const trip = await repo.get(tripId);
   if (!trip || trip.status !== "generating") return;
-  const message = error instanceof PlanningError ? error.message : GENERIC_FAILURE;
+  const message = error instanceof PlanningError ? error.message : error instanceof PlanTimeoutError || error instanceof PlanStalledError ? TOO_LONG : GENERIC_FAILURE;
   console.error(`[plan ${tripId}] failed`, error);
   // PlanningError is an expected, explained failure; anything else is a bug.
   if (!(error instanceof PlanningError)) reportError(error, { area: "generate-plan", ids: { tripId } });

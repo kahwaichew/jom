@@ -85,8 +85,33 @@ describe("SupabaseTripRepository before the AI edits migration", () => {
     const trips = await repo.listByOwner("u1");
     expect(trips.map((t) => t.id)).toEqual(["t1"]);
     expect(trips[0].versions).toEqual([]);
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(3); // newest columns, without progress, without AI edits
     await repo.listByOwner("u1");
-    expect(asked).toHaveLength(3); // remembers, no second failing query
+    expect(asked).toHaveLength(4); // remembers, no second failing query
+  });
+});
+
+describe("SupabaseTripRepository before the plan progress migration", () => {
+  const trip = { ...rowToTrip({ id: "t1", owner_id: "u1", status: "generating", preferences: { city: "Tokyo", country: "JP", startDate: "2027-04-01", days: 3 }, plan: null, error: null, usage: null, created_at: "2026-12-24T00:00:00Z" }), progress: { stage: "queued" as const, runner: "durable" as const, updatedAt: "2026-12-24T00:00:00Z" } };
+
+  it("still creates trips, and reporting progress never throws", async () => {
+    const inserted: Record<string, unknown>[] = [];
+    const missing = { error: { code: "PGRST204", message: "Could not find the 'progress' column of 'trips'" } };
+    let updates = 0;
+    const db = {
+      from: () => ({
+        insert: async (row: Record<string, unknown>) => {
+          inserted.push(row);
+          return "progress" in row ? missing : { error: null };
+        },
+        update: () => ({ eq: () => ({ eq: async () => (updates++, missing) }) }),
+      }),
+    } as unknown as SupabaseClient;
+    const repo = new SupabaseTripRepository(db);
+    await repo.create(trip);
+    expect(inserted.map((r) => "progress" in r)).toEqual([true, false]);
+    await repo.reportProgress("t1", trip.progress);
+    await repo.reportProgress("t1", trip.progress);
+    expect(updates).toBe(1); // remembers
   });
 });

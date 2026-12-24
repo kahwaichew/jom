@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { tokyo } from "@/fixtures/cities/tokyo";
 import { TripPreferences } from "@/lib/domain/schemas";
 import { MockPlanWriter } from "@/lib/llm/mock";
@@ -304,6 +304,72 @@ describe("planning agent", () => {
     expect(requests).toHaveLength(2);
     // The traveller is told to check the museum's hours on day 1.
     expect(plan.days[0].notes.join(" ")).toMatch(/Check Tokyo National Museum's opening hours/);
+  });
+
+  /** Claude that never answers until the request is aborted, for the turns named; then follows the script. */
+  function slowClaude(slowTurns: number[], turns: ((req: Anthropic.MessageCreateParams) => Anthropic.ContentBlock[])[]) {
+    const inner = scriptedClaude(turns);
+    const efforts: unknown[] = [];
+    const client = {
+      messages: {
+        stream(params: Anthropic.MessageCreateParams, opts: { signal: AbortSignal }) {
+          efforts.push(params.output_config?.effort);
+          if (!slowTurns.includes(efforts.length)) return inner.client.messages.stream(params as never);
+          return { finalMessage: () => new Promise((_, reject) => opts.signal.addEventListener("abort", () => reject(new Error("aborted")))) };
+        },
+      },
+    } as unknown as Anthropic;
+    return { client, efforts };
+  }
+  const quick = { ...DEFAULT_LIMITS, turnMs: 10_000, fixTurnMs: 10_000 };
+
+  it("stops a turn that takes too long and asks once more with less thinking", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const c = new AbortController();
+      setTimeout(() => c.abort(), 5);
+      return c.signal;
+    });
+    try {
+      const { client, efforts } = slowClaude([1], [() => [call("submit_plan", planOf(fixedDays))]]);
+      const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", quick, client)));
+      expect(efforts).toEqual(["medium", "low"]);
+      expect(plan.days[1].stops[0].place.name).toBe("Tokyo National Museum");
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("uses the draft when fixing it takes too long", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const c = new AbortController();
+      setTimeout(() => c.abort(), 5);
+      return c.signal;
+    });
+    try {
+      const { client, efforts } = slowClaude([2], [() => [call("submit_plan", mondayMuseum)]]);
+      const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", quick, client)));
+      expect(efforts).toHaveLength(2);
+      expect(plan.days[0].notes.join(" ")).toMatch(/Check Tokyo National Museum's opening hours/);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("starts no new fix once its time is used up, and doesn't call Claude without time left", async () => {
+    const one = scriptedClaude([() => [call("submit_plan", mondayMuseum)]]);
+    await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", { ...DEFAULT_LIMITS, maxMs: 0 }, one.client)));
+    expect(one.requests).toHaveLength(1);
+
+    // The time left is rarely a whole number of ms; the real timer must accept it.
+    const some = scriptedClaude([() => [call("submit_plan", planOf(fixedDays))]]);
+    const ok = await generatePlan({ prefs: prefs(), spotPool: pool }, { ...deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, some.client)), deadline: Date.now() + 100_001 });
+    expect(some.requests).toHaveLength(1);
+    expect(ok.plan.days[1].stops[0].place.name).toBe("Tokyo National Museum");
+
+    const none = scriptedClaude([]);
+    const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, { ...deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, none.client)), deadline: Date.now() + 20_000 });
+    expect(none.requests).toHaveLength(0);
+    expect(plan.days.every((d) => d.stops.length > 0)).toBe(true); // the code planner took over
   });
 
   it("falls back to the code planner when the agent never submits a plan", async () => {

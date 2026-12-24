@@ -323,6 +323,19 @@ export type PendingEdit = z.infer<typeof PendingEdit>;
 export const TripStatus = z.enum(["draft", "generating", "ready", "failed"]);
 export type TripStatus = z.infer<typeof TripStatus>;
 
+/** What the plan job is doing now, in the order it happens. */
+export const PlanStage = z.enum(["queued", "places", "planning", "checking", "finishing"]);
+export type PlanStage = z.infer<typeof PlanStage>;
+
+/** The plan job's last sign of life (ADR 0031). */
+export const PlanProgress = z.object({
+  stage: PlanStage,
+  updatedAt: z.string(),
+  /** durable: Inngest, which resumes and retries. in-process: lost if the server stops. */
+  runner: z.enum(["durable", "in-process"]),
+});
+export type PlanProgress = z.infer<typeof PlanProgress>;
+
 export const Trip = z.object({
   id: z.string(),
   ownerId: z.string(),
@@ -338,5 +351,7 @@ export const Trip = z.object({
   /** Earlier plans, newest first, for Undo (at most 10). */
   versions: z.array(Plan).default([]),
   edit: PendingEdit.nullable().default(null),
+  /** Only while generating. Null on older trips, and until migration 20261229 has run. */
+  progress: PlanProgress.nullable().default(null).catch(null),
 });
 export type Trip = z.infer<typeof Trip>;

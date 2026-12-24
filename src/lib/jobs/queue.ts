@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { runBuildCityPoolJob } from "./build-city-pool";
 import { cityPoolStore, systemStores } from "@/lib/store";
 import { editPlanDeps, runEditPlanJob } from "./edit-plan";
-import { runGeneratePlanJob } from "./generate-plan";
+import { IN_PROCESS_BUDGET_MS, runGeneratePlanJob } from "./generate-plan";
 import { reportError } from "@/lib/observability/report";
 
 /**
@@ -45,6 +45,7 @@ export async function enqueue<N extends JobName>(name: N, payload: Jobs[N]): Pro
       // Loaded only when used, so local runs without Inngest never touch it.
       const { inngest } = await import("./inngest");
       await inngest.send({ name: EVENT_NAMES[name], data: payload });
+      if (name === "generate-plan") after(() => rescueUnstarted((payload as Jobs["generate-plan"]).tripId));
       return;
     } catch (e) {
       // Never lose the job because Inngest is down: run it here instead.
@@ -53,6 +54,30 @@ export async function enqueue<N extends JobName>(name: N, payload: Jobs[N]): Pro
     }
   }
   runInProcess(name, payload);
+}
+
+/** Inngest normally starts a job within a second or two. */
+export const RESCUE_AFTER_MS = 30_000;
+
+/**
+ * Inngest can take an event and never run it: the app isn't synced, or its
+ * calls are blocked on the way in. Then not even onFailure runs, so nothing
+ * would tell the traveller. If the plan is still queued after a while, this
+ * instance plans it instead (ADR 0031). Should Inngest wake up later, its first
+ * step sees that the plan is taken. Without the progress column there is no
+ * telling, so it does nothing.
+ */
+export async function rescueUnstarted(tripId: string): Promise<void> {
+  await new Promise((r) => setTimeout(r, RESCUE_AFTER_MS));
+  try {
+    const trip = await systemStores().trips.get(tripId);
+    if (trip?.status !== "generating" || trip.progress?.stage !== "queued") return;
+    reportError(new Error("Inngest accepted a plan but did not start it; planning in-process."), { area: "job-queue", ids: { tripId } });
+    await runGeneratePlanJob(tripId, IN_PROCESS_BUDGET_MS - RESCUE_AFTER_MS);
+  } catch (e) {
+    console.error(`[plan ${tripId}] rescue failed`, e);
+    reportError(e, { area: "job-queue", ids: { tripId } });
+  }
 }
 
 function runInProcess<N extends JobName>(name: N, payload: Jobs[N]): void {

@@ -54,6 +54,9 @@ Travel knowledge, as an experienced local guide would give it. Jom's planner bui
 - bestTime: sunset for sunset viewpoints and beaches people visit for the sunset; evening or night for night markets, light shows and bridges lit up at night; morning for places that get hot or crowded. Otherwise any.
 - pairsWith: nearby places from your own list that combine well on the same day. Empty when none.`;
 
+/** Past this the city's spots come from map searches. */
+const SUGGEST_MS = 80_000;
+
 export class AnthropicSpotSuggester implements SpotSuggester {
   readonly name: string;
   private readonly client: Anthropic;
@@ -76,7 +79,7 @@ export class AnthropicSpotSuggester implements SpotSuggester {
       system: SYSTEM_PROMPT,
       output_config: { effort: "low", format: jsonFormat(SpotSuggestions) },
       messages: [{ role: "user", content: JSON.stringify({ city, country }) }],
-    });
+    }, { signal: AbortSignal.timeout(SUGGEST_MS) });
     const output = readJson(response, SpotSuggestions, {
       refusal: "The model declined to list spots.",
       cutOff: "Spot list was cut off",

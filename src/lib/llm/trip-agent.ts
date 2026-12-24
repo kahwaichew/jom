@@ -37,18 +37,26 @@ export type AgentLimits = {
   maxChecks: number;
   /** Stop starting new turns once a plan has cost this much (US$). */
   maxCostUsd: number;
+  /** Once Claude has worked this long in total and there is a draft, use it instead of starting another fix. */
+  maxMs: number;
+  /** Longest one turn may take before there is a draft. Under 300 s, where the server would kill the step. */
+  turnMs: number;
+  /** Longest one turn may take to fix a draft; past it, the draft is used as it is. */
+  fixTurnMs: number;
 };
 
-export const DEFAULT_LIMITS: AgentLimits = { maxTurns: 10, maxChecks: 4, maxCostUsd: 0.25 };
+export const DEFAULT_LIMITS: AgentLimits = { maxTurns: 10, maxChecks: 4, maxCostUsd: 0.25, maxMs: 150_000, turnMs: 200_000, fixTurnMs: 75_000 };
 
 /** How the run went, for logs, evals and the case study. */
 export type AgentTrace = {
   turns: number;
+  /** Time Claude spent, summed over the turns. */
+  claudeMs: number;
   toolCalls: Record<string, number>;
   /** Facts to resolve the checker found on each check, in order. 0 last means the plan passed. */
   fixesPerCheck: number[];
   /** Why the loop stopped. */
-  stop: "accepted" | "check_limit" | "turn_limit" | "cost_limit" | "no_tool_call" | "refusal" | "max_tokens";
+  stop: "accepted" | "check_limit" | "turn_limit" | "cost_limit" | "time_limit" | "no_tool_call" | "refusal" | "max_tokens";
   /** Problems still in the plan when it stopped (for "accepted": none). */
   leftover: string[];
 };
@@ -61,7 +69,16 @@ How you work in Jom: you have tools, and you deliver the plan only through them.
 3. Jom checks it against hard facts and replies. mustResolve lists facts your plan contradicts (a place Google Maps lists as closed that day, overlapping times, travel faster than possible, a stop during a booked train). How to resolve each one is your decision as the planner. Send only the days that change with revise_days (each in full), plus stays if they change. Repeat until the plan is accepted.
 4. hints are Jom's rules of thumb (public transport, prices, pace, buffers). They can be wrong. Follow one only if you agree with it; otherwise keep your plan.`;
 
+/** Left at the end of an in-process run for placing the plan on the map and saving it. */
+const SAVE_MS = 30_000;
+/** Too little to get anything from Claude. */
+const MIN_TURN_MS = 10_000;
+
+/** `timedOut`: the turn was stopped at its time limit; it has no content. */
 type TurnResult = {
+  timedOut?: boolean;
+  /** How long the turn took. Stored with the step, so a replay makes the same choices. */
+  ms: number;
   content: Anthropic.ContentBlock[];
   stop_reason: Anthropic.Message["stop_reason"];
   usage: LlmUsage;
@@ -91,11 +108,12 @@ export class AgentTripPlanner implements TripPlanner {
 
     const messages: Anthropic.MessageParam[] = [{ role: "user", content: JSON.stringify(input) }];
     const usage: LlmUsage = { model: this.model, inputTokens: 0, outputTokens: 0, costUsd: 0 };
-    const trace: AgentTrace = { turns: 0, toolCalls: {}, fixesPerCheck: [], stop: "turn_limit", leftover: [] };
+    const trace: AgentTrace = { turns: 0, claudeMs: 0, toolCalls: {}, fixesPerCheck: [], stop: "turn_limit", leftover: [] };
     const mapUsed = { searches: 0, lookups: 0 };
     let draft: TripPlannerOutput | null = null;
     let issues: Issue[] = [];
     let nudged = false;
+    let effort = this.effort;
 
     const finish = (stop: AgentTrace["stop"]) => {
       if (!draft) throw new Error(`The planning agent stopped (${stop}) before submitting a plan.`);
@@ -108,8 +126,24 @@ export class AgentTripPlanner implements TripPlanner {
 
     for (let turn = 1; ; turn++) {
       // 1. Claude's turn, as a durable step.
-      const res = await runStep(`agent-turn-${turn}`, () => this.turn(messages));
+      const res: TurnResult = await runStep(`agent-turn-${turn}`, () => {
+        const left = run.deadline === undefined ? Infinity : run.deadline - Date.now() - SAVE_MS;
+        // Keep time for the quicker second try when this job can't be resumed.
+        const first = !draft && effort !== "low" ? left * 0.65 : left;
+        return this.turn(messages, effort, Math.min(draft ? limits.fixTurnMs : limits.turnMs, first));
+      });
       trace.turns = turn;
+      trace.claudeMs += res.ms;
+      if (res.timedOut) {
+        this.log("agent-turn-timeout", { turn, ms: res.ms, effort });
+        if (draft) return finish("time_limit");
+        // Once more with less thinking, which is much quicker. Nothing was added to the conversation.
+        if (effort !== "low" && turn < limits.maxTurns) {
+          effort = "low";
+          continue;
+        }
+        throw new Error("The planning agent ran out of time before submitting a plan.");
+      }
       usage.inputTokens += res.usage.inputTokens;
       usage.outputTokens += res.usage.outputTokens;
       usage.costUsd += res.usage.costUsd;
@@ -165,11 +199,12 @@ export class AgentTripPlanner implements TripPlanner {
         } else out = { content: `Unknown tool ${call.name}.`, isError: true };
         return { type: "tool_result", tool_use_id: call.id, content: out.content, ...(out.isError ? { is_error: true } : {}) };
       });
-      this.log("agent-turn", { turn, tools: calls.map((c) => c.name), fixes: checked ? trace.fixesPerCheck.at(-1) : undefined, costUsd: round(usage.costUsd) });
+      this.log("agent-turn", { turn, tools: calls.map((c) => c.name), fixes: checked ? trace.fixesPerCheck.at(-1) : undefined, ms: res.ms, costUsd: round(usage.costUsd) });
 
       // 4. Stop when the plan passes, or a limit is reached.
       if (checked && !issues.some((i) => i.severity === "fix")) return finish("accepted");
       if (draft && trace.fixesPerCheck.length >= limits.maxChecks) return finish("check_limit");
+      if (draft && trace.claudeMs >= limits.maxMs) return finish("time_limit");
       const outOfTurns = turn >= limits.maxTurns;
       const outOfMoney = usage.costUsd >= limits.maxCostUsd;
       if (outOfTurns || outOfMoney) {
@@ -178,15 +213,22 @@ export class AgentTripPlanner implements TripPlanner {
       }
 
       // Tell Claude when it is on its last turn, after the tool results (keeps the cached prefix).
-      const last = turn + 1 >= limits.maxTurns || usage.costUsd >= limits.maxCostUsd * 0.75 || trace.fixesPerCheck.length + 1 >= limits.maxChecks;
+      const last = turn + 1 >= limits.maxTurns || usage.costUsd >= limits.maxCostUsd * 0.75 || trace.fixesPerCheck.length + 1 >= limits.maxChecks || trace.claudeMs >= limits.maxMs * 0.5;
       const content: Anthropic.ContentBlockParam[] = [...results];
       if (last) content.push({ type: "text", text: "Jom: this is your last turn. Submit or fix the plan now; no more lookups." });
       messages.push({ role: "user", content });
     }
   }
 
-  /** One Claude turn. Streams (long plans), and returns plain JSON so a durable step can store it. */
-  private async turn(messages: Anthropic.MessageParam[]): Promise<TurnResult> {
+  /**
+   * One Claude turn, at most `maxMs` long in all, retries included. Streams (long
+   * plans), and returns plain JSON so a durable step can store it.
+   */
+  private async turn(messages: Anthropic.MessageParam[], effort: "low" | "medium" | "high", maxMs: number): Promise<TurnResult> {
+    const started = Date.now();
+    const timedOut = (): TurnResult => ({ timedOut: true, ms: Date.now() - started, content: [], stop_reason: null, usage: { model: this.model, inputTokens: 0, outputTokens: 0, costUsd: 0 } });
+    if (maxMs < MIN_TURN_MS) return timedOut();
+    const signal = AbortSignal.timeout(Math.floor(maxMs));
     for (let attempt = 0; ; attempt++) {
       try {
         const stream = this.client.messages.stream({
@@ -198,11 +240,12 @@ export class AgentTripPlanner implements TripPlanner {
           cache_control: { type: "ephemeral" },
           system: AGENT_SKILL,
           tools: AGENT_TOOLS,
-          output_config: { effort: this.effort },
+          output_config: { effort },
           messages,
-        });
+        }, { signal });
         const m = await stream.finalMessage();
         return {
+          ms: Date.now() - started,
           content: m.content,
           stop_reason: m.stop_reason,
           usage: {
@@ -213,6 +256,7 @@ export class AgentTripPlanner implements TripPlanner {
           },
         };
       } catch (e) {
+        if (signal.aborted) return timedOut();
         // A tool input that could not be parsed, or a dropped stream: try the turn once more.
         // API errors (bad key, rate limit, overload) go up: the SDK has already retried them.
         if (e instanceof Anthropic.APIError || attempt >= 1) throw e;
@@ -233,6 +277,9 @@ function withLeftoverNotes(plan: TripPlannerOutput, fix: Issue[]): TripPlannerOu
           const name = d.stops.find((s) => s.placeId && s.placeId === i.placeId)?.name ?? "one stop";
           return `Check ${name}'s opening hours before you go: it may be closed at the planned time.`;
         });
+      if (fix.some((i) => i.day === d.day && (i.code === "overlap" || i.code === "impossible_travel"))) {
+        extra.push("Some times on this day are tight: check how long it takes to get between stops.");
+      }
       return extra.length ? { ...d, notes: [...d.notes, ...new Set(extra)] } : d;
     }),
   };
