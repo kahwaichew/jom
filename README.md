@@ -105,6 +105,25 @@ Receipt scanning uses `ANTHROPIC_API_KEY` and is open to [test accounts](#test-a
 
 Run `20261228000000_trip_guides.sql` in the SQL Editor. Writing uses `ANTHROPIC_API_KEY` (`JOM_GUIDE_MODEL`, Haiku 5.5 by default); to try it without a key, set `JOM_DEMO_GUIDE=1`. Photos come from Wikimedia, which needs no key but counts requests per server address, and Vercel shares those between apps. If guides keep saying the photo library was busy, create a free personal API token at [api.wikimedia.org](https://api.wikimedia.org) and set it as `WIKIMEDIA_ACCESS_TOKEN`. See [ADR 0030](docs/adr/0030-pdf-travel-guide.md).
 
+## Public plans
+
+Run `20261230000000_public_plans.sql` in the SQL Editor. Owners can then tap **Share publicly** on a trip; the plan opens at `/p/<code>`, signed in or not, and shows on Explore. No keys. See [ADR 0032](docs/adr/0032-public-plans.md).
+
+Looking after them, in the SQL Editor (`<code>` is the last part of the plan's address):
+
+```sql
+-- Mark a plan as a Jom pick, shown first on Explore
+update public.public_plans set featured = true where slug = '<code>';
+-- See what was reported (each report also shows in Sentry as "Public plan reported" or "Public comment reported")
+select r.created_at, r.reason, p.slug, p.title, c.id as comment_id, c.body as comment
+from public.plan_reports r join public.public_plans p on p.id = r.plan_id left join public.plan_comments c on c.id = r.comment_id
+order by r.created_at desc;
+-- Take a plan down. Its owner can't publish that trip again until this is set back to false
+update public.public_plans set hidden = true where slug = '<code>';
+-- Delete one comment
+delete from public.plan_comments where id = '<comment_id>';
+```
+
 ## Phone notifications (optional)
 
 Group trips can send a notification for a new poll, and when someone @mentions you in a trip's chat. It's standard web push with free VAPID keys, no paid service. Off until both keys are set. See [ADR 0027](docs/adr/0027-web-push-notifications.md).

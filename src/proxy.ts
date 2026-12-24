@@ -54,5 +54,5 @@ function redirectKeepingCookies(request: NextRequest, from: NextResponse, to: st
 }
 
 export const config = {
-  matcher: ["/((?!api/inngest|_next/static|_next/image|icon|apple-icon|manifest.webmanifest|sw\\.js|maplibre/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!api/inngest|_vercel/|_next/static|_next/image|icon|apple-icon|manifest.webmanifest|sw\\.js|maplibre/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

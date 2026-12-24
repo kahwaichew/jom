@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AccountCard } from "@/components/account/AccountCard";
+import { Travels } from "@/components/account/Travels";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { FeedbackButton } from "@/components/account/FeedbackButton";
 import { InstallCard } from "@/components/pwa/install-ui";
@@ -41,6 +42,11 @@ async function Usage() {
     {viewer && <AccountCard viewer={viewer} />}
     {viewer && <NotificationsCard />}
     {viewer && <NameForm name={groupName ?? viewer.name ?? viewer.email?.split("@")[0] ?? "Traveller"} />}
+    {viewer && (
+      <Suspense fallback={<CardSkeleton className="mt-6" media={false} />}>
+        <Travels userId={viewer.id} />
+      </Suspense>
+    )}
     <section className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <div className="flex items-baseline justify-between">
         <h2 className="font-extrabold">This month</h2>
@@ -61,7 +67,7 @@ async function Usage() {
           </div>
         ))}
       </div>
-      <p className="mt-4 text-xs text-mute">Manual edits are always free. Passport stamps, travel badges and settings come next.</p>
+      <p className="mt-4 text-xs text-mute">Manual edits are always free. Copying a public plan is free too.</p>
     </section>
     {viewer && (
       <section aria-label="Account" className="mt-8 grid gap-4 border-t border-line pt-6">

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Privacy policy", description: "What 
 /** Plain-language privacy policy (a draft for review, not legal advice). Public: Google's sign-in review links here. */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="18 December 2026">
+    <LegalPage title="Privacy policy" updated="24 December 2026">
       <p>
         Jom is a trip planner. This page explains what Jom keeps about you, why, who helps run it, and how to delete it. Jom is run from Singapore and follows
         Singapore&apos;s Personal Data Protection Act (PDPA).
@@ -24,6 +24,11 @@ export default function PrivacyPage() {
         <li>
           <strong>Shared expenses:</strong> in a trip&apos;s Budget tab, what was paid, by whom and for whom, and the names of people you add who don&apos;t
           use Jom. Everyone in the trip can see them. Jom never handles payments or bank details. Receipt photos you scan are read once and not kept.
+        </li>
+        <li>
+          <strong>Public plans:</strong> only if you choose to share a trip publicly. Anyone, including search engines, can then see its places, order and
+          times, the areas Jom suggested to stay in, and the title, name and introduction you wrote. Your dates, travellers, booked hotels and tickets,
+          allergies, notes, chat and expenses are left out. Your likes are only counted, not listed. Comments show your name on Jom to everyone.
         </li>
         <li>
           <strong>Your saved places:</strong> places you import, a short tip, and the link to the post if you give one. Screenshots you upload are read once to
@@ -89,6 +94,8 @@ export default function PrivacyPage() {
       <p>
         Your data stays until you delete it. Delete a trip from its menu on the Trips page. To delete everything, use Delete my account on the Me page: your
         account, trips and saved places are removed right away. Backups held by Supabase are cleared within their normal backup cycle.
+        To take a public plan down, open the trip, tap Share publicly, then Stop sharing: the page, its likes and its comments go right away. Search engines
+        may show it for a while longer, and copies other travellers made stay theirs.
         Expenses you shared in someone else&apos;s trip stay so their sums still add up, without your name.
       </p>
 

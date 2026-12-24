@@ -2,7 +2,7 @@ import "server-only";
 import { enqueue } from "@/lib/jobs/queue";
 import { cityPoolStore } from "@/lib/store";
 import { getSpotSuggester } from "./suggester";
-import { type CityPool, cityKey, needsBuild } from "./types";
+import { type CityPhoto, type CityPool, cityKey, needsBuild } from "./types";
 import { reportError } from "@/lib/observability/report";
 
 type CityRef = { city: string; country: string };
@@ -34,4 +34,15 @@ export async function loadCityPools(cities: CityRef[]): Promise<{ get(ref: CityR
     }
   }
   return { get: (ref) => pools.get(cityKey(ref.city, ref.country)) };
+}
+
+/** City photos for public pages. Only reads what is already there: a visitor never starts a paid pool build. */
+export async function cityPhotos(cities: CityRef[]): Promise<{ get(ref: CityRef): CityPhoto | null }> {
+  const pools = await cityPoolStore()
+    .getMany([...new Set(cities.map((c) => cityKey(c.city, c.country)))])
+    .catch((e: unknown) => {
+      console.error("[pools] photos not loaded", e);
+      return new Map<string, CityPool>();
+    });
+  return { get: (ref) => pools.get(cityKey(ref.city, ref.country))?.photo ?? null };
 }

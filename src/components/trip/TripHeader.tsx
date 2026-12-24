@@ -19,7 +19,7 @@ export function TripHeader({ trip, backHref = "/trips", group }: { trip: Trip; b
         </p>
       </div>
       <span className="size-10 shrink-0 md:hidden" aria-hidden="true" />
-      {group}
+      {group && <div className="flex w-full justify-center md:w-auto md:shrink-0">{group}</div>}
     </header>
   );
 }

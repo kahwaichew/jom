@@ -11,9 +11,9 @@ export function NameForm({ name }: { name: string }) {
   return (
     <form action={action} className="mt-4 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <label htmlFor="display-name" className="font-extrabold">
-        Your name in group trips
+        Your name on Jom
       </label>
-      <p className="text-xs text-mute">Friends in your trips see this, never your email.</p>
+      <p className="text-xs text-mute">Friends in your trips see this, and so does everyone when you comment on a public plan. Nobody sees your email.</p>
       <div className="mt-2 flex gap-2">
         <input
           id="display-name"

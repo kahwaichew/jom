@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Terms of use", description: "The rul
 /** Plain-language terms (a draft for review, not legal advice). Public: Google's sign-in review links here. */
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of use" updated="16 December 2026">
+    <LegalPage title="Terms of use" updated="24 December 2026">
       <p>By using Jom you agree to these terms. If you don&apos;t agree, please don&apos;t use Jom.</p>
 
       <h2>What Jom is</h2>
@@ -38,6 +38,13 @@ export default function TermsPage() {
       <p>
         Only import posts and screenshots you are allowed to use. Jom keeps the place names, a short tip in its own words and your link, not the creator&apos;s
         photos or full caption.
+      </p>
+
+      <h2>What you share publicly</h2>
+      <p>
+        When you share a plan or post a comment, you let Jom show it to anyone and let other travellers copy the plan for their own trips. Don&apos;t post
+        other people&apos;s private information, advertising, or anything offensive, unsafe or illegal. Anyone signed in can report a plan or comment, and Jom
+        may take it down.
       </p>
 
       <h2>Booking links</h2>

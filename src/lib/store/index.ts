@@ -12,6 +12,7 @@ import { type ChatStore, MemoryChatStore, SupabaseChatStore } from "@/lib/groups
 import { MemoryPollStore, type PollStore, SupabasePollStore } from "@/lib/groups/polls";
 import { type BillStore, MemoryBillStore, SupabaseBillStore } from "@/lib/bills/store";
 import { type GuideStore, MemoryGuideStore, SupabaseGuideStore } from "@/lib/guide/store";
+import { MemoryPublicPlanStore, type PublicPlanStore, SupabasePublicPlanStore } from "@/lib/public/store";
 import { type PushStore, pushStoreFor } from "@/lib/notify/push";
 
 export type Stores = { trips: TripRepository; quota: QuotaStore };
@@ -61,7 +62,7 @@ export async function groupStore(): Promise<GroupStore> {
 }
 
 // Survive dev hot reloads: keep one demo group store on globalThis.
-const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore; __jomChat?: MemoryChatStore; __jomPolls?: MemoryPollStore; __jomBills?: MemoryBillStore; __jomGuides?: MemoryGuideStore };
+const g = globalThis as unknown as { __jomGroups?: MemoryGroupStore; __jomChat?: MemoryChatStore; __jomPolls?: MemoryPollStore; __jomBills?: MemoryBillStore; __jomGuides?: MemoryGuideStore; __jomPublic?: MemoryPublicPlanStore };
 export function memoryGroupStore(): MemoryGroupStore {
   g.__jomGroups ??= new MemoryGroupStore(
     (id) => memoryTripRepository().get(id),
@@ -114,4 +115,18 @@ export async function guideStore(): Promise<GuideStore> {
 /** Devices with notifications on (own rows as the user; trip mates' with the secret key, to send). */
 export async function pushStore(): Promise<PushStore> {
   return pushStoreFor(createRequestClient);
+}
+
+export function memoryPublicPlanStore(): MemoryPublicPlanStore {
+  g.__jomPublic ??= new MemoryPublicPlanStore(
+    async (tripId) => Boolean(await memoryTripRepository().get(tripId)),
+    async (userId) => (await memoryGroupStore().displayName(userId)) ?? "Demo traveller",
+  );
+  return g.__jomPublic;
+}
+
+/** Public plans as the visitor, signed in or not (row-level security decides). Views are counted with the secret key. */
+export async function publicPlanStore(): Promise<PublicPlanStore> {
+  if (!isSupabaseEnabled()) return memoryPublicPlanStore();
+  return new SupabasePublicPlanStore(await createRequestClient(), supabaseEnv().secretKey ? createSystemClient() : undefined);
 }
