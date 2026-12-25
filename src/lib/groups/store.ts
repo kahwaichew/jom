@@ -139,6 +139,8 @@ type DbError = { code?: string; message: string } | null;
 const notSetUp = (e: DbError) => Boolean(e && ["42P01", "42883", "PGRST202", "PGRST205"].includes(e.code ?? ""));
 const JOIN_ERRORS: JoinError[] = ["invite_invalid", "invite_expired", "trip_full"];
 
+type ProfileRow = { id: string; display_name: string; avatar_url?: string | null };
+
 type PreviewRow = {
   trip_id: string;
   title: string;
@@ -164,14 +166,20 @@ export class SupabaseGroupStore implements GroupStore {
     if (notSetUp(error)) return [];
     if (error) throw new Error(`Could not load trip members: ${error.message}`);
     const ids = (data ?? []).map((m) => m.user_id);
-    const names = new Map<string, string>();
+    const profiles = new Map<string, ProfileRow>();
     if (ids.length) {
-      const res = await this.db.from("profiles").select("id, display_name").in("id", ids).returns<{ id: string; display_name: string }[]>();
+      const read = (columns: string) => this.db.from("profiles").select(columns).in("id", ids).returns<ProfileRow[]>();
+      let res = await read("id, display_name, avatar_url");
+      // Column missing: migration 20261231 has not been run yet, so everyone keeps their letter.
+      if (res.error?.code === "42703") res = await read("id, display_name");
       if (res.error) throw new Error(`Could not load names: ${res.error.message}`);
-      for (const p of res.data ?? []) names.set(p.id, p.display_name);
+      for (const p of res.data ?? []) profiles.set(p.id, p);
     }
     return (data ?? [])
-      .map((m): Member => ({ userId: m.user_id, name: names.get(m.user_id) ?? "Traveller", role: m.role, joinedAt: m.joined_at }))
+      .map((m): Member => {
+        const p = profiles.get(m.user_id);
+        return { userId: m.user_id, name: p?.display_name ?? "Traveller", role: m.role, joinedAt: m.joined_at, avatarUrl: p?.avatar_url ?? null };
+      })
       .sort(byOwnerThenJoined);
   }
 

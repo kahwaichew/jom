@@ -430,7 +430,7 @@ function Message({
   );
   return (
     <div className={`flex max-w-[85%] gap-2 ${mine ? "self-end" : "self-start"}`}>
-      {!mine && (showName ? <Avatar member={{ userId: m.authorId ?? "former", name }} /> : <span className="w-7 shrink-0" />)}
+      {!mine && (showName ? <Avatar member={{ userId: m.authorId ?? "former", name, avatarUrl: author?.avatarUrl }} /> : <span className="w-7 shrink-0" />)}
       <div className={`flex min-w-0 flex-col ${mine ? "items-end" : "items-start"}`}>
         {showName && !mine && <span className="mb-0.5 text-[11px] font-bold text-mute">{name}</span>}
         {body}

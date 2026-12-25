@@ -38,3 +38,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0031](0031-plans-never-hang.md) | A plan never loads forever: progress, time limits and a safety net | Accepted |
 | [0032](0032-public-plans.md) | Public plans: a cleaned copy, never the trip itself | Accepted |
 | [0033](0033-plan-covers-from-wikimedia.md) | Plan covers come from Wikimedia, one per plan | Accepted |
+| [0034](0034-google-profile-pictures.md) | Google profile pictures, for trip mates only | Accepted |
