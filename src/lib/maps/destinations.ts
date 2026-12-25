@@ -1,7 +1,7 @@
 import "server-only";
-import { COUNTRIES } from "@/components/form/options";
-import { MOCK_CITIES } from "./providers/mock";
 
+/** Where the keyless demo puts every city, see providers/mock.ts. */
+const DEMO_COUNTRY = "SG";
 const PLACES_URL = "https://places.googleapis.com/v1";
 
 /** One suggestion in the "Where to?" search: a city or a region such as Sabah or Bali. */
@@ -20,8 +20,8 @@ type Env = Partial<Record<string, string | undefined>>;
 /**
  * Suggestions for what the traveller typed: Google Places Autocomplete (New),
  * cities and regions only, in English. One session token per search keeps the
- * suggestions free when followed by `resolveDestination`. Without a key, the
- * demo cities that match.
+ * suggestions free when followed by `resolveDestination`. Without a key,
+ * local development takes whatever was typed; the live site suggests nothing.
  */
 export async function suggestDestinations(
   query: string,
@@ -31,13 +31,7 @@ export async function suggestDestinations(
   const q = query.trim();
   if (q.length < 2) return [];
   if (!env.GOOGLE_MAPS_API_KEY) {
-    return MOCK_CITIES.filter((c) =>
-      c.city.toLowerCase().includes(q.toLowerCase()),
-    ).map((c) => ({
-      id: `sample:${c.city}`,
-      name: c.city,
-      detail: COUNTRIES.find((x) => x.code === c.country)?.name ?? c.country,
-    }));
+    return env.VERCEL_ENV === "production" ? [] : [{ id: `sample:${q}`, name: q, detail: "Demo" }];
   }
   const res = await fetch(`${PLACES_URL}/places:autocomplete`, {
     method: "POST",
@@ -89,8 +83,8 @@ export async function resolveDestination(
   env: Env = process.env,
 ): Promise<Destination | null> {
   if (id.startsWith("sample:")) {
-    const c = MOCK_CITIES.find((x) => x.city === id.slice("sample:".length));
-    return c ? { city: c.city, country: c.country, label: c.city } : null;
+    const city = id.slice("sample:".length).trim();
+    return city && env.VERCEL_ENV !== "production" && !env.GOOGLE_MAPS_API_KEY ? { city, country: DEMO_COUNTRY, label: city } : null;
   }
   if (!env.GOOGLE_MAPS_API_KEY) return null;
   const url = `${PLACES_URL}/places/${encodeURIComponent(id)}?languageCode=en&sessionToken=${encodeURIComponent(sessionToken)}`;

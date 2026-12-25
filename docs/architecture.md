@@ -17,9 +17,8 @@ flowchart LR
     R[(TripRepository port)]
   end
   MP --> G[Google Places]
-  MP --> A[Amap, off by default]
+  MP --> A[Amap]
   MP --> N[NAVER Search]
-  MP --> C[Claude, where no map service is set up]
   AG --> S[Claude Sonnet 5.5]
   W --> H[Claude Haiku 5.5]
   R --> DB[(Supabase Postgres + RLS)]

@@ -1,4 +1,4 @@
-import { Plan, type Place, type PlaceCategory, type StaySuggestion, TripPreferences, tripLegs } from "@/lib/domain/schemas";
+import { type LatLng, Plan, type Place, type PlaceCategory, type StaySuggestion, TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import type { TripPlanner } from "@/lib/llm/trip-planner";
 import type { LlmUsage, PlanWriter } from "@/lib/llm/types";
 import { centroid } from "@/lib/maps/geo";
@@ -45,6 +45,14 @@ export type PipelineInput = {
   spotPools?: { city: string; country: string; spots: Spot[] }[];
 };
 
+/** The city's centre. A map that can't place the name itself (Amap, with an English one) may still find sights there. */
+async function findCity({ city, country }: TripPreferences, provider: MapProvider): Promise<LatLng | null> {
+  const at = await provider.geocode(city, country);
+  if (at) return at;
+  const sights = await provider.searchPlaces({ city, country, category: "sight", limit: 10 }).catch(() => []);
+  return sights.length ? centroid(sights.map((p) => p.location)) : null;
+}
+
 /** Below this many usable spots, the pool is too thin and the planner searches by category instead. */
 const MIN_POOL = 6;
 
@@ -71,7 +79,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   const needs = computeNeeds(prefs);
   log("needs", needs);
 
-  const center = await (deps.runStep ?? runInline)("find-city", () => deps.provider.geocode(prefs.city, prefs.country));
+  const center = await (deps.runStep ?? runInline)("find-city", () => findCity(prefs, deps.provider));
   if (!center) throw new PlanningError(`We could not find ${prefs.city} on the map.`);
 
   // Claude plans the whole trip when it is available; the code planner below is the fallback.

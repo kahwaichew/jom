@@ -11,8 +11,6 @@ import { ensureCityPool } from "./build-city-pool";
 import { reportError } from "@/lib/observability/report";
 import { type RunStep, runInline } from "@/lib/planner/agent/run-step";
 
-/** Shown on every plan whose places nobody checked on a map (ADR 0038). */
-const FROM_AI = "The AI chose these places from its own knowledge, and they were not checked on a map. Pins are approximate, and a place may have moved or closed: check it in your maps app before you go.";
 const TOO_LONG = "Planning took too long, so we stopped it. Your plan was not used up. Trying again usually works.";
 const GENERIC_FAILURE = "Something went wrong while planning. Your free plan was not used.";
 
@@ -168,9 +166,7 @@ export async function writePlan(
     throw e;
   }
   const { plan, usage } = result;
-  const from = new Set(plan.days.flatMap((d) => d.stops.map((s) => s.place.provider)));
-  if (from.has("ai")) plan.warnings.unshift(FROM_AI);
-  if (from.has("mock")) plan.warnings.unshift("Demo mode: these are made-up sample places.");
+  if (provider.id === "mock") plan.warnings.unshift("Demo mode: these are made-up sample places.");
   await repo.update(tripId, {
     status: "ready",
     plan,

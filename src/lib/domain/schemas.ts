@@ -195,8 +195,8 @@ export function legsFromItinerary(itinerary: TripDay[]): TripLeg[] | null {
  * whatever the provider uses natively.
  */
 export const Place = z.object({
-  /** ai: from Claude's own knowledge, not checked on a map. curated: only in plans made before ADR 0038. */
-  provider: z.enum(["google", "amap", "naver", "ai", "curated", "mock"]),
+  /** curated: only in plans made while Jom still had starter lists. */
+  provider: z.enum(["google", "amap", "naver", "curated", "mock"]),
   providerPlaceId: z.string(),
   name: z.string(),
   /** Local-script name, for example 豫园. Shown next to the English name. */

@@ -98,6 +98,12 @@ describe("generatePlan (mock writer, test data)", () => {
     expect(plan.stays[0].days).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("finds the city by its sights when the map can't place its name", async () => {
+    const provider = Object.assign(new FixtureProvider(), { geocode: async () => null });
+    const { plan } = await generatePlan({ prefs: base({ days: 2 }) }, { ...deps(), provider });
+    expect(plan.days).toHaveLength(2);
+  });
+
   it("works for any city, not only Shanghai", async () => {
     const { plan } = await generatePlan({ prefs: base({ city: "Seoul", country: "KR" }) }, deps());
     expect(plan.title).toBe("Seoul, 3 days");

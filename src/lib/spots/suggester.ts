@@ -27,21 +27,11 @@ export const SpotSuggestions = z.object({
     .describe("Famous spots, day trips and famous places to eat, best known first"),
 });
 export type SpotSuggestions = z.infer<typeof SpotSuggestions>;
-/** lat and lng only when asked to locate the spots, because no map will. */
-export type SpotSuggestion = SpotSuggestions["spots"][number] & { lat?: number; lng?: number };
-
-const LocatedSuggestions = z.object({
-  spots: z.array(
-    SpotSuggestions.shape.spots.element.extend({
-      lat: z.number().describe("WGS-84 latitude, as precise as you know it"),
-      lng: z.number().describe("WGS-84 longitude, as precise as you know it"),
-    }),
-  ),
-});
+export type SpotSuggestion = SpotSuggestions["spots"][number];
 
 export interface SpotSuggester {
   readonly name: string;
-  suggest(input: { city: string; country: string; locate?: boolean }): Promise<{ spots: SpotSuggestion[]; usage: LlmUsage }>;
+  suggest(input: { city: string; country: string }): Promise<{ spots: SpotSuggestion[]; usage: LlmUsage }>;
 }
 
 /** Stable across calls so prompt caching can reuse it. Nothing city-specific here. */
@@ -64,14 +54,6 @@ Travel knowledge, as an experienced local guide would give it. Jom's planner bui
 - bestTime: sunset for sunset viewpoints and beaches people visit for the sunset; evening or night for night markets, light shows and bridges lit up at night; morning for places that get hot or crowded. Otherwise any.
 - pairsWith: nearby places from your own list that combine well on the same day. Empty when none.`;
 
-/** Added where no map service checks the names (ADR 0038). It overrides the line on Google Maps above. */
-const LOCATE_PROMPT = `
-
-For this city there is no map lookup: nobody checks your list, and your coordinates place each spot on the traveller's map.
-- Leave out anything you are not sure exists, is still open, or whose location you don't know. A shorter list is fine.
-- name: the common English name. localName: the name in local script, exactly as local map apps write it. Always give it.
-- Coordinates are WGS-84 (what GPS uses), not GCJ-02 or BD-09.`;
-
 /** Past this the city's spots come from map searches. */
 const SUGGEST_MS = 80_000;
 
@@ -88,18 +70,17 @@ export class AnthropicSpotSuggester implements SpotSuggester {
     this.name = `anthropic:${model}`;
   }
 
-  async suggest({ city, country, locate = false }: { city: string; country: string; locate?: boolean }) {
-    const schema: z.ZodType<{ spots: SpotSuggestion[] }> = locate ? LocatedSuggestions : SpotSuggestions;
+  async suggest({ city, country }: { city: string; country: string }) {
     const response = await this.client.messages.create({
       model: this.model,
       // Sonnet thinks before answering even at low effort; leave room for it.
       max_tokens: 16000,
       cache_control: { type: "ephemeral" },
-      system: locate ? SYSTEM_PROMPT + LOCATE_PROMPT : SYSTEM_PROMPT,
-      output_config: { effort: "low", format: jsonFormat(schema) },
+      system: SYSTEM_PROMPT,
+      output_config: { effort: "low", format: jsonFormat(SpotSuggestions) },
       messages: [{ role: "user", content: JSON.stringify({ city, country }) }],
     }, { signal: AbortSignal.timeout(SUGGEST_MS) });
-    const output = readJson(response, schema, {
+    const output = readJson(response, SpotSuggestions, {
       refusal: "The model declined to list spots.",
       cutOff: "Spot list was cut off",
       mismatch: "The model returned text that did not match the spot schema.",

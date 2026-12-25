@@ -10,5 +10,5 @@ export function isCovered(country: string, info: CoverageInfo): boolean {
 }
 
 export function notCoveredMessage(city: string): string {
-  return `Jom can't plan ${city.trim() || "that city"} right now. Please try again later.`;
+  return `Jom can't plan ${city.trim() || "that city"} yet: no map is connected for that country.`;
 }

@@ -212,8 +212,8 @@ export async function searchPlaces(
   if (!userId) return { error: "Please sign in again." };
   const q = query.trim().slice(0, 100);
   if (q.length < 2) return { places: [] };
-  const provider = resolveProvider(country);
   try {
+    const provider = resolveProvider(country);
     if (provider.findPlace) {
       const [one, list] = await Promise.all([
         provider.findPlace(q, city, country).catch(() => null),

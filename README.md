@@ -6,12 +6,12 @@ Jom is a travel planner for self travellers. Tell it where, when and how you lik
 
 ## Status
 
-Phase 1 (core plan) in progress. Runs with no API keys, on made-up sample places:
+Phase 1 (core plan) in progress. Works today with no API keys, on made-up sample places:
 
 - Trip setup form with smart defaults (dates, party with elders and infants, pace, focus, budget, allergies, diet)
 - Confirm sheet before any AI spend, with a free-tier quota that refunds on failure
 - Day-by-day plan, map view, and "where to stay" with Trip.com, Booking.com, Agoda and Klook links
-- Map provider picked by destination country: Google by default, NAVER for South Korea, and Claude's own knowledge for mainland China (ADR 0038)
+- Map provider picked by destination country: Google by default, Amap for mainland China, NAVER for South Korea
 
 - Sign in with Google or an email link; every trip belongs to an account (Supabase Auth, row-level security tested in CI)
 
@@ -33,7 +33,7 @@ npm run dev                  # http://localhost:3000
 | `npm run build` | Production build |
 | `npm run test:db` | Applies migrations to a throwaway Postgres database and runs the row-level security tests (needs `psql` and `PGHOST`/`PGUSER`) |
 
-Without Supabase keys, the app runs in demo mode: the landing page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without either, places are made-up samples. With `ANTHROPIC_API_KEY` but no map key for a country, places come from Claude and are not checked on a map.
+Without Supabase keys, the app runs in demo mode: the landing page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without any map key, local development uses made-up sample places. On the live site, a country with no map key can't be planned, and the form says so before any plan is spent.
 
 ## Set up Supabase and sign-in
 
@@ -78,7 +78,7 @@ Remove it with `delete from public.quota_overrides where user_id = (select id fr
 | Key | Unlocks | Where |
 |---|---|---|
 | `GOOGLE_MAPS_API_KEY` | Every country except mainland China and South Korea | Google Cloud > APIs & Services: enable **Places API (New)**, create an API key, restrict it to that API, and set a billing budget alert. Server-side only. |
-| `AMAP_WEB_SERVICE_KEY` | Mainland China | Amap open platform (lbs.amap.com), a "Web Service" key. Used only with `JOM_USE_AMAP=1`: Amap's free terms don't cover a public app (ADR 0038). |
+| `AMAP_WEB_SERVICE_KEY` | Mainland China | Amap open platform (lbs.amap.com), a "Web Service" key. Needs a verified Amap developer account. |
 | `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET` | South Korea (optional: without them Korea uses Google) | NAVER Cloud **API HUB** Application (tick local search, 지역). The old NAVER Developers Search API stopped issuing keys on 31 Jul 2026. |
 
 Add keys in Vercel (all environments) and redeploy.

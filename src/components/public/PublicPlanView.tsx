@@ -77,9 +77,6 @@ export function PublicPlanView({ plan: pub }: { plan: PublicPlan }) {
         {current.stops.some((s) => s.place.provider === "google" && isRestaurant(s) && s.place.rating !== undefined) && (
           <p className="-mt-1 text-right text-[11px] text-mute">Ratings from Google Maps</p>
         )}
-        {current.stops.some((s) => s.place.provider === "ai") && (
-          <p className="-mt-1 text-right text-[11px] text-mute">Places from AI, not checked on a map</p>
-        )}
       </div>
       {/* Below the day on phones, beside it on wide screens. */}
       <aside>

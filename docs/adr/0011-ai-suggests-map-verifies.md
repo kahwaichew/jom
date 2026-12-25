@@ -1,6 +1,6 @@
 # 0011. Spot pools: the AI suggests, the map verifies
 
-Date: 2026-12-13 · Status: Accepted, amended by 0038 (no map check in mainland China)
+Date: 2026-12-13 · Status: Accepted
 
 ## Context
 Planner v2 (Chew, Dec 13) starts from every spot worth visiting in a city: famous sights plus popular Klook/KKday-style day trips, then picks by preference. Map searches by category ("tourist attraction in X") miss what makes a city famous and never return day trips. LLM memory knows famous spots well, but can invent or mis-name places. ADR 0003 kept places out of LLM memory for that reason. Chew chose (decision card, Dec 13): let the AI name spots, but only if each is verified on Google Maps.

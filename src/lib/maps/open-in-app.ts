@@ -15,8 +15,6 @@ export function openInMapUrl(
     case "amap": {
       const g = wgs84ToGcj02(place.location);
       const name = encodeURIComponent(place.localName ?? place.name);
-      // The AI's position is approximate: let Amap find the real one by name.
-      if (place.provider === "ai") return { app: "Amap", url: `https://uri.amap.com/search?keyword=${name}&callnative=1` };
       return {
         app: "Amap",
         url: `https://uri.amap.com/marker?position=${g.lng},${g.lat}&name=${name}&coordinate=gaode&callnative=1`,

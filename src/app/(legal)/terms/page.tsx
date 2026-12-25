@@ -11,7 +11,7 @@ export default function TermsPage() {
 
       <h2>What Jom is</h2>
       <p>
-        Jom plans trips with the help of AI (Claude) and map data from Google Maps and NAVER. In mainland China, places come from the AI alone and are not checked on a map. Jom is in beta: features change, and things can break.
+        Jom plans trips with the help of AI (Claude) and map data from Google Maps, Amap and NAVER. Jom is in beta: features change, and things can break.
       </p>
 
       <h2>Check before you go</h2>

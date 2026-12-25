@@ -6,9 +6,10 @@ const { resolveDestination, suggestDestinations } = await import("@/lib/maps/des
 afterEach(() => vi.unstubAllGlobals());
 
 describe("destination search", () => {
-  it("without a map key, suggests the demo cities", async () => {
-    expect(await suggestDestinations("tok", "t", {})).toEqual([{ id: "sample:Tokyo", name: "Tokyo", detail: "Japan" }]);
-    expect(await resolveDestination("sample:Tokyo", "t", {})).toMatchObject({ city: "Tokyo", country: "JP" });
+  it("has no built-in cities: without a map key it takes what was typed, and nothing in production", async () => {
+    expect(await suggestDestinations("tok", "t", {})).toEqual([{ id: "sample:tok", name: "tok", detail: "Demo" }]);
+    expect(await suggestDestinations("tok", "t", { VERCEL_ENV: "production" })).toEqual([]);
+    expect(await resolveDestination("sample:Tokyo", "t", {})).toMatchObject({ city: "Tokyo", country: "SG" });
   });
 
   it("asks Google for cities and regions, and drops countries and postcodes", async () => {

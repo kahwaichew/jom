@@ -72,7 +72,7 @@ export default function PrivacyPage() {
           <strong>Cloudflare</strong> opens the RedNote and Instagram links you paste into Add places. It receives the link, not who you are.
         </li>
         <li>
-          <strong>Google Maps and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
+          <strong>Google Maps, Amap and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
         </li>
         <li>
           <strong>Google</strong> also serves profile pictures. Your browser loads your trip mates&apos; pictures from Google directly, so Google sees your IP address.

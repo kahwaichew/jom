@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { findProvider, providerIdForCountry, resolveProvider } from "@/lib/maps/registry";
 
 const id = (country: string, env: Record<string, string>) => findProvider(country, env)?.id;
-const ai = { ANTHROPIC_API_KEY: "a" };
 const google = { GOOGLE_MAPS_API_KEY: "g" };
 const naver = { NAVER_CLIENT_ID: "a", NAVER_CLIENT_SECRET: "b" };
 
@@ -14,25 +13,20 @@ describe("map provider registry", () => {
     expect(providerIdForCountry("FR")).toBe("google");
   });
 
-  it("uses a map service before Claude, and Google for Korea without NAVER", () => {
-    expect(id("JP", { ...ai, ...google })).toBe("google");
-    expect(id("KR", { ...ai, ...google })).toBe("google");
-    expect(id("KR", { ...ai, ...google, ...naver })).toBe("naver");
+  it("uses the real adapter when its key is present", () => {
+    expect(id("CN", { ...google, AMAP_WEB_SERVICE_KEY: "x" })).toBe("amap");
+    expect(id("KR", { ...google, ...naver })).toBe("naver");
+    expect(id("JP", google)).toBe("google");
   });
 
-  it("takes China's places from Claude, never from Google", () => {
-    expect(id("CN", { ...ai, ...google })).toBe("ai");
+  it("uses Google for Korea when NAVER has no key, but never for China", () => {
+    expect(id("KR", google)).toBe("google");
+    expect(id("CN", google)).toBeUndefined();
+    expect(() => resolveProvider("CN", google)).toThrow(/No map provider/);
   });
 
-  it("ignores an Amap key unless Amap is switched on, because its free terms don't cover a public app", () => {
-    expect(id("CN", { ...ai, AMAP_WEB_SERVICE_KEY: "x" })).toBe("ai");
-    expect(id("CN", { ...ai, AMAP_WEB_SERVICE_KEY: "x", JOM_USE_AMAP: "1" })).toBe("amap");
-  });
-
-  it("uses made-up sample places only without keys, and never in production", () => {
+  it("uses made-up sample places only without any map key, and never on the live site", () => {
     expect(id("JP", {})).toBe("mock");
-    expect(id("CN", { ...ai, JOM_USE_MOCK_LLM: "1" })).toBe("mock");
     expect(id("JP", { VERCEL_ENV: "production" })).toBeUndefined();
-    expect(() => resolveProvider("JP", { VERCEL_ENV: "production" })).toThrow(/No place source/);
   });
 });

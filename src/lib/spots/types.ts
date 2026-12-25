@@ -10,15 +10,15 @@ export type BestTime = z.infer<typeof BestTime>;
 
 /**
  * One candidate in a city's spot pool: a famous sight or a popular day trip.
- * The AI suggests names, and nothing enters the pool unless the map finds it
- * (ADR 0011). Where no map service is set up, the AI's own word is used (ADR 0038).
+ * Every spot is a real place found on the map provider. The AI may suggest
+ * names, but nothing enters the pool unless the map finds it (ADR 0011).
  */
 export const Spot = z.object({
   kind: z.enum(["spot", "day_trip"]),
   place: Place,
   /** One short line on why travellers go, for the spot list. */
   why: z.string().default(""),
-  /** Who put it forward: the AI or a map search. (curated: only in pools made before ADR 0038.) */
+  /** Who put it forward: the AI, a map search, or (old pools only) Jom's starter list. */
   source: z.enum(["ai", "search", "curated"]),
   /** Opening hours as the map gives them, for example "Monday: 9:00 AM – 5:00 PM". */
   hours: z.array(z.string()).optional(),

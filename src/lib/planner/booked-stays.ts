@@ -37,5 +37,5 @@ export function bookedInPlan(stays: StaySuggestion[]): { name: string; location:
   return stays.filter((s) => s.booked).map((s) => ({ name: s.areaName, location: s.center, nights: s.days }));
 }
 
-const providerIds = new Set<Place["provider"]>(["google", "amap", "naver", "ai", "curated", "mock"]);
+const providerIds = new Set<Place["provider"]>(["google", "amap", "naver", "curated", "mock"]);
 export const placeProvider = (id: string): Place["provider"] => (providerIds.has(id as Place["provider"]) ? (id as Place["provider"]) : "mock");

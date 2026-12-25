@@ -1,15 +1,13 @@
 import "server-only";
-import type { Place, Trip } from "@/lib/domain/schemas";
+import type { Trip } from "@/lib/domain/schemas";
 import { ticketLink, type AffiliateIds } from "@/lib/booking/links";
+import { findProvider } from "@/lib/maps/registry";
 
-const PROVIDER_LABEL: Record<Place["provider"], string> = {
-  google: "Places from Google",
-  amap: "Places from Amap",
-  naver: "Places from NAVER",
-  ai: "Places from AI · pins approximate",
-  curated: "Sample places",
-  mock: "Sample places",
-};
+const PROVIDER_NAME = {
+  google: "Google",
+  amap: "Amap",
+  naver: "NAVER",
+} as const;
 
 /** Server-only bits the plan screens need: affiliate links (secret ids) and map labels. */
 export function planViewModel(trip: Trip) {
@@ -20,10 +18,8 @@ export function planViewModel(trip: Trip) {
       if (s.place.ticketQuery)
         ticketLinks[s.id] = ticketLink(s.place.ticketQuery, ids).url;
   }
-  // From the plan itself: a source set up later did not supply these places.
-  const from = trip.plan?.days.flatMap((d) => d.stops.map((x) => x.place.provider)) ?? [];
-  const source = from.find((p) => p === "ai") ?? from[0];
-  const providerLabel = source ? PROVIDER_LABEL[source] : "";
+  const provider = findProvider(trip.preferences.country);
+  const providerLabel = !provider || provider.id === "mock" ? "Sample places" : `Places from ${PROVIDER_NAME[provider.id]}`;
   return {
     ticketLinks,
     providerLabel,
