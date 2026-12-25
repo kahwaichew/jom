@@ -1,6 +1,6 @@
 # 0035. Jom opens the one link a traveller pastes
 
-Date: 2026-12-25 · Status: Accepted · Amends [0007](0007-no-scraping.md) and [0015](0015-saved-places-import.md)
+Date: 2026-12-25 · Status: Accepted, RedNote links now open in a browser ([0036](0036-cloud-browser-for-rednote.md)) · Amends [0007](0007-no-scraping.md) and [0015](0015-saved-places-import.md)
 
 ## Context
 Jom never opened links, so travellers had to copy a post's caption by hand. Chew found that troublesome, and showed a RedNote post opening without a sign-in, with its full caption on the page. RedNote's rules tell automated tools not to read these pages, so it may block Jom or complain. Chew was told this and chose to go ahead, for all accounts.

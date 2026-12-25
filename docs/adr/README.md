@@ -40,3 +40,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0033](0033-plan-covers-from-wikimedia.md) | Plan covers come from Wikimedia, one per plan | Accepted |
 | [0034](0034-google-profile-pictures.md) | Google profile pictures, for trip mates only | Accepted |
 | [0035](0035-open-the-pasted-link.md) | Jom opens the one link a traveller pastes | Accepted |
+| [0036](0036-cloud-browser-for-rednote.md) | RedNote links open in a cloud browser | Accepted |

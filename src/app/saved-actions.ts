@@ -108,7 +108,9 @@ export async function importSaved(form: FormData): Promise<ImportState> {
     );
     if (!result.read)
       return {
-        error: `Jom couldn't open that ${kind === "web" ? "" : `${SOURCE_LABEL[kind]} `}post. Add screenshots of it and try again. This didn't use an import.`,
+        error: result.linkBusy
+          ? "Jom has opened as many RedNote links as it can for now. Add screenshots of the post, or try the link again later. This didn't use an import."
+          : `Jom couldn't open that ${kind === "web" ? "" : `${SOURCE_LABEL[kind]} `}post. Add screenshots of it and try again. This didn't use an import.`,
       };
     const added = await store.add(result.found);
     await store

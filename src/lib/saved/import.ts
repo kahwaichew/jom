@@ -23,6 +23,8 @@ export type ImportResult = {
   needsCity: ReadPlace[];
   /** Jom could not read the link. With no screenshots either, nothing was read. */
   linkUnread: boolean;
+  /** The link went unread only because Jom's browser allowance is used up. */
+  linkBusy: boolean;
   /** Something was read, so this counts as an import. */
   read: boolean;
   usage?: LlmUsage;
@@ -76,16 +78,20 @@ export async function importPost(
   const cached = extracted !== null;
   let usage: LlmUsage | undefined;
   let linkUnread = false;
+  let linkBusy = false;
   if (!extracted) {
     let post: OpenedPost | undefined;
     if (input.url) {
       const opened = await deps.open(input.url);
       if (opened.ok) post = opened.post;
-      else linkUnread = true;
+      else {
+        linkUnread = true;
+        linkBusy = opened.busy === true;
+      }
       log("link-opened", opened.ok ? { ok: true } : opened);
     }
     if (!post && !input.images.length)
-      return { found: [], notFound: [], needsCity: [], linkUnread, read: false, linkHash, cached };
+      return { found: [], notFound: [], needsCity: [], linkUnread, linkBusy, read: false, linkHash, cached };
     const res = await deps.reader.read({ post, images: input.images });
     extracted = res.output;
     usage = res.usage;
@@ -118,6 +124,7 @@ export async function importPost(
     ...located,
     needsCity: places.filter((p) => !hasCity(p)),
     linkUnread,
+    linkBusy,
     read: true,
     usage,
     linkHash,
