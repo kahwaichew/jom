@@ -18,7 +18,7 @@ export const Spot = z.object({
   place: Place,
   /** One short line on why travellers go, for the spot list. */
   why: z.string().default(""),
-  /** Who put it forward: the AI, a map search, or Jom's hand-picked list. */
+  /** Who put it forward: the AI, a map search, or (old pools only) Jom's starter list. */
   source: z.enum(["ai", "search", "curated"]),
   /** Opening hours as the map gives them, for example "Monday: 9:00 AM – 5:00 PM". */
   hours: z.array(z.string()).optional(),

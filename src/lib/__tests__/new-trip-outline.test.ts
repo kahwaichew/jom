@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TripPreferences } from "@/lib/domain/schemas";
 import { blankDay, outlineProblems, outlineToTrip, splitDays } from "@/lib/trips/outline";
 
-const coverage = { liveProviders: ["google" as const], sampleCities: [] };
+const coverage = { liveProviders: ["google" as const] };
 const tokyo = { city: "Tokyo", country: "JP" };
 const kyoto = { city: "Kyoto", country: "JP" };
 

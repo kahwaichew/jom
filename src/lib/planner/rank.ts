@@ -18,7 +18,6 @@ export function passesFilters(place: Place, prefs: TripPreferences): boolean {
 export function scorePlace(place: Place, prefs: TripPreferences): number {
   let s = (place.rating ?? 3.8) * 10;
   if (place.reviewCount) s += Math.min(8, Math.log10(place.reviewCount + 1) * 2);
-  if (place.provider === "curated") s += 2; // hand-checked
   if (prefs.elders > 0 && place.tags.includes("elder-friendly")) s += 4;
   if (prefs.infants > 0 && (place.tags.includes("kids") || place.tags.includes("kid-friendly"))) s += 4;
   if (prefs.focus.includes("photo") && place.tags.includes("photo")) s += 3;

@@ -5,8 +5,7 @@ import { signInUrl } from "@/lib/auth/next-path";
 import { TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import { durableJobsEnabled, enqueue } from "@/lib/jobs/queue";
 import { MAX_TRIP_DAYS, QuotaExceededError } from "@/lib/quota/quota";
-import { CURATED_CITIES } from "@/fixtures/cities";
-import { coverageFor, notCoveredMessage } from "@/lib/maps/coverage";
+import { isCovered, notCoveredMessage } from "@/lib/maps/coverage";
 import { liveProviders } from "@/lib/maps/registry";
 import { currentUserId } from "@/lib/session/user";
 import { supabaseEnv } from "@/lib/supabase/env";
@@ -57,11 +56,11 @@ async function startTrip(input: unknown): Promise<CreateTripState | { tripId: st
     return { error: "Please check the highlighted fields.", fieldErrors };
   }
 
-  // Refuse cities Jom has no data for before any plan is reserved.
-  const coverage = { liveProviders: liveProviders(), sampleCities: CURATED_CITIES.map((c) => ({ city: c.city, country: c.country })) };
-  const uncovered = tripLegs(parsed.data).find((l) => coverageFor(l.city, l.country, coverage) === "none");
+  // Refuse countries with no place source set up before any plan is reserved.
+  const coverage = { liveProviders: liveProviders() };
+  const uncovered = tripLegs(parsed.data).find((l) => !isCovered(l.country, coverage));
   if (uncovered) {
-    return { error: notCoveredMessage(uncovered.city, coverage), fieldErrors: { city: ["Not available yet"] } };
+    return { error: notCoveredMessage(uncovered.city), fieldErrors: { city: ["Not available yet"] } };
   }
 
   const env = supabaseEnv();

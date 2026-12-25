@@ -1,13 +1,12 @@
 import "server-only";
 import type { Trip } from "@/lib/domain/schemas";
 import { ticketLink, type AffiliateIds } from "@/lib/booking/links";
-import { resolveProvider } from "@/lib/maps/registry";
+import { findProvider } from "@/lib/maps/registry";
 
 const PROVIDER_NAME = {
   google: "Google",
   amap: "Amap",
   naver: "NAVER",
-  curated: "Jom",
 } as const;
 
 /** Server-only bits the plan screens need: affiliate links (secret ids) and map labels. */
@@ -19,12 +18,8 @@ export function planViewModel(trip: Trip) {
       if (s.place.ticketQuery)
         ticketLinks[s.id] = ticketLink(s.place.ticketQuery, ids).url;
   }
-  const { provider, wanted, usingFallback } = resolveProvider(
-    trip.preferences.country,
-  );
-  const providerLabel = usingFallback
-    ? `Sample places · ${PROVIDER_NAME[wanted]} not connected`
-    : `Places from ${PROVIDER_NAME[provider.id]}`;
+  const provider = findProvider(trip.preferences.country);
+  const providerLabel = !provider || provider.id === "mock" ? "Sample places" : `Places from ${PROVIDER_NAME[provider.id]}`;
   return {
     ticketLinks,
     providerLabel,

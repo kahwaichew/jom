@@ -1,5 +1,5 @@
 import { legsFromItinerary, type TripDay, type TripLeg } from "@/lib/domain/schemas";
-import { coverageFor, type CoverageInfo } from "@/lib/maps/coverage";
+import { isCovered, type CoverageInfo } from "@/lib/maps/coverage";
 
 /** A day of the outline being edited, with a stable key for React. */
 export type DayDraft = TripDay & { key: number };
@@ -43,7 +43,7 @@ export function outlineProblems(days: TripDay[], coverage: CoverageInfo, maxDays
   return out;
 }
 
-const uncoveredCities = (legs: TripLeg[], coverage: CoverageInfo) => [...new Set(legs.filter((l) => coverageFor(l.city, l.country, coverage) === "none").map((l) => l.city))];
+const uncoveredCities = (legs: TripLeg[], coverage: CoverageInfo) => [...new Set(legs.filter((l) => !isCovered(l.country, coverage)).map((l) => l.city))];
 
 /** The outline as trip preferences: where, how long and the legs, ready for createTrip. */
 export function outlineToTrip(days: DayDraft[]) {

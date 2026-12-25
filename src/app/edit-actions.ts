@@ -35,7 +35,7 @@ async function priceStay(trip: Trip & { plan: NonNullable<Trip["plan"]> }, stay:
   const nights = stayNights(stay, trip.plan.days.map((d) => d.date));
   const legs = tripLegs(trip.preferences);
   const leg = legs.findLast((l) => l.firstDay <= (nights[0] ?? 1)) ?? legs[0];
-  const at = await resolveProvider(leg.country).provider.geocode(stay.name, leg.country).catch(() => null);
+  const at = await resolveProvider(leg.country).geocode(stay.name, leg.country).catch(() => null);
   if (!at) throw new EditError(`Jom couldn't find ${stay.name} on the map. Try its full name or address.`);
   return stayUnits(trip.plan, stay, at);
 }

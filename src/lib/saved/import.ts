@@ -42,7 +42,7 @@ type Deps = {
   open: PostOpener;
   loadPictures: PictureLoader;
   store: Pick<SavedStore, "cached" | "cache">;
-  /** The map provider for a country (Google, Amap, NAVER or sample data). */
+  /** The map provider for a country. Throws when that country has none: its places are then not found. */
   providerFor: (country: string) => MapProvider;
   log?: (step: string, detail?: Record<string, unknown>) => void;
 };
@@ -168,9 +168,8 @@ export async function locateAll(
   const results = await Promise.all(
     places.map(async (p) => {
       const country = p.country.toUpperCase();
-      const place = await locate(providerFor(country), p, country).catch(
-        () => null,
-      );
+      const look = async () => locate(providerFor(country), p, country);
+      const place = await look().catch(() => null);
       return { p, country, place };
     }),
   );

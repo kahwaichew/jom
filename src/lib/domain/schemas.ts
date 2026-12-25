@@ -195,6 +195,7 @@ export function legsFromItinerary(itinerary: TripDay[]): TripLeg[] | null {
  * whatever the provider uses natively.
  */
 export const Place = z.object({
+  /** curated: only in plans made while Jom still had starter lists. */
   provider: z.enum(["google", "amap", "naver", "curated", "mock"]),
   providerPlaceId: z.string(),
   name: z.string(),

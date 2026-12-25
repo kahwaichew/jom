@@ -72,12 +72,11 @@ export async function buildSpotPool(
   }
 
   if (spots.length < MIN_FROM_AI) {
-    const source = provider.id === "curated" ? "curated" : "search";
     const results = await Promise.all(
       SEARCH_CATEGORIES.map((category) => provider.searchPlaces({ city, country, category, limit: 8 }).catch(() => [])),
     );
     const found = results.flat().sort((a, b) => (b.reviewCount ?? 0) - (a.reviewCount ?? 0));
-    for (const place of found) add({ kind: "spot", place, why: "", source });
+    for (const place of found) add({ kind: "spot", place, why: "", source: "search" });
     log("searched", { total: spots.length });
   }
 

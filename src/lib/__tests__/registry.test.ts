@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { providerIdForCountry, resolveProvider } from "@/lib/maps/registry";
-import { coverageFor } from "@/lib/maps/coverage";
+import { findProvider, providerIdForCountry, resolveProvider } from "@/lib/maps/registry";
+
+const id = (country: string, env: Record<string, string>) => findProvider(country, env)?.id;
+const google = { GOOGLE_MAPS_API_KEY: "g" };
+const naver = { NAVER_CLIENT_ID: "a", NAVER_CLIENT_SECRET: "b" };
 
 describe("map provider registry", () => {
   it("routes China to Amap, Korea to NAVER and everything else to Google", () => {
@@ -10,51 +13,20 @@ describe("map provider registry", () => {
     expect(providerIdForCountry("FR")).toBe("google");
   });
 
-  it("falls back to curated data when the provider has no key", () => {
-    const r = resolveProvider("JP", {});
-    expect(r.wanted).toBe("google");
-    expect(r.usingFallback).toBe(true);
-    expect(r.provider.id).toBe("curated");
-  });
-
   it("uses the real adapter when its key is present", () => {
-    expect(
-      resolveProvider("CN", { AMAP_WEB_SERVICE_KEY: "x" }).provider.id,
-    ).toBe("amap");
-    expect(
-      resolveProvider("KR", { NAVER_CLIENT_ID: "a", NAVER_CLIENT_SECRET: "b" })
-        .provider.id,
-    ).toBe("naver");
-    expect(
-      resolveProvider("JP", { GOOGLE_MAPS_API_KEY: "x" }).provider.id,
-    ).toBe("google");
+    expect(id("CN", { ...google, AMAP_WEB_SERVICE_KEY: "x" })).toBe("amap");
+    expect(id("KR", { ...google, ...naver })).toBe("naver");
+    expect(id("JP", google)).toBe("google");
   });
 
   it("uses Google for Korea when NAVER has no key, but never for China", () => {
-    const kr = resolveProvider("KR", { GOOGLE_MAPS_API_KEY: "x" });
-    expect(kr.provider.id).toBe("google");
-    expect(kr.usingFallback).toBe(false);
-    expect(
-      resolveProvider("KR", {
-        GOOGLE_MAPS_API_KEY: "x",
-        NAVER_CLIENT_ID: "a",
-        NAVER_CLIENT_SECRET: "b",
-      }).provider.id,
-    ).toBe("naver");
-    expect(
-      resolveProvider("CN", { GOOGLE_MAPS_API_KEY: "x" }).provider.id,
-    ).toBe("curated");
-    expect(
-      coverageFor("Busan", "KR", {
-        liveProviders: ["google"],
-        sampleCities: [],
-      }),
-    ).toBe("live");
-    expect(
-      coverageFor("Chengdu", "CN", {
-        liveProviders: ["google"],
-        sampleCities: [],
-      }),
-    ).toBe("none");
+    expect(id("KR", google)).toBe("google");
+    expect(id("CN", google)).toBeUndefined();
+    expect(() => resolveProvider("CN", google)).toThrow(/No map provider/);
+  });
+
+  it("uses made-up sample places only without any map key, and never on the live site", () => {
+    expect(id("JP", {})).toBe("mock");
+    expect(id("JP", { VERCEL_ENV: "production" })).toBeUndefined();
   });
 });

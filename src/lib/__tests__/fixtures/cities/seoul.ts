@@ -1,6 +1,6 @@
 import { rows } from "./types";
 
-/** Sample curated starter list for Seoul. WGS-84, approximate. Hand-check before launch. */
+/** Test data for Seoul. WGS-84, approximate. */
 export const seoul = {
   city: "Seoul",
   aliases: ["seoul", "서울", "首尔"],

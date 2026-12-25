@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TripPreferences } from "@/lib/domain/schemas";
 import { MockPlanWriter } from "@/lib/llm/mock";
 import { haversineM } from "@/lib/maps/geo";
-import { CuratedProvider } from "@/lib/maps/providers/curated";
+import { FixtureProvider } from "./fixtures/provider";
 import { computeNeeds } from "@/lib/planner/needs";
 import { generatePlan } from "@/lib/planner/pipeline";
 import { clusterIntoDays } from "@/lib/planner/schedule";
@@ -11,7 +11,7 @@ import { toMin } from "@/lib/planner/time";
 const base = (over: Partial<TripPreferences> = {}) =>
   TripPreferences.parse({ city: "Shanghai", country: "CN", startDate: "2027-03-14", days: 3, ...over });
 
-const deps = () => ({ provider: new CuratedProvider(), writer: new MockPlanWriter() });
+const deps = () => ({ provider: new FixtureProvider(), writer: new MockPlanWriter() });
 
 describe("computeNeeds", () => {
   it("scales stops with pace", () => {
@@ -42,7 +42,7 @@ describe("clusterIntoDays", () => {
   });
 });
 
-describe("generatePlan (mock writer, curated data)", () => {
+describe("generatePlan (mock writer, test data)", () => {
   it("builds a full plan from the form alone, with no links", async () => {
     const { plan, usage } = await generatePlan({ prefs: base() }, deps());
     expect(plan.days).toHaveLength(3);
@@ -77,7 +77,7 @@ describe("generatePlan (mock writer, curated data)", () => {
   });
 
   it("puts saved places in the plan and labels them", async () => {
-    const provider = new CuratedProvider();
+    const provider = new FixtureProvider();
     const wukang = (await provider.getPlace("sha_008"))!;
     const { plan } = await generatePlan({ prefs: base(), savedPlaces: [wukang] }, { provider, writer: new MockPlanWriter() });
     const stop = plan.days.flatMap((d) => d.stops).find((s) => s.place.providerPlaceId === "sha_008");
@@ -98,7 +98,13 @@ describe("generatePlan (mock writer, curated data)", () => {
     expect(plan.stays[0].days).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it("works for any curated city, not only Shanghai", async () => {
+  it("finds the city by its sights when the map can't place its name", async () => {
+    const provider = Object.assign(new FixtureProvider(), { geocode: async () => null });
+    const { plan } = await generatePlan({ prefs: base({ days: 2 }) }, { ...deps(), provider });
+    expect(plan.days).toHaveLength(2);
+  });
+
+  it("works for any city, not only Shanghai", async () => {
     const { plan } = await generatePlan({ prefs: base({ city: "Seoul", country: "KR" }) }, deps());
     expect(plan.title).toBe("Seoul, 3 days");
   });

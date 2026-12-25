@@ -1,6 +1,6 @@
 import { rows } from "./types";
 
-/** Sample curated starter list for Tokyo. WGS-84, approximate. Hand-check before launch. */
+/** Test data for Tokyo. WGS-84, approximate. */
 export const tokyo = {
   city: "Tokyo",
   aliases: ["tokyo", "東京", "东京"],

@@ -16,7 +16,7 @@ export function providerIdForCountry(country: string): ProviderId {
 }
 
 /**
- * When a country's own provider has no key, these step in before sample data.
+ * When a country's own provider has no key, these step in.
  * Korea falls back to Google: its place search covers Korea well (its routing
  * there is weak, but Jom estimates travel itself). China has no fallback.
  */
@@ -29,5 +29,6 @@ export function providerChainForCountry(country: string): ProviderId[] {
   return [
     providerIdForCountry(country),
     ...(COUNTRY_FALLBACKS[country.toUpperCase()] ?? []),
+    "mock", // only without any map keys, in local development
   ];
 }

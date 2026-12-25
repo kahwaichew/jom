@@ -1,11 +1,11 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
-import { tokyo } from "@/fixtures/cities/tokyo";
+import { tokyo } from "./fixtures/cities/tokyo";
 import { TripPreferences } from "@/lib/domain/schemas";
 import { MockPlanWriter } from "@/lib/llm/mock";
 import { AgentTripPlanner, type AgentTrace, DEFAULT_LIMITS, getTripPlanner } from "@/lib/llm/trip-agent";
 import { AnthropicTripPlanner, type PlannerPlace, type TripPlannerOutput } from "@/lib/llm/trip-planner";
-import { CuratedProvider } from "@/lib/maps/providers/curated";
+import { FixtureProvider } from "./fixtures/provider";
 import { type CheckContext, checkPlan } from "@/lib/planner/agent/check-plan";
 import type { RunStep } from "@/lib/planner/agent/run-step";
 import { generatePlan } from "@/lib/planner/pipeline";
@@ -192,7 +192,7 @@ const resultsIn = (req: Anthropic.MessageCreateParams) => {
 describe("planning agent", () => {
   const spot = (place: typeof senso, hours?: string[]): Spot => ({ kind: "spot", place, why: "", source: "ai", hours });
   const pool = [spot(senso), spot(museum, MONDAY_CLOSED), spot(ueno), spot(shibuya)];
-  const deps = (planner: AgentTripPlanner, runStep?: RunStep) => ({ provider: new CuratedProvider(), writer: new MockPlanWriter(), tripPlanner: planner, runStep });
+  const deps = (planner: AgentTripPlanner, runStep?: RunStep) => ({ provider: new FixtureProvider(), writer: new MockPlanWriter(), tripPlanner: planner, runStep });
 
   // The museum is closed on Mondays: the first draft puts it on Monday, the checker says so, Claude moves it.
   const mondayMuseum = planOf([
@@ -266,11 +266,11 @@ describe("planning agent", () => {
 
   it("sends the traveller's outline, other bookings and notes, and searches a day trip's area", async () => {
     const searches: { city: string; near?: { lat: number; lng: number } }[] = [];
-    class AreaProvider extends CuratedProvider {
+    class AreaProvider extends FixtureProvider {
       override async geocode(text: string) {
         return text === "Nikko" ? { lat: 36.75, lng: 139.6 } : super.geocode(text);
       }
-      override async searchPlaces(q: Parameters<CuratedProvider["searchPlaces"]>[0]) {
+      override async searchPlaces(q: Parameters<FixtureProvider["searchPlaces"]>[0]) {
         searches.push({ city: q.city, near: q.near });
         return super.searchPlaces({ ...q, city: "Tokyo" });
       }
@@ -391,7 +391,7 @@ describe("planning agent", () => {
     };
     const first = scriptedClaude(script());
     const a = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, first.client), recording));
-    expect([...stored.keys()]).toEqual(["gather-map", "agent-turn-1", "agent-tools-1", "agent-turn-2", "agent-turn-3", "verify-places"]);
+    expect([...stored.keys()]).toEqual(["find-city", "gather-map", "agent-turn-1", "agent-tools-1", "agent-turn-2", "agent-turn-3", "verify-places"]);
 
     // Replay: every step comes from the store. A Claude call would throw.
     const replaying: RunStep = async (id) => {

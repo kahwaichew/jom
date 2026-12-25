@@ -102,7 +102,7 @@ export async function importSaved(form: FormData): Promise<ImportState> {
         open: getPostOpener(),
         loadPictures,
         store,
-        providerFor: (country) => resolveProvider(country).provider,
+        providerFor: (country) => resolveProvider(country),
         log: (step, detail) =>
           console.info(`[import ${importId}] ${step}`, detail ?? ""),
       },
@@ -182,7 +182,7 @@ export async function saveToCity(
     const result = await locateAll(
       places.map((p) => ({ ...p, city, country })),
       { ownerId: userId, sourceKind: sourceKindOf(url, true), url },
-      (c) => resolveProvider(c).provider,
+      (c) => resolveProvider(c),
     );
     const added = await (await savedStore()).add(result.found);
     refresh();
@@ -212,8 +212,8 @@ export async function searchPlaces(
   if (!userId) return { error: "Please sign in again." };
   const q = query.trim().slice(0, 100);
   if (q.length < 2) return { places: [] };
-  const { provider } = resolveProvider(country);
   try {
+    const provider = resolveProvider(country);
     if (provider.findPlace) {
       const [one, list] = await Promise.all([
         provider.findPlace(q, city, country).catch(() => null),

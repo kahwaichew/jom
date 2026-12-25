@@ -20,7 +20,7 @@ type Row = [
 /** Compact row format keeps the fixture files readable. */
 export function rows(prefix: string, data: Row[]): Place[] {
   return data.map(([id, name, localName, category, lat, lng, area, rating, priceLevel, durationMin, opens, closes, tags, ticketQuery]) => ({
-    provider: "curated" as const,
+    provider: "mock" as const,
     providerPlaceId: `${prefix}_${id}`,
     name,
     localName,

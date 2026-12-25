@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DemoPostReader, type PostReader } from "@/lib/llm/post-reader";
-import { CuratedProvider } from "@/lib/maps/providers/curated";
+import { FixtureProvider } from "./fixtures/provider";
 import { contentHash, importPost, locateAll } from "@/lib/saved/import";
 import type { OpenedPost, PostOpener } from "@/lib/saved/open-post";
 import { MemorySavedStore } from "@/lib/saved/store";
 import { findUrl, normaliseUrl, sourceKindOf } from "@/lib/saved/types";
-import { tokyo } from "@/fixtures/cities/tokyo";
+import { tokyo } from "./fixtures/cities/tokyo";
 
 const [shrine] = tokyo.places.filter((p) => p.category !== "food");
 
@@ -98,7 +98,7 @@ describe("saved post import", () => {
       store,
       open: opens,
       loadPictures: async () => [image],
-      providerFor: () => new CuratedProvider(),
+      providerFor: () => new FixtureProvider(),
     };
     const input = {
       url: "https://www.instagram.com/p/C1/",
@@ -134,7 +134,7 @@ describe("saved post import", () => {
         store: new MemorySavedStore(),
         open: blocked,
         loadPictures: noPictures,
-        providerFor: () => new CuratedProvider(),
+        providerFor: () => new FixtureProvider(),
       },
     );
     expect(res).toMatchObject({ read: false, linkUnread: true, found: [] });
@@ -148,7 +148,7 @@ describe("saved post import", () => {
       store: new MemorySavedStore(),
       open: blocked,
       loadPictures: noPictures,
-      providerFor: () => new CuratedProvider(),
+      providerFor: () => new FixtureProvider(),
     };
     const input = { url: "https://www.rednote.com/explore/1", images: [image] };
     const res = await importPost(input, "u1", "rednote", deps);
@@ -167,14 +167,14 @@ describe("saved post import", () => {
       store: new MemorySavedStore(),
       open: opens,
       loadPictures: noPictures,
-      providerFor: () => new CuratedProvider(),
+      providerFor: () => new FixtureProvider(),
     });
     expect(res.needsCity.map((p) => p.name)).toEqual([shrine.name]);
     expect(res.found).toHaveLength(1);
     const sorted = await locateAll(
       res.needsCity.map((p) => ({ ...p, city: "Tokyo", country: "JP" })),
       { ownerId: "u1", sourceKind: "screenshot" },
-      () => new CuratedProvider(),
+      () => new FixtureProvider(),
     );
     expect(sorted.found[0]).toMatchObject({ city: "Tokyo", country: "JP" });
   });
@@ -199,7 +199,7 @@ describe("saved post import", () => {
             post: { title: "", caption: "Go here", pictures: ["a", "b"], video: false, ...post },
           }),
           loadPictures: async (urls) => (loads ? urls.map(() => image) : []),
-          providerFor: () => new CuratedProvider(),
+          providerFor: () => new FixtureProvider(),
         });
       return { run, reads };
     };

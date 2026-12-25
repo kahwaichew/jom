@@ -6,7 +6,7 @@ Jom is a travel planner for self travellers. Tell it where, when and how you lik
 
 ## Status
 
-Phase 1 (core plan) in progress. Works today with no API keys, on curated sample data for Shanghai, Tokyo and Seoul:
+Phase 1 (core plan) in progress. Works today with no API keys, on made-up sample places:
 
 - Trip setup form with smart defaults (dates, party with elders and infants, pace, focus, budget, allergies, diet)
 - Confirm sheet before any AI spend, with a free-tier quota that refunds on failure
@@ -33,7 +33,7 @@ npm run dev                  # http://localhost:3000
 | `npm run build` | Production build |
 | `npm run test:db` | Applies migrations to a throwaway Postgres database and runs the row-level security tests (needs `psql` and `PGHOST`/`PGUSER`) |
 
-Without Supabase keys, the app runs in demo mode: the landing page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without map keys, only the curated sample cities (Shanghai, Tokyo, Seoul) can be planned; the form says so before any plan is spent.
+Without Supabase keys, the app runs in demo mode: the landing page offers "Try the demo" and trips are kept in memory. Without `ANTHROPIC_API_KEY`, a free mock writes the plan text. Without any map key, local development uses made-up sample places. On the live site, a country with no map key can't be planned, and the form says so before any plan is spent.
 
 ## Set up Supabase and sign-in
 

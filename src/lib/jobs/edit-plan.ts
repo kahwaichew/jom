@@ -1,6 +1,5 @@
 import { tripLegs } from "@/lib/domain/schemas";
 import { getTripEditor, type TripEditor } from "@/lib/llm/trip-editor";
-import { CuratedProvider } from "@/lib/maps/providers/curated";
 import { resolveProvider } from "@/lib/maps/registry";
 import type { MapProvider } from "@/lib/maps/types";
 import { EditError, editWithClaude } from "@/lib/planner/ai-edit";
@@ -50,8 +49,7 @@ export async function applyEdit(tripId: string, editId: string, deps: Deps): Pro
     const stored = await deps.pools.getMany(legs.map((l) => cityKey(l.city, l.country))).catch(() => new Map<string, CityPool>());
     const spotPools = legs.map((l) => ({ city: l.city, country: l.country, spots: stored.get(cityKey(l.city, l.country))?.spots ?? [] }));
     result = await editWithClaude(trip.preferences, trip.plan, edit.request, edit.days, {
-      provider: deps.provider ?? resolveProvider(trip.preferences.country).provider,
-      curated: new CuratedProvider(),
+      provider: deps.provider ?? resolveProvider(trip.preferences.country),
       editor: deps.editor,
       spotPools,
       log,

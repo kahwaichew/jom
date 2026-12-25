@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { tokyo } from "@/fixtures/cities/tokyo";
+import { tokyo } from "./fixtures/cities/tokyo";
 import { type Place, Plan, type PlanStop, Trip, TripPreferences } from "@/lib/domain/schemas";
 import { applyEdit, failEdit, runEditPlanJob } from "@/lib/jobs/edit-plan";
 import type { TripEditor, TripEditorInput, TripEditorOutput } from "@/lib/llm/trip-editor";
-import { CuratedProvider } from "@/lib/maps/providers/curated";
+import { FixtureProvider } from "./fixtures/provider";
 import { DemoTripEditor } from "@/lib/llm/trip-editor";
 import { describeRequest, EditError, editScope, editWithClaude, stayUnits } from "@/lib/planner/ai-edit";
 import { confirmCopy, MemoryQuotaStore, reserveUnits } from "@/lib/quota/quota";
@@ -60,12 +60,12 @@ describe("edit scope", () => {
 });
 
 describe("editWithClaude", () => {
-  const provider = Object.assign(new CuratedProvider(), {
+  const provider = Object.assign(new FixtureProvider(), {
     async findPlace(name: string) {
       return name === "Real Café" ? { place: { ...d, providerPlaceId: "cafe", name: "Real Café", category: "food" as const } } : null;
     },
   });
-  const deps = (editor: TripEditor) => ({ provider, curated: new CuratedProvider(), editor, spotPools: [] });
+  const deps = (editor: TripEditor) => ({ provider, editor, spotPools: [] });
 
   it("changes only the editable days, checks new places on the map and keeps pinned stops", async () => {
     const seen: TripEditorInput[] = [];
@@ -120,7 +120,7 @@ describe("editWithClaude", () => {
 });
 
 describe("add a place", () => {
-  const deps = (editor: TripEditor) => ({ provider: new CuratedProvider(), curated: new CuratedProvider(), editor, spotPools: [] });
+  const deps = (editor: TripEditor) => ({ provider: new FixtureProvider(), editor, spotPools: [] });
 
   it("scopes to the chosen day, or every day, and refuses a place already in the trip", () => {
     expect(editScope(plan, { kind: "add_place", place: d, day: 2 })).toEqual([2]);
@@ -170,7 +170,7 @@ describe("edit-plan job", () => {
       changes: [{ day: 1, change: "removed", name: a.name, reason: "You asked" }],
       summary: `Removed ${a.name}.`,
     }));
-    await runEditPlanJob("t1", "e1", { ...s, editor, provider: new CuratedProvider() });
+    await runEditPlanJob("t1", "e1", { ...s, editor, provider: new FixtureProvider() });
     const trip = await s.trips.get("t1");
     expect(trip?.edit?.status).toBe("ready");
     expect(trip?.edit?.proposal?.days[0].stops.map((x) => x.place.name)).toEqual([b.name]);
@@ -181,7 +181,7 @@ describe("edit-plan job", () => {
   it("refunds the AI edit when Claude fails", async () => {
     const s = await setup();
     const editor: TripEditor = { name: "broken", edit: async () => { throw new Error("overloaded"); } };
-    await runEditPlanJob("t1", "e1", { ...s, editor, provider: new CuratedProvider() });
+    await runEditPlanJob("t1", "e1", { ...s, editor, provider: new FixtureProvider() });
     const trip = await s.trips.get("t1");
     expect(trip?.edit).toMatchObject({ status: "failed" });
     expect(trip?.edit?.error).toContain("not used");
@@ -191,7 +191,7 @@ describe("edit-plan job", () => {
   it("on the durable runner, leaves a crashed edit running for a retry; failEdit then refunds it once", async () => {
     const s = await setup();
     const editor: TripEditor = { name: "broken", edit: async () => { throw new Error("overloaded"); } };
-    await expect(applyEdit("t1", "e1", { ...s, editor, provider: new CuratedProvider() })).rejects.toThrow("overloaded");
+    await expect(applyEdit("t1", "e1", { ...s, editor, provider: new FixtureProvider() })).rejects.toThrow("overloaded");
     expect((await s.trips.get("t1"))?.edit?.status).toBe("running");
     expect((await s.quota.snapshot("u1")).used.aiEdits).toBe(1);
     await failEdit("t1", "e1", new Error("overloaded"), s);
@@ -214,8 +214,8 @@ describe("adding a booked hotel", () => {
   });
 
   it("adds check-in and check-out stops and makes the hotel the stay for its nights", async () => {
-    const provider = Object.assign(new CuratedProvider(), { geocode: async () => near });
-    const result = await editWithClaude(prefs, plan, { kind: "add_stay", stay }, [1, 2], { provider, curated: new CuratedProvider(), editor: new DemoTripEditor(), spotPools: [] });
+    const provider = Object.assign(new FixtureProvider(), { geocode: async () => near });
+    const result = await editWithClaude(prefs, plan, { kind: "add_stay", stay }, [1, 2], { provider, editor: new DemoTripEditor(), spotPools: [] });
     const [day1, day2] = result.proposal.days;
     expect(day1.stops.at(-1)).toMatchObject({ kind: "stay", stayAction: "check_in", place: { name: stay.name, location: near } });
     expect(day2.stops[0]).toMatchObject({ kind: "stay", stayAction: "check_out" });
@@ -226,8 +226,8 @@ describe("adding a booked hotel", () => {
   });
 
   it("fails without charging when the hotel is not on the map", async () => {
-    const provider = Object.assign(new CuratedProvider(), { geocode: async () => null });
-    await expect(editWithClaude(prefs, plan, { kind: "add_stay", stay }, [1, 2], { provider, curated: new CuratedProvider(), editor: new DemoTripEditor(), spotPools: [] })).rejects.toThrow(/couldn't find/);
+    const provider = Object.assign(new FixtureProvider(), { geocode: async () => null });
+    await expect(editWithClaude(prefs, plan, { kind: "add_stay", stay }, [1, 2], { provider, editor: new DemoTripEditor(), spotPools: [] })).rejects.toThrow(/couldn't find/);
   });
 
   it("reserves all 5 AI edits or none, and the cost sheet says so", async () => {

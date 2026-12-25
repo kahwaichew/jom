@@ -24,7 +24,7 @@ export async function runBuildCityPoolJob(
 
   const previous = await store.get(key);
   try {
-    const { provider } = resolveProvider(country, env);
+    const provider = resolveProvider(country, env);
     const { spots, usage } = await buildSpotPool({ city, country }, { provider, suggester, log });
     if (usage) log("ai cost", `US$${usage.costUsd.toFixed(5)}`);
     await store.save({ cityKey: key, city, country, status: spots.length > 0 ? "ready" : "failed", spots, updatedAt: now().toISOString() });

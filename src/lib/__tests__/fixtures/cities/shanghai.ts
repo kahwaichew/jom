@@ -1,9 +1,6 @@
 import { rows } from "./types";
 
-/**
- * Sample curated starter list for Shanghai, used as the proof-of-concept trip.
- * Coordinates are WGS-84 and approximate. Hand-check hours and prices before launch.
- */
+/** Test data for Shanghai. WGS-84, approximate. */
 export const shanghai = {
   city: "Shanghai",
   aliases: ["shanghai", "上海"],

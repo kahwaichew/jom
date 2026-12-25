@@ -19,7 +19,6 @@ flowchart LR
   MP --> G[Google Places]
   MP --> A[Amap]
   MP --> N[NAVER Search]
-  MP --> C[Curated starter lists]
   AG --> S[Claude Sonnet 5.5]
   W --> H[Claude Haiku 5.5]
   R --> DB[(Supabase Postgres + RLS)]

@@ -12,7 +12,6 @@ import { addDays } from "./time";
 
 type Deps = {
   provider: MapProvider;
-  curated: MapProvider;
   tripPlanner: TripPlanner;
   log?: (step: string, detail?: Record<string, unknown>) => void;
   /** Durable steps for map calls and the agent's turns (ADR 0021). In-process: runs them directly. */
@@ -267,18 +266,13 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
 }
 
 /** Well-rated places to eat around a city, so Claude can choose meals along each day's route. */
-export async function searchFood(deps: Pick<Deps, "provider" | "curated">, city: string, country: string, near: LatLng): Promise<Place[]> {
-  const q = { city, country, category: "food" as const, near, radiusM: 12000, limit: 20 };
-  const [a, b] = await Promise.all([
-    deps.provider === deps.curated ? Promise.resolve([]) : deps.provider.searchPlaces(q),
-    deps.curated.searchPlaces(q),
-  ]);
-  return [...b, ...a];
+export async function searchFood(deps: Pick<Deps, "provider">, city: string, country: string, near: LatLng): Promise<Place[]> {
+  return deps.provider.searchPlaces({ city, country, category: "food", near, radiusM: 12000, limit: 20 });
 }
 
 export const lookupKey = (name: string, city: string) => `${city}\u0000${name}`;
 
-/** Looks up places Claude named itself. Without a name lookup (Amap, NAVER, starter lists) they cannot be checked. */
+/** Looks up places Claude named itself. Without a name lookup (Amap, NAVER) they cannot be checked. */
 export async function lookUp(named: { name: string; leg: { city: string; country: string } }[], provider: MapProvider) {
   const out = new Map<string, { place: Place; hours?: string[] }>();
   if (!provider.findPlace) return out;
