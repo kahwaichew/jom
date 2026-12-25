@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Heart, Luggage, Search } from "lucide-react";
+import { ExploreSearch } from "@/components/public/ExploreSearch";
+import { Heart, Luggage } from "lucide-react";
 import { CityPhoto } from "@/components/trip/CityPhoto";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CardSkeleton } from "@/components/ui/Skeleton";
-import { Focus } from "@/lib/domain/schemas";
-import { type ExploreQuery, LENGTHS, type Length, PAGE_SIZE, type PublicPlanCard } from "@/lib/public/types";
+import { MAX_SHOWN, readQuery } from "@/lib/public/explore-query";
+import type { PublicPlanCard } from "@/lib/public/types";
 import { cityPhotos } from "@/lib/spots/load";
 import { currentUserId } from "@/lib/session/user";
 import { publicPlanStore } from "@/lib/store";
@@ -27,74 +27,16 @@ export default function ExplorePage({ searchParams }: Props) {
   );
 }
 
-const MAX_SHOWN = PAGE_SIZE * 10;
-
-/** The address holds the search, so it can be shared and Back works. Anything unknown is ignored. */
-function readQuery(params: Awaited<Props["searchParams"]>): ExploreQuery {
-  const one = (key: string) => [params[key]].flat()[0];
-  const length = one("length");
-  const focus = Focus.safeParse(one("focus"));
-  const show = Number(one("show"));
-  return {
-    q: one("q")?.trim().slice(0, 80) || undefined,
-    length: length && length in LENGTHS ? (length as Length) : undefined,
-    focus: focus.success ? focus.data : undefined,
-    sort: one("sort") === "new" ? "new" : "popular",
-    limit: Number.isInteger(show) && show > PAGE_SIZE ? Math.min(show, MAX_SHOWN) : PAGE_SIZE,
-  };
-}
-
-function href(query: Omit<ExploreQuery, "limit"> & { limit?: number }) {
-  const p = new URLSearchParams();
-  if (query.q) p.set("q", query.q);
-  if (query.length) p.set("length", query.length);
-  if (query.focus) p.set("focus", query.focus);
-  if (query.sort === "new") p.set("sort", "new");
-  if (query.limit && query.limit > PAGE_SIZE) p.set("show", String(query.limit));
-  return p.size ? `/explore?${p}` : "/explore";
-}
-
-const LENGTH_LABEL: Record<Length, string> = { short: "1 to 3 days", medium: "4 to 7 days", long: "8 days or more" };
-const FOCUS_LABEL: Record<Focus, string> = { food: "Food", sights: "Sights", photo: "Photo spots", play: "Play", shopping: "Shopping", nature: "Nature", night: "Nightlife" };
-
 async function Plans({ searchParams }: Pick<Props, "searchParams">) {
   const query = readQuery(await searchParams);
-  const { limit, ...filters } = query;
   await currentUserId();
   // One more than shown, to know whether there are more.
-  const found = await (await publicPlanStore()).explore({ ...query, limit: limit + 1 });
-  const plans = found.slice(0, limit);
+  const found = await (await publicPlanStore()).explore({ ...query, limit: query.limit + 1 });
+  const plans = found.slice(0, query.limit);
   const photos = await cityPhotos(plans);
   const filtered = Boolean(query.q || query.length || query.focus);
   return (
-    <>
-      <Form action="/explore" className="mt-5 flex gap-2">
-        <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-[14px] bg-card px-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-forest">
-          <Search className="size-5 shrink-0 text-mute" aria-hidden="true" />
-          <input key={query.q} type="search" name="q" defaultValue={query.q} placeholder="Search a city or plan" aria-label="Search a city or plan" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
-        </label>
-        {query.length && <input type="hidden" name="length" value={query.length} />}
-        {query.focus && <input type="hidden" name="focus" value={query.focus} />}
-        {query.sort === "new" && <input type="hidden" name="sort" value="new" />}
-        <button type="submit" className="h-12 rounded-[14px] bg-forest px-4 text-sm font-bold text-lime">
-          Search
-        </button>
-      </Form>
-      <nav aria-label="Filters" className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
-        <FilterChip on={query.sort === "new"} href={href({ ...filters, sort: query.sort === "new" ? "popular" : "new" })}>
-          Newest
-        </FilterChip>
-        {(Object.keys(LENGTHS) as Length[]).map((l) => (
-          <FilterChip key={l} on={query.length === l} href={href({ ...filters, length: query.length === l ? undefined : l })}>
-            {LENGTH_LABEL[l]}
-          </FilterChip>
-        ))}
-        {Focus.options.map((f) => (
-          <FilterChip key={f} on={query.focus === f} href={href({ ...filters, focus: query.focus === f ? undefined : f })}>
-            {FOCUS_LABEL[f]}
-          </FilterChip>
-        ))}
-      </nav>
+    <ExploreSearch query={query} more={found.length > query.limit && query.limit < MAX_SHOWN}>
       {plans.length === 0 ? (
         <section className="mt-6 rounded-[18px] bg-card p-6 shadow-[0_0_0_1px_var(--color-line)]">
           <h2 className="text-xl font-extrabold">{filtered ? "No plans match yet" : "Be the first to share a plan"}</h2>
@@ -112,20 +54,7 @@ async function Plans({ searchParams }: Pick<Props, "searchParams">) {
           ))}
         </ul>
       )}
-      {found.length > limit && limit < MAX_SHOWN && (
-        <Link href={href({ ...filters, limit: limit + PAGE_SIZE })} scroll={false} className="mx-auto mt-6 flex h-11 w-fit items-center rounded-[14px] bg-card px-5 text-sm font-bold text-forest ring-1 ring-line">
-          Show more
-        </Link>
-      )}
-    </>
-  );
-}
-
-function FilterChip({ on, href, children }: { on: boolean; href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} scroll={false} aria-current={on ? "true" : undefined} className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-semibold ${on ? "bg-forest text-lime" : "bg-card text-ink ring-1 ring-line"}`}>
-      {children}
-    </Link>
+    </ExploreSearch>
   );
 }
 

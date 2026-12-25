@@ -45,6 +45,23 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Tailwind 4 leaves the arrow on buttons. Show the hand on everything that can be clicked, and say so when it can't. */
+@layer base {
+  button,
+  summary,
+  select,
+  [role="button"],
+  label:has(input[type="checkbox"], input[type="radio"], input[type="file"]),
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"]) {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled="true"],
+  label:has(:disabled) {
+    cursor: not-allowed;
+  }
+}
+
 /* Brand source tags */
 .src-rednote {
   background: #ff2442;
