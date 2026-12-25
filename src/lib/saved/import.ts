@@ -42,7 +42,7 @@ type Deps = {
   open: PostOpener;
   loadPictures: PictureLoader;
   store: Pick<SavedStore, "cached" | "cache">;
-  /** The map provider for a country (Google, Amap, NAVER or sample data). */
+  /** The map provider for a country (Google, Amap or NAVER), or Claude where none is set up. */
   providerFor: (country: string) => MapProvider;
   log?: (step: string, detail?: Record<string, unknown>) => void;
 };

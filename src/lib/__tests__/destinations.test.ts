@@ -6,7 +6,7 @@ const { resolveDestination, suggestDestinations } = await import("@/lib/maps/des
 afterEach(() => vi.unstubAllGlobals());
 
 describe("destination search", () => {
-  it("without a map key, suggests Jom's starter cities", async () => {
+  it("without a map key, suggests the demo cities", async () => {
     expect(await suggestDestinations("tok", "t", {})).toEqual([{ id: "sample:Tokyo", name: "Tokyo", detail: "Japan" }]);
     expect(await resolveDestination("sample:Tokyo", "t", {})).toMatchObject({ city: "Tokyo", country: "JP" });
   });

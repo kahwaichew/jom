@@ -30,6 +30,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 |---|---|---|---|
 | UAT-20 | Find where to stay for your trip and open a booking link. | The stay card names an area and why; the link opens the partner with the right city and dates. | must |
 | UAT-21 | See today's stops on the map and open one in your maps app. | The map shows the day's stops in order; the stop opens in Google Maps, Amap or NAVER, as fits the country. | should |
+| UAT-29 | Plan three days in a Chinese city other than Shanghai, such as Chengdu. Open five stops in Amap. | The plan says its places come from the AI and were not checked on a map. The stops are real, open, and near their pins. Write down any that are not. | must |
 | UAT-22 | Turn on airplane mode and open your plan. | The opened plan shows offline with an offline pill; plans never opened show the offline page. | should |
 
 ## Groups and invites

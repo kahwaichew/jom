@@ -1,12 +1,12 @@
 import "server-only";
 import { COUNTRIES } from "@/components/form/options";
-import { CURATED_CITIES } from "@/fixtures/cities";
+import { MOCK_CITIES } from "./providers/mock";
 
 const PLACES_URL = "https://places.googleapis.com/v1";
 
 /** One suggestion in the "Where to?" search: a city or a region such as Sabah or Bali. */
 export type DestinationSuggestion = {
-  /** Google place id, or "sample:<city>" for Jom's starter lists. */
+  /** Google place id, or "sample:<city>" in the keyless demo. */
   id: string;
   name: string;
   /** "Vietnam", "Malaysia": shown under the name. */
@@ -20,8 +20,8 @@ type Env = Partial<Record<string, string | undefined>>;
 /**
  * Suggestions for what the traveller typed: Google Places Autocomplete (New),
  * cities and regions only, in English. One session token per search keeps the
- * suggestions free when followed by `resolveDestination`. Without a key, Jom's
- * starter cities that match.
+ * suggestions free when followed by `resolveDestination`. Without a key, the
+ * demo cities that match.
  */
 export async function suggestDestinations(
   query: string,
@@ -31,7 +31,7 @@ export async function suggestDestinations(
   const q = query.trim();
   if (q.length < 2) return [];
   if (!env.GOOGLE_MAPS_API_KEY) {
-    return CURATED_CITIES.filter((c) =>
+    return MOCK_CITIES.filter((c) =>
       c.city.toLowerCase().includes(q.toLowerCase()),
     ).map((c) => ({
       id: `sample:${c.city}`,
@@ -89,7 +89,7 @@ export async function resolveDestination(
   env: Env = process.env,
 ): Promise<Destination | null> {
   if (id.startsWith("sample:")) {
-    const c = CURATED_CITIES.find((x) => x.city === id.slice("sample:".length));
+    const c = MOCK_CITIES.find((x) => x.city === id.slice("sample:".length));
     return c ? { city: c.city, country: c.country, label: c.city } : null;
   }
   if (!env.GOOGLE_MAPS_API_KEY) return null;

@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { NewTripFlow } from "@/components/form/NewTripFlow";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { CURATED_CITIES } from "@/fixtures/cities";
 import { addDays } from "@/lib/planner/time";
 import { confirmCopy, emptySnapshot, MAX_TRIP_DAYS } from "@/lib/quota/quota";
 import { requestStores } from "@/lib/store";
@@ -38,7 +37,7 @@ async function FormWithQuota() {
       maxDaysLabel={snapshot.tier === "free" ? `Free plan: up to ${MAX_TRIP_DAYS.free}` : `Up to ${MAX_TRIP_DAYS[snapshot.tier]}`}
       defaultStartDate={addDays(today, 30)}
       minDate={today}
-      coverage={{ liveProviders: liveProviders(), sampleCities: CURATED_CITIES.map((c) => ({ city: c.city, country: c.country })) }}
+      coverage={{ liveProviders: liveProviders() }}
     />
   );
 }

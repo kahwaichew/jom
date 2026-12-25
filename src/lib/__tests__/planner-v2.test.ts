@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { seoul } from "@/fixtures/cities/seoul";
-import { tokyo } from "@/fixtures/cities/tokyo";
+import { seoul } from "./fixtures/cities/seoul";
+import { tokyo } from "./fixtures/cities/tokyo";
 import { type Place, type PlanStop, TripPreferences } from "@/lib/domain/schemas";
 import { MockPlanWriter } from "@/lib/llm/mock";
 import type { TripPlanner, TripPlannerInput, TripPlannerOutput } from "@/lib/llm/trip-planner";
-import { CuratedProvider } from "@/lib/maps/providers/curated";
+import { FixtureProvider } from "./fixtures/provider";
 import type { MapProvider } from "@/lib/maps/types";
 import { hoursOn } from "@/lib/planner/hours";
 import { dayTripSlots } from "@/lib/planner/pick";
@@ -87,7 +87,7 @@ describe("generatePlan from a spot pool", () => {
     ...tokyo.places.filter((p) => p.category !== "food").map((p) => spot(p)),
     spot(nikko, { kind: "day_trip", why: "Shrines in the mountains" }),
   ];
-  const deps = (tripPlanner?: TripPlanner) => ({ provider: new CuratedProvider(), writer: new MockPlanWriter(), tripPlanner });
+  const deps = (tripPlanner?: TripPlanner) => ({ provider: new FixtureProvider(), writer: new MockPlanWriter(), tripPlanner });
   const fakePlanner = (make: (input: TripPlannerInput) => TripPlannerOutput, seen: TripPlannerInput[] = []): TripPlanner => ({
     name: "fake",
     async plan(input) {
@@ -106,7 +106,7 @@ describe("generatePlan from a spot pool", () => {
     const seen: TripPlannerInput[] = [];
     const sights = tokyo.places.filter((p) => p.category !== "food");
     const lookups: string[] = [];
-    const provider = Object.assign(new CuratedProvider(), {
+    const provider = Object.assign(new FixtureProvider(), {
       async findPlace(name: string) {
         lookups.push(name);
         return name === "Real Ramen" ? { place: { ...tokyo.places[0], providerPlaceId: "ramen", name: "Real Ramen", category: "sight" as const } } : null;
@@ -178,9 +178,9 @@ describe("generatePlan from a spot pool", () => {
         ],
         warnings: [],
       }), seen);
-      const curated = new CuratedProvider();
+      const curated = new FixtureProvider();
       const provider = Object.assign(curated, {
-        geocode: async (text: string) => (text.includes("Gracery") ? { lat: 35.6946, lng: 139.7016 } : CuratedProvider.prototype.geocode.call(curated, text)),
+        geocode: async (text: string) => (text.includes("Gracery") ? { lat: 35.6946, lng: 139.7016 } : FixtureProvider.prototype.geocode.call(curated, text)),
       });
       const { plan } = await generatePlan({ prefs: multi(), spotPools }, { ...deps(planner), provider });
       const input = seen[0];

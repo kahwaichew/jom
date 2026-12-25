@@ -11,7 +11,8 @@ import { ensureCityPool } from "./build-city-pool";
 import { reportError } from "@/lib/observability/report";
 import { type RunStep, runInline } from "@/lib/planner/agent/run-step";
 
-const PROVIDER_NAMES = { google: "Google Maps", amap: "Amap", naver: "NAVER", curated: "Jom" } as const;
+/** Shown on every plan whose places nobody checked on a map (ADR 0038). */
+const FROM_AI = "The AI chose these places from its own knowledge, and they were not checked on a map. Pins are approximate, and a place may have moved or closed: check it in your maps app before you go.";
 const TOO_LONG = "Planning took too long, so we stopped it. Your plan was not used up. Trying again usually works.";
 const GENERIC_FAILURE = "Something went wrong while planning. Your free plan was not used.";
 
@@ -142,7 +143,7 @@ export async function writePlan(
   const trip = await repo.get(tripId);
   if (!trip || trip.status !== "generating") return;
 
-  const { provider, wanted, usingFallback } = resolveProvider(trip.preferences.country);
+  const provider = resolveProvider(trip.preferences.country);
   const started = Date.now();
   const log = logFor(tripId);
   // Reports inside the step, so a replay of finished steps reports nothing and each retry does.
@@ -167,9 +168,9 @@ export async function writePlan(
     throw e;
   }
   const { plan, usage } = result;
-  if (usingFallback) {
-    plan.warnings.unshift(`Live ${PROVIDER_NAMES[wanted]} search isn't connected yet, so this plan uses Jom's hand-picked starter list for ${trip.preferences.city}.`);
-  }
+  const from = new Set(plan.days.flatMap((d) => d.stops.map((s) => s.place.provider)));
+  if (from.has("ai")) plan.warnings.unshift(FROM_AI);
+  if (from.has("mock")) plan.warnings.unshift("Demo mode: these are made-up sample places.");
   await repo.update(tripId, {
     status: "ready",
     plan,

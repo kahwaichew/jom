@@ -1,6 +1,6 @@
 import type { LatLng, Place, PlaceCategory } from "@/lib/domain/schemas";
 
-export type ProviderId = "google" | "amap" | "naver" | "curated";
+export type ProviderId = "google" | "amap" | "naver" | "ai" | "mock";
 
 export type SearchPlacesInput = {
   /** City name, used for text search and to scope results. */
@@ -44,7 +44,7 @@ export interface MapProvider {
 export class ProviderNotConfiguredError extends Error {
   constructor(provider: ProviderId, envVar: string) {
     super(
-      `${provider} map provider needs ${envVar}. Falling back to curated data.`,
+      `${provider} map provider needs ${envVar}. Falling back to Claude.`,
     );
     this.name = "ProviderNotConfiguredError";
   }

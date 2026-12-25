@@ -117,13 +117,13 @@ describe("pool store and job", () => {
     expect(await claimBuild(store, "MY:kuala lumpur", "Kuala Lumpur", "MY")).toBe(false);
   });
 
-  it("builds a pool from the curated list with no keys", async () => {
+  it("builds a pool of made-up samples with no keys", async () => {
     const store = new MemoryCityPoolStore();
     await runBuildCityPoolJob({ city: "Tokyo", country: "JP" }, { store, env: {} });
     const saved = await store.get(cityKey("Tokyo", "JP"));
     expect(saved?.status).toBe("ready");
     expect(saved?.spots.length).toBeGreaterThan(3);
-    expect(saved?.spots.every((x) => x.source === "curated" && x.place.category !== "food")).toBe(true);
+    expect(saved?.spots.every((x) => x.source === "search" && x.place.provider === "mock" && x.place.category !== "food")).toBe(true);
   });
 });
 

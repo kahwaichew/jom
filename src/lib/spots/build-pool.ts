@@ -1,7 +1,9 @@
 import type { PlaceCategory } from "@/lib/domain/schemas";
 import type { LlmUsage } from "@/lib/llm/types";
-import type { MapProvider } from "@/lib/maps/types";
+import type { FoundPlace, MapProvider } from "@/lib/maps/types";
 import type { SpotSuggester, SpotSuggestion } from "./suggester";
+import { haversineM } from "@/lib/maps/geo";
+import { aiPlace } from "@/lib/maps/providers/ai";
 import type { Spot } from "./types";
 import { reportError } from "@/lib/observability/report";
 
@@ -14,6 +16,8 @@ const SEARCH_CATEGORIES: PlaceCategory[] = ["sight", "museum", "park", "viewpoin
 const MIN_FROM_AI = 8;
 const MAX_SPOTS = 40;
 const LOOKUPS_AT_ONCE = 5;
+/** Without a map to check it, a spot this far from the others is a wrong position, not a day trip. */
+const MAX_STRAY_M = 300_000;
 
 export type BuildPoolDeps = {
   provider: MapProvider;
@@ -25,6 +29,7 @@ export type BuildPoolDeps = {
  * Builds a city's spot pool: the AI names famous spots, day trips and places to eat, and the
  * map provider must find each one, or it is dropped (ADR 0011). When the AI is
  * unavailable, or too few of its names are found, map searches fill the pool.
+ * Where Claude is the only source of places, it gives the positions too (ADR 0038).
  */
 export async function buildSpotPool(
   { city, country }: { city: string; country: string },
@@ -42,9 +47,10 @@ export async function buildSpotPool(
 
   let usage: LlmUsage | null = null;
   let suggestions: SpotSuggestion[] = [];
+  const aiOnly = provider.id === "ai";
   if (suggester && provider.findPlace) {
     try {
-      ({ spots: suggestions, usage } = await suggester.suggest({ city, country }));
+      ({ spots: suggestions, usage } = await suggester.suggest({ city, country, locate: aiOnly }));
       log("suggested", { count: suggestions.length, costUsd: usage.costUsd });
     } catch (e) {
       log("suggester failed, using map search only", e instanceof Error ? e.message : e);
@@ -53,11 +59,12 @@ export async function buildSpotPool(
   }
 
   if (suggestions.length > 0 && provider.findPlace) {
+    const located = aiOnly ? locatedByAi(suggestions, { city, country }) : null;
     const findPlace = provider.findPlace.bind(provider);
     let dropped = 0;
     for (let i = 0; i < suggestions.length; i += LOOKUPS_AT_ONCE) {
       const batch = suggestions.slice(i, i + LOOKUPS_AT_ONCE);
-      const found = await Promise.all(batch.map((s) => findPlace(s.name, city, country).catch(() => null)));
+      const found = await Promise.all(batch.map((s) => (located ? (located.get(s) ?? null) : findPlace(s.name, city, country).catch(() => null))));
       batch.forEach((s, j) => {
         const hit = found[j];
         if (!hit) return void dropped++;
@@ -72,16 +79,27 @@ export async function buildSpotPool(
   }
 
   if (spots.length < MIN_FROM_AI) {
-    const source = provider.id === "curated" ? "curated" : "search";
     const results = await Promise.all(
       SEARCH_CATEGORIES.map((category) => provider.searchPlaces({ city, country, category, limit: 8 }).catch(() => [])),
     );
     const found = results.flat().sort((a, b) => (b.reviewCount ?? 0) - (a.reviewCount ?? 0));
-    for (const place of found) add({ kind: "spot", place, why: "", source });
+    for (const place of found) add({ kind: "spot", place, why: "", source: "search" });
     log("searched", { total: spots.length });
   }
 
   return { spots: spots.slice(0, MAX_SPOTS), usage };
+}
+
+/** The AI's own positions, without any that sit nowhere near the rest of its list. */
+function locatedByAi(suggestions: SpotSuggestion[], where: { city: string; country: string }): Map<SpotSuggestion, FoundPlace> {
+  const placed = suggestions.flatMap((s) => {
+    const place = s.lat === undefined || s.lng === undefined ? null : aiPlace(where, { ...s, lat: s.lat, lng: s.lng });
+    return place ? [{ s, place }] : [];
+  });
+  if (placed.length === 0) return new Map();
+  const middle = (ns: number[]) => ns.sort((a, b) => a - b)[Math.floor(ns.length / 2)];
+  const centre = { lat: middle(placed.map((p) => p.place.location.lat)), lng: middle(placed.map((p) => p.place.location.lng)) };
+  return new Map(placed.filter((p) => haversineM(centre, p.place.location) <= MAX_STRAY_M).map((p) => [p.s, { place: p.place }]));
 }
 
 /** Keeps the AI's visit length sane and consistent with its own day-length label. */

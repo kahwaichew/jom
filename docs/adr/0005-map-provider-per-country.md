@@ -1,6 +1,6 @@
 # 0005. Map provider per destination country
 
-Date: 2026-12-12 · Status: Accepted
+Date: 2026-12-12 · Status: Accepted, amended by 0038 (starter lists removed, Amap off by default)
 
 ## Context
 Jom is global. Google has the best coverage in most countries but is blocked and thin in mainland China, and has limited directions in South Korea. Amap uses GCJ-02 coordinates, which sit a few hundred metres off WGS-84. Provider terms usually require their data to be shown on their own map.

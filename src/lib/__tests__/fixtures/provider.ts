@@ -1,20 +1,16 @@
 import type { LatLng, Place } from "@/lib/domain/schemas";
-import { CURATED_CITIES, findCuratedCity } from "@/fixtures/cities";
-import { estimateTravel, haversineM } from "../geo";
+import { CURATED_CITIES, findCuratedCity } from "./cities";
+import { estimateTravel, haversineM } from "@/lib/maps/geo";
 import type {
   MapProvider,
   RouteMode,
   RouteResult,
   SearchPlacesInput,
-} from "../types";
+} from "@/lib/maps/types";
 
-/**
- * Hand-checked starter lists per city. Used two ways:
- *  1. as a gap-filling source next to the real map provider (never LLM memory), and
- *  2. as the whole provider when no API key is set, so dev and CI run offline.
- */
-export class CuratedProvider implements MapProvider {
-  readonly id = "curated" as const;
+/** Test data: a few real places per city, so planner tests run offline. Not part of the app. */
+export class FixtureProvider implements MapProvider {
+  readonly id = "mock" as const;
 
   async searchPlaces(input: SearchPlacesInput): Promise<Place[]> {
     const city = findCuratedCity(input.city);

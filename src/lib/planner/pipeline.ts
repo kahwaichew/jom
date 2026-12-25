@@ -1,9 +1,7 @@
 import { Plan, type Place, type PlaceCategory, type StaySuggestion, TripPreferences, tripLegs } from "@/lib/domain/schemas";
-import { findCuratedCity } from "@/fixtures/cities";
 import type { TripPlanner } from "@/lib/llm/trip-planner";
 import type { LlmUsage, PlanWriter } from "@/lib/llm/types";
 import { centroid } from "@/lib/maps/geo";
-import { CuratedProvider } from "@/lib/maps/providers/curated";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
 import { computeNeeds, type TripNeeds } from "./needs";
@@ -20,8 +18,6 @@ import { reportError } from "@/lib/observability/report";
 
 export type PipelineDeps = {
   provider: MapProvider;
-  /** Hand-checked starter lists, used next to the provider to fill gaps. */
-  curated?: MapProvider;
   writer: PlanWriter;
   /**
    * Claude plans the whole trip (ADR 0013). Code only gathers real places and
@@ -72,18 +68,16 @@ export class PlanningError extends Error {
 export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Promise<PipelineResult> {
   const { prefs } = input;
   const log = deps.log ?? (() => {});
-  const curated = deps.curated ?? new CuratedProvider();
   const needs = computeNeeds(prefs);
   log("needs", needs);
 
-  const cityInfo = findCuratedCity(prefs.city);
-  const center = cityInfo?.center ?? (await (deps.runStep ?? runInline)("find-city", () => deps.provider.geocode(prefs.city, prefs.country)));
+  const center = await (deps.runStep ?? runInline)("find-city", () => deps.provider.geocode(prefs.city, prefs.country));
   if (!center) throw new PlanningError(`We could not find ${prefs.city} on the map.`);
 
   // Claude plans the whole trip when it is available; the code planner below is the fallback.
   if (deps.tripPlanner) {
     try {
-      return await planWithClaude(input, { ...deps, tripPlanner: deps.tripPlanner, curated }, center);
+      return await planWithClaude(input, { ...deps, tripPlanner: deps.tripPlanner }, center);
     } catch (e) {
       log("trip-planner-error", { message: e instanceof Error ? e.message : String(e) });
       // Claude failed and the code planner takes over: the trip still works, but we want to know.
@@ -92,7 +86,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   }
   if (prefs.legs.length > 1) return planLegsByCode(input, { ...deps, tripPlanner: null });
 
-  // 1. Gather candidates: provider search per category plus curated lists.
+  // 1. Gather candidates: provider search per category.
   // Focus categories come first; a few general ones back-fill when a focus runs short.
   let poolSpots = eligibleSpots(input.spotPool ?? [], prefs, needs);
   const usePool = poolSpots.length >= MIN_POOL;
@@ -104,17 +98,11 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   const pools = await Promise.all(
     [...categories].map(async (category) => {
       const q = { city: prefs.city, country: prefs.country, category, near: center, radiusM: 15000, limit: 20 };
-      const [fromProvider, fromCurated] = await Promise.all([
-        deps.provider === curated
-          ? Promise.resolve<Place[]>([])
-          : deps.provider.searchPlaces(q).catch((e: Error) => {
-              warnings.push(`Map search for ${category} failed, used Jom's starter list instead.`);
-              log("provider-error", { category, message: e.message });
-              return [] as Place[];
-            }),
-        curated.searchPlaces(q),
-      ]);
-      return [...fromCurated, ...fromProvider];
+      return deps.provider.searchPlaces(q).catch((e: Error) => {
+        warnings.push(`The search for ${category} places failed, so this plan may have fewer of them.`);
+        log("provider-error", { category, message: e.message });
+        return [] as Place[];
+      });
     }),
   );
 
@@ -206,7 +194,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
     warnings.push("Stops marked \"check before you go\" use typical opening hours, not confirmed ones.");
   }
   const dayTripIds = new Set(visits.filter((v) => v.dayTrip).map((v) => v.place.providerPlaceId));
-  const stays = await withBookedStays(suggestStays(schedule.days, cityInfo?.areas ?? [], { skipPlaceIds: dayTripIds }), prefs, deps.provider);
+  const stays = await withBookedStays(suggestStays(schedule.days, [], { skipPlaceIds: dayTripIds }), prefs, deps.provider);
   log("scheduled", { days: schedule.days.length, stops: schedule.days.reduce((s, d) => s + d.stops.length, 0) });
 
   // 5. One LLM call writes titles, notes and blurbs, and checks allergies.

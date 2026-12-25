@@ -89,7 +89,6 @@ export function describeRequest(plan: Plan, request: EditRequest): string {
 
 type Deps = {
   provider: MapProvider;
-  curated: MapProvider;
   editor: TripEditor;
   /** Each trip city's spot pool, as stored; empty when there is none. */
   spotPools: { city: string; country: string; spots: Spot[] }[];
