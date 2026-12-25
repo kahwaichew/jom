@@ -14,7 +14,7 @@ export function SignOutButton({ action }: { action: () => Promise<void> }) {
         void clearOfflineCopies();
         void unsubscribeDevice().catch(() => undefined);
       }}>
-      <button className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-card text-sm font-bold text-forest ring-[1.5px] ring-line hover:bg-mist lg:w-48">
+      <button className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-card text-sm font-bold text-forest ring-[1.5px] ring-line hover:bg-mist">
         <LogOut className="size-4" /> Sign out
       </button>
     </form>
