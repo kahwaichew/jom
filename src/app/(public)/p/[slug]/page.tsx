@@ -69,7 +69,7 @@ async function PlanPage({ params }: Pick<Props, "params">) {
           </span>
           <BadgeRow badges={creatorBadges(stats)} />
           {mine && (
-            <Link href="/me/travels" className="text-xs font-bold text-forest underline underline-offset-2">
+            <Link href="/me" className="text-xs font-bold text-forest underline underline-offset-2">
               This is yours: see your badges
             </Link>
           )}

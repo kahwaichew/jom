@@ -29,13 +29,13 @@ export default function Landing({ searchParams }: PageProps<"/">) {
             <Panel searchParams={searchParams} />
           </Suspense>
         </div>
-        <section aria-label="Features" className="w-full text-forest lg:self-start lg:[grid-area:features]">
-          <ul className="grid gap-1.5 text-sm sm:gap-2 lg:grid-cols-3 lg:gap-3">
+        {/* Phones skip the features, so sign-in is all there is. */}
+        <section aria-label="Features" className="hidden w-full text-forest sm:block lg:self-start lg:[grid-area:features]">
+          <ul className="grid gap-2 text-sm lg:grid-cols-3 lg:gap-3">
             {FEATURES.map((f) => (
-              <li key={f.title} className="text-center sm:rounded-2xl sm:bg-white/45 sm:px-4 sm:py-3 sm:text-left lg:p-4">
-                <span className="font-extrabold lg:block lg:text-base">{f.title}<span className="hidden sm:inline">.</span></span>{" "}
-                {/* Phones show the title only, to save space. */}
-                <span className="hidden text-forest/80 sm:inline lg:mt-1 lg:block">{f.body}</span>
+              <li key={f.title} className="rounded-2xl bg-white/45 px-4 py-3 lg:p-4">
+                <span className="font-extrabold lg:block lg:text-base">{f.title}.</span>{" "}
+                <span className="text-forest/80 lg:mt-1 lg:block">{f.body}</span>
               </li>
             ))}
           </ul>

@@ -3,11 +3,16 @@ import Link from "next/link";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { BackButton } from "@/components/ui/BackButton";
 
+/** The small heading above each block on Me. */
+export function GroupTitle({ children }: { children: ReactNode }) {
+  return <h2 className="px-1 text-xs font-bold text-mute">{children}</h2>;
+}
+
 /** A titled card of rows on Me. */
 export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className="px-1 text-xs font-bold text-mute">{title}</h2>
+      <GroupTitle>{title}</GroupTitle>
       <div className="mt-2 divide-y divide-line overflow-hidden rounded-[18px] bg-card shadow-[0_0_0_1px_var(--color-line)]">{children}</div>
     </section>
   );
