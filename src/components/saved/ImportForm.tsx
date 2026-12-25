@@ -69,7 +69,7 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
         <div>
           <span className="text-sm font-bold">Screenshots</span>
           <p className="mt-0.5 text-xs text-mute">
-            Use these for videos, or if Jom can&apos;t read everything from the link.
+            Use this when you lost the link
           </p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             {files.map((f, i) => (
