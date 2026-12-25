@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { type CityPool, CityPhoto, needsBuild, PoolStatus, Spot } from "./types";
+import { type CityPool, needsBuild, PoolStatus, Spot } from "./types";
 
 /**
  * Storage port for city pools. One row per city, shared by every user, so
@@ -31,7 +31,6 @@ export async function claimBuild(
     country,
     status: "building",
     spots: existing?.spots ?? [],
-    photo: existing?.photo ?? null,
     updatedAt: now.toISOString(),
   });
   return true;
@@ -62,18 +61,16 @@ export function memoryCityPoolStore(): CityPoolStore {
   return g.__jomPools;
 }
 
-type Row = { city_key: string; city: string; country: string; status: string; spots: unknown; photo: unknown; updated_at: string };
+type Row = { city_key: string; city: string; country: string; status: string; spots: unknown; updated_at: string };
 
 function fromRow(r: Row): CityPool {
   const spots = Spot.array().safeParse(r.spots);
-  const photo = CityPhoto.safeParse(r.photo);
   return {
     cityKey: r.city_key,
     city: r.city,
     country: r.country,
     status: PoolStatus.catch("failed").parse(r.status),
     spots: spots.success ? spots.data : [],
-    photo: photo.success ? photo.data : null,
     updatedAt: r.updated_at,
   };
 }
@@ -103,7 +100,6 @@ export class SupabaseCityPoolStore implements CityPoolStore {
       country: p.country,
       status: p.status,
       spots: p.spots,
-      photo: p.photo,
       updated_at: p.updatedAt,
     });
     if (error) throw new Error(`Could not save city pool: ${error.message}`);

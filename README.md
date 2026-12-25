@@ -103,7 +103,7 @@ Receipt scanning uses `ANTHROPIC_API_KEY` and is open to [test accounts](#test-a
 
 ## PDF travel guide
 
-Run `20261228000000_trip_guides.sql` in the SQL Editor. Writing uses `ANTHROPIC_API_KEY` (`JOM_GUIDE_MODEL`, Haiku 5.5 by default); to try it without a key, set `JOM_DEMO_GUIDE=1`. Photos come from Wikimedia, which needs no key but counts requests per server address, and Vercel shares those between apps. If guides keep saying the photo library was busy, create a free personal API token at [api.wikimedia.org](https://api.wikimedia.org) and set it as `WIKIMEDIA_ACCESS_TOKEN`. See [ADR 0030](docs/adr/0030-pdf-travel-guide.md).
+Run `20261228000000_trip_guides.sql` in the SQL Editor. Writing uses `ANTHROPIC_API_KEY` (`JOM_GUIDE_MODEL`, Haiku 5.5 by default); to try it without a key, set `JOM_DEMO_GUIDE=1`. Photos come from Wikimedia, which needs no key but counts requests per server address, and Vercel shares those between apps. Covers on Trips, Explore and shared plans use the same photos ([ADR 0033](docs/adr/0033-plan-covers-from-wikimedia.md)). If guides keep saying the photo library was busy, or most covers are drawn skylines, create a free personal API token at [api.wikimedia.org](https://api.wikimedia.org) and set it as `WIKIMEDIA_ACCESS_TOKEN`. See [ADR 0030](docs/adr/0030-pdf-travel-guide.md).
 
 ## Public plans
 

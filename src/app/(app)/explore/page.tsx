@@ -3,12 +3,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ExploreSearch } from "@/components/public/ExploreSearch";
 import { Heart, Luggage } from "lucide-react";
-import { CityPhoto } from "@/components/trip/CityPhoto";
+import { CoverCredits, PlanCover } from "@/components/trip/PlanCover";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { MAX_SHOWN, readQuery } from "@/lib/public/explore-query";
 import type { PublicPlanCard } from "@/lib/public/types";
-import { cityPhotos } from "@/lib/spots/load";
+import { loadCovers } from "@/lib/covers/load";
+import { publicCover } from "@/lib/covers/plans";
 import { currentUserId } from "@/lib/session/user";
 import { publicPlanStore } from "@/lib/store";
 
@@ -19,7 +20,7 @@ type Props = PageProps<"/explore">;
 export default function ExplorePage({ searchParams }: Props) {
   return (
     <>
-      <PageHeader title="Explore" eyebrow="Plans from other travellers, yours to copy and change" />
+      <PageHeader title="Explore" />
       <Suspense fallback={<CardSkeleton className="mt-6" />}>
         <Plans searchParams={searchParams} />
       </Suspense>
@@ -31,9 +32,11 @@ async function Plans({ searchParams }: Pick<Props, "searchParams">) {
   const query = readQuery(await searchParams);
   await currentUserId();
   // One more than shown, to know whether there are more.
-  const found = await (await publicPlanStore()).explore({ ...query, limit: query.limit + 1 });
+  const store = await publicPlanStore();
+  const found = await store.explore({ ...query, limit: query.limit + 1 });
   const plans = found.slice(0, query.limit);
-  const photos = await cityPhotos(plans);
+  // The cards don't wait for their covers.
+  const covers = loadCovers(store.plansOf(plans.map((p) => p.id)).then((all) => plans.flatMap(({ id }) => (all.has(id) ? [publicCover(id, all.get(id)!)] : []))));
   const filtered = Boolean(query.q || query.length || query.focus);
   return (
     <ExploreSearch query={query} more={found.length > query.limit && query.limit < MAX_SHOWN}>
@@ -48,22 +51,25 @@ async function Plans({ searchParams }: Pick<Props, "searchParams">) {
           </Link>
         </section>
       ) : (
+        <>
         <ul className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {plans.map((p) => (
-            <PlanCard key={p.id} plan={p} photo={photos.get(p)} />
+            <PlanCard key={p.id} plan={p} covers={covers} />
           ))}
         </ul>
+        <CoverCredits covers={covers} className="mt-6" />
+        </>
       )}
     </ExploreSearch>
   );
 }
 
-function PlanCard({ plan: p, photo }: { plan: PublicPlanCard; photo: React.ComponentProps<typeof CityPhoto>["photo"] }) {
+function PlanCard({ plan: p, covers }: { plan: PublicPlanCard; covers: ReturnType<typeof loadCovers> }) {
   return (
     <li>
       <Link href={`/p/${p.slug}`} className="flex h-full flex-col overflow-hidden rounded-[18px] bg-card shadow-[0_0_0_1px_var(--color-line)]">
         <div className="relative">
-          <CityPhoto city={p.city} photo={photo} className="h-32 w-full" />
+          <PlanCover id={p.id} covers={covers} sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw" className="h-36 w-full" />
           {p.featured && <span className="absolute left-3 top-3 rounded-full bg-lime px-2.5 py-1 text-xs font-bold text-forest">Jom pick</span>}
         </div>
         <div className="flex flex-1 flex-col p-4">

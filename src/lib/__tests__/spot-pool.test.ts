@@ -81,7 +81,7 @@ describe("spot pool", () => {
 
 describe("pool store and job", () => {
   const pool = (over: Partial<CityPool> = {}): CityPool => ({
-    cityKey: "MY:kuala lumpur", city: "Kuala Lumpur", country: "MY", status: "ready", spots: [], photo: null, updatedAt: new Date().toISOString(), ...over,
+    cityKey: "MY:kuala lumpur", city: "Kuala Lumpur", country: "MY", status: "ready", spots: [], updatedAt: new Date().toISOString(), ...over,
   });
 
   it("keys cities the same however they are typed", () => {
@@ -124,7 +124,6 @@ describe("pool store and job", () => {
     expect(saved?.status).toBe("ready");
     expect(saved?.spots.length).toBeGreaterThan(3);
     expect(saved?.spots.every((x) => x.source === "curated" && x.place.category !== "food")).toBe(true);
-    expect(saved?.photo).toBeNull();
   });
 });
 
@@ -144,15 +143,5 @@ describe("Google lookups", () => {
     expect(await g.findPlace("Jetty", "Kota Kinabalu", "MY")).toBeNull();
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect((init.headers as Record<string, string>)["X-Goog-FieldMask"]).toContain("regularOpeningHours.weekdayDescriptions");
-  });
-
-  it("gets a city photo with its photographer", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ places: [{ photos: [{ name: "places/x/photos/y", authorAttributions: [{ displayName: "Ana", uri: "https://maps.google.com/ana" }] }] }] })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ photoUri: "https://lh3.googleusercontent.com/p/abc" })));
-    vi.stubGlobal("fetch", fetchMock);
-    const photo = await new GoogleProvider("k").cityPhoto("Kuala Lumpur", "MY");
-    expect(photo).toEqual({ uri: "https://lh3.googleusercontent.com/p/abc", author: "Ana", authorUri: "https://maps.google.com/ana" });
-    expect((fetchMock.mock.calls[1] as [string])[0]).toContain("places/x/photos/y/media?maxWidthPx=1200&skipHttpRedirect=true");
   });
 });

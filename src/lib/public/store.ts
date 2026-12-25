@@ -25,6 +25,8 @@ export interface PublicPlanStore {
   ready(): Promise<boolean>;
   explore(query: ExploreQuery): Promise<PublicPlanCard[]>;
   bySlug(slug: string): Promise<PublicPlanPage | null>;
+  /** The plans themselves by id, for the covers on Explore. */
+  plansOf(ids: string[]): Promise<Map<string, PublicPlan>>;
   /** The public copy of a trip. Owner only. */
   byTrip(tripId: string): Promise<PublicPlanPage | null>;
   /** Publishes a trip, or replaces its public copy and keeps the link, likes and comments. Returns the slug. */
@@ -93,6 +95,9 @@ export class MemoryPublicPlanStore implements PublicPlanStore {
       .map((r) => this.page(r))
       .sort((a, b) => (sort === "popular" ? Number(b.featured) - Number(a.featured) || b.likes - a.likes : 0) || b.publishedAt.localeCompare(a.publishedAt))
       .slice(0, limit);
+  }
+  async plansOf(ids: string[]) {
+    return new Map((await this.live()).filter((r) => !r.hidden && ids.includes(r.id)).map((r) => [r.id, structuredClone(r.plan)]));
   }
   async bySlug(slug: string) {
     const r = (await this.live()).find((x) => x.slug === slug);
@@ -247,6 +252,18 @@ export class SupabasePublicPlanStore implements PublicPlanStore {
     if (notSetUp(error)) return [];
     check(error, "load public plans");
     return (data ?? []).map(toCard);
+  }
+
+  async plansOf(ids: string[]) {
+    const out = new Map<string, PublicPlan>();
+    if (!ids.length) return out;
+    const { data, error } = await this.db.from("public_plans").select("id, plan").in("id", ids).eq("hidden", false).returns<{ id: string; plan: unknown }[]>();
+    check(error, "load plan covers");
+    for (const r of data ?? []) {
+      const plan = PublicPlan.safeParse(r.plan);
+      if (plan.success) out.set(r.id, plan.data);
+    }
+    return out;
   }
 
   private async one(column: "slug" | "trip_id", value: string) {

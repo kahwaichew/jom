@@ -72,7 +72,7 @@ export default function PrivacyPage() {
           <strong>Google Maps, Amap and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
         </li>
         <li>
-          <strong>Wikipedia and Wikimedia Commons</strong> supply photos for the PDF guide. They receive the names and locations of places in it, not who you are.
+          <strong>Wikipedia and Wikimedia Commons</strong> supply photos for plan covers and the PDF guide. Jom&apos;s server sends them the names and locations of places in the plan, not who you are. Your browser loads cover photos from them directly, so they see your IP address.
         </li>
         <li>
           <strong>Resend</strong> sends sign-in emails.

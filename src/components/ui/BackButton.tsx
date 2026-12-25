@@ -9,7 +9,7 @@ import { ChevronLeft } from "lucide-react";
  * scroll. Opened from a link elsewhere, it goes to `fallback` instead of
  * leaving Jom: the Navigation API only counts this site's own pages.
  */
-export function BackButton({ fallback, label }: { fallback: string; label: string }) {
+export function BackButton({ fallback }: { fallback: string }) {
   const router = useRouter();
   return (
     <Link
@@ -20,9 +20,10 @@ export function BackButton({ fallback, label }: { fallback: string; label: strin
         e.preventDefault();
         router.back();
       }}
-      className="inline-flex h-10 items-center gap-1 rounded-full bg-card pl-2 pr-4 text-sm font-bold text-forest shadow-[0_0_0_1px_var(--color-line)]"
+      aria-label="Back"
+      className="grid size-10 shrink-0 place-items-center rounded-full bg-card shadow-[0_0_0_1px_var(--color-line)]"
     >
-      <ChevronLeft className="size-5" /> {label}
+      <ChevronLeft className="size-5" />
     </Link>
   );
 }

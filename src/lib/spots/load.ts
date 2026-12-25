@@ -1,48 +1,24 @@
 import "server-only";
 import { enqueue } from "@/lib/jobs/queue";
+import { reportError } from "@/lib/observability/report";
 import { cityPoolStore } from "@/lib/store";
 import { getSpotSuggester } from "./suggester";
-import { type CityPhoto, type CityPool, cityKey, needsBuild } from "./types";
-import { reportError } from "@/lib/observability/report";
-
-type CityRef = { city: string; country: string };
+import { cityKey, needsBuild } from "./types";
 
 /**
- * Loads the pools for some cities and queues a build for any that are missing
- * or stale, so older trips get their photo and spot list too. Never throws:
- * a page without pools still works, with drawn covers.
+ * Queues a build for cities whose spot pool is missing or stale, so the next
+ * plan there starts sooner. Never throws.
  * Call only for trips the viewer owns (pools are read with the secret key).
  */
-export async function loadCityPools(cities: CityRef[]): Promise<{ get(ref: CityRef): CityPool | undefined }> {
-  const keys = [...new Set(cities.map((c) => cityKey(c.city, c.country)))];
-  let pools = new Map<string, CityPool>();
+export async function refreshCityPools(cities: { city: string; country: string }[]): Promise<void> {
+  const wanted = new Map(cities.map(({ city, country }) => [cityKey(city, country), { city, country }]));
   try {
-    pools = await cityPoolStore().getMany(keys);
+    const pools = await cityPoolStore().getMany([...wanted.keys()]);
+    const now = Date.now();
+    const aiAvailable = Boolean(getSpotSuggester());
+    for (const [key, ref] of wanted) if (needsBuild(pools.get(key) ?? null, now, { aiAvailable })) await enqueue("build-city-pool", ref);
   } catch (e) {
-    console.error("[pools] load failed", e);
+    console.error("[pools] refresh failed", e);
     reportError(e, { area: "load-pools" });
-    return { get: () => undefined };
   }
-  const now = Date.now();
-  const aiAvailable = Boolean(getSpotSuggester());
-  const queued = new Set<string>();
-  for (const c of cities) {
-    const key = cityKey(c.city, c.country);
-    if (!queued.has(key) && needsBuild(pools.get(key) ?? null, now, { aiAvailable })) {
-      queued.add(key);
-      await enqueue("build-city-pool", { city: c.city, country: c.country });
-    }
-  }
-  return { get: (ref) => pools.get(cityKey(ref.city, ref.country)) };
-}
-
-/** City photos for public pages. Only reads what is already there: a visitor never starts a paid pool build. */
-export async function cityPhotos(cities: CityRef[]): Promise<{ get(ref: CityRef): CityPhoto | null }> {
-  const pools = await cityPoolStore()
-    .getMany([...new Set(cities.map((c) => cityKey(c.city, c.country)))])
-    .catch((e: unknown) => {
-      console.error("[pools] photos not loaded", e);
-      return new Map<string, CityPool>();
-    });
-  return { get: (ref) => pools.get(cityKey(ref.city, ref.country))?.photo ?? null };
 }

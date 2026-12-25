@@ -102,6 +102,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-116 | Comment on someone's plan, then delete it. Report a plan. | The comment shows your Jom name. Only you or the plan's owner can delete it. The report says thank you. | should |
 | UAT-117 | Tap Stop sharing. | The link stops working and the plan leaves Explore. The trip and other people's copies stay. | must |
 | UAT-118 | Open Me after a planned trip is over. | A stamp for each country, and badge progress that matches the plan. | should |
+| UAT-119 | Look at Explore and Trips with two or more plans for the same city. | Each has its own cover, a photo of one of its sights or a drawn skyline, with nothing printed on it. Photo credits are at the end of the page. | should |
 
 ## AI edits
 | ID | Goal given to the tester | Acceptance criteria | Priority |
