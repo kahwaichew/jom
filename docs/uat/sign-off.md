@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Release | Jom phase 1 launch |
+| Release | Jom public launch (phases 1 to 5) |
 | Build | `main` @ `<git SHA>` |
 | Rounds run | [Round 1](round-1.md), [Round 2](round-2.md) |
 | Must cases passed (≥ 80% of testers) | __ of __ |
