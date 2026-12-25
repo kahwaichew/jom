@@ -69,7 +69,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-87 | Have a member with expenses leave the trip. | Their expenses stay, marked "(left)", and balances don't change. | should |
 | UAT-88 | Turn on airplane mode, open Budget on a trip you've opened before, then try to add an expense. | The bill still shows. Saving says you seem to be offline and nothing was saved. | should |
 | UAT-89 | Add an expense someone else paid, split by percentage, leaving one person out. | "Paid by" and "split" read as one line. Save stays off until the percentages make 100%. | must |
-| UAT-90 | Each member taps I'm ready after adding what they paid. | Before the last one: only "So far you owe". After: the final amounts, with as few payments as possible. | must |
+| UAT-90 | Each member taps I'm ready after adding what they paid. On a phone, tap "Ready to settle?" to see who is still adding. | Before the last one: only "So far you owe". After: the final amounts, with as few payments as possible. | must |
 | UAT-91 | After tapping ready, add one more expense. | Your ready is taken back, and the final amounts wait for you again. | must |
 | UAT-92 | (Owner) Mark a member ready who has stopped answering. | They show as ready. Other members can't do this for them. | should |
 | UAT-93 | (Test account) Scan a real restaurant receipt and tick who had what. | It asks where you're travelling from only when the trip has no flight. The cost (1 AI edit) shows first. Items, service and total match the paper, or it says they don't. Each share is right. | must |

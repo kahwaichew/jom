@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, BedDouble, Bus, Check, Clock, Plus, Receipt, Settings2, ShoppingBag, Ticket, Utensils } from "lucide-react";
+import { ArrowLeftRight, BedDouble, Bus, Check, ChevronDown, Clock, Plus, Receipt, Settings2, ShoppingBag, Ticket, Utensils } from "lucide-react";
 import { setReady } from "@/app/bill-actions";
 import { Spinner } from "@/components/ui/Spinner";
 import { inBase, notReady, summarise, type Transfer } from "@/lib/bills/balances";
@@ -244,6 +244,8 @@ function ReadyCard({
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Phones start with one row, so the expenses stay in view. Wide screens always show it all.
+  const [open, setOpen] = useState(false);
   const mine = members.find((p) => p.id === me);
   const ready = members.filter((p) => p.ready).length;
   const all = ready === members.length;
@@ -254,58 +256,78 @@ function ReadyCard({
       if (r.ok) onSaved();
       else setError(r.error);
     });
+  const title = all ? "Everyone's ready" : "Ready to settle?";
+  const count = (
+    <span className="shrink-0 rounded-full bg-lime-soft px-2 py-0.5 text-xs font-bold text-lime-text">
+      {ready} of {members.length}
+    </span>
+  );
   return (
-    <section className="rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
-      <h2 className="flex items-center justify-between gap-2 text-sm font-extrabold">
-        {all ? "Everyone's ready" : "Ready to settle up?"}
-        <span className="rounded-full bg-lime-soft px-2 py-0.5 text-xs font-bold text-lime-text">
-          {ready} of {members.length}
-        </span>
-      </h2>
-      <p className="mt-1 text-xs text-mute">
-        {!all
-          ? "Tap ready once you've added everything you paid. When everyone is ready, Jom works out who pays whom, with the fewest payments."
-          : payments === 0
-            ? "Everything is settled."
-            : `${payments} ${payments === 1 ? "payment settles" : "payments settle"} the whole trip. Tap Settled once the money is handed over.`}
-      </p>
-      {!all && (
-        <ul className="mt-2 divide-y divide-line">
-          {members.map((p) => (
-            <li key={p.id} className="flex min-h-11 items-center gap-2 py-1 text-sm font-semibold">
-              {p.ready ? <Check className="size-4 shrink-0 text-lime-text" aria-hidden="true" /> : <Clock className="size-4 shrink-0 text-mute" aria-hidden="true" />}
-              <span className="min-w-0 flex-1 truncate">{nameOf(p.id)}</span>
-              <span className="text-xs font-medium text-mute">{p.ready ? "Ready" : "Still adding"}</span>
-              {owner && p.id !== me && !p.ready && (
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => set(p.id, true)}
-                  aria-label={`Mark ${nameOf(p.id)} ready`}
-                  className="h-8 shrink-0 rounded-[10px] px-2.5 text-xs font-bold text-forest ring-[1.5px] ring-line disabled:opacity-50"
-                >
-                  Mark ready
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+    <section className="rounded-[18px] bg-card px-4 py-2 shadow-[0_0_0_1px_var(--color-line)] lg:py-4">
+      <div className="flex items-center gap-2">
+        <h2 className="min-w-0 flex-1 text-sm font-extrabold">
+          <button type="button" aria-expanded={open} aria-controls="ready-details" onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-2 text-left lg:hidden">
+            {title}
+            {count}
+            <ChevronDown className={`size-4 shrink-0 text-mute transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+          </button>
+          <span className="hidden items-center justify-between gap-2 lg:flex">
+            {title}
+            {count}
+          </span>
+        </h2>
+        {mine && !mine.ready && (
+          <button type="button" disabled={pending} onClick={() => set(mine.id, true)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-lime px-3 text-xs font-extrabold text-forest disabled:opacity-50 lg:hidden">
+            {pending && <Spinner className="size-3.5" />} I&apos;m ready
+          </button>
+        )}
+      </div>
       {error && (
-        <p role="alert" className="mt-2 text-xs font-semibold text-coral-text">
+        <p role="alert" className="mt-1 text-xs font-semibold text-coral-text">
           {error}
         </p>
       )}
-      {mine &&
-        (mine.ready ? (
-          <button type="button" disabled={pending} onClick={() => set(mine.id, false)} className="mt-2 text-xs font-bold text-forest underline-offset-2 hover:underline disabled:opacity-50">
-            I have more to add
-          </button>
-        ) : (
-          <button type="button" disabled={pending} onClick={() => set(mine.id, true)} className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-lime text-sm font-extrabold text-forest disabled:opacity-50">
-            {pending ? <Spinner className="size-4" /> : <Check className="size-4" />} I&apos;m ready
-          </button>
-        ))}
+      <div id="ready-details" className={`pb-2 lg:block lg:pb-0 ${open ? "" : "hidden"}`}>
+        <p className="mt-1 text-xs text-mute">
+          {!all
+            ? "Tap ready once you've added everything you paid. When everyone is ready, Jom works out who pays whom, with the fewest payments."
+            : payments === 0
+              ? "Everything is settled."
+              : `${payments} ${payments === 1 ? "payment settles" : "payments settle"} the whole trip. Tap Settled once the money is handed over.`}
+        </p>
+        {!all && (
+          <ul className="mt-2 divide-y divide-line">
+            {members.map((p) => (
+              <li key={p.id} className="flex min-h-11 items-center gap-2 py-1 text-sm font-semibold">
+                {p.ready ? <Check className="size-4 shrink-0 text-lime-text" aria-hidden="true" /> : <Clock className="size-4 shrink-0 text-mute" aria-hidden="true" />}
+                <span className="min-w-0 flex-1 truncate">{nameOf(p.id)}</span>
+                <span className="text-xs font-medium text-mute">{p.ready ? "Ready" : "Still adding"}</span>
+                {owner && p.id !== me && !p.ready && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => set(p.id, true)}
+                    aria-label={`Mark ${nameOf(p.id)} ready`}
+                    className="h-8 shrink-0 rounded-[10px] px-2.5 text-xs font-bold text-forest ring-[1.5px] ring-line disabled:opacity-50"
+                  >
+                    Mark ready
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {mine &&
+          (mine.ready ? (
+            <button type="button" disabled={pending} onClick={() => set(mine.id, false)} className="mt-2 text-xs font-bold text-forest underline-offset-2 hover:underline disabled:opacity-50">
+              I have more to add
+            </button>
+          ) : (
+            <button type="button" disabled={pending} onClick={() => set(mine.id, true)} className="mt-3 hidden h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-lime text-sm font-extrabold text-forest disabled:opacity-50 lg:inline-flex">
+              {pending ? <Spinner className="size-4" /> : <Check className="size-4" />} I&apos;m ready
+            </button>
+          ))}
+      </div>
     </section>
   );
 }
