@@ -34,10 +34,10 @@ export default function MePage() {
           </SettingsGroup>
         </div>
         <div className="grid min-w-0 content-start gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <InstallCard />
           <Suspense fallback={<CardSkeleton media={false} />}>
             <MyTravels />
           </Suspense>
-          <InstallCard />
         </div>
         <div className="grid content-start gap-6 lg:col-start-2">
           <SettingsGroup title="Privacy and legal">
