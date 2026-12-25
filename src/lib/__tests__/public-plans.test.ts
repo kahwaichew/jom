@@ -6,6 +6,7 @@ import { creatorBadges, finishedTrips, stamps, travelBadges } from "@/lib/badges
 import { isPublicPath } from "@/lib/auth/next-path";
 import { Trip } from "@/lib/domain/schemas";
 import { countPlaces, looksPersonal, planFromPublic, preferencesFromPublic, toPublicPlan } from "@/lib/public/convert";
+import { exploreHref, readQuery } from "@/lib/public/explore-query";
 import { MemoryPublicPlanStore } from "@/lib/public/store";
 import { PublicPlan } from "@/lib/public/types";
 import { daNang } from "./guide-fixture";
@@ -204,5 +205,14 @@ describe("the public address", () => {
   it("opens only the plan page itself", () => {
     expect(isPublicPath("/p/abc-DEF_1")).toBe(true);
     for (const p of ["/p", "/p/", "/p/a/b", "/p/../trips", "/explore", "/trips/x/share"]) expect(isPublicPath(p)).toBe(false);
+  });
+});
+
+describe("the Explore address", () => {
+  it("round-trips a search and ignores anything unknown", () => {
+    const query = { q: "da nang", length: "short", focus: "food", sort: "new", limit: 48 } as const;
+    expect(readQuery(Object.fromEntries(new URL(exploreHref(query), "https://jom.global").searchParams))).toEqual(query);
+    expect(exploreHref(readQuery({ length: "toString", focus: "x", sort: "y", show: "9e9" }))).toBe("/explore?show=240");
+    expect(exploreHref(readQuery({}))).toBe("/explore");
   });
 });

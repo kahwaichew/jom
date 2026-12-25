@@ -35,8 +35,11 @@ export default function LiveMap({
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const pins = useRef<Pin[]>([]);
-  const [ready, setReady] = useState(false);
-  const geo = useMemo(() => planGeo(plan), [plan]);
+  /** The map whose style has loaded. Not a yes or no: for one render after the plan changes, the old answer would be used on the new map. */
+  const [ready, setReady] = useState<maplibregl.Map | null>(null);
+  // Rebuilt only when what it draws changes, not for a new tip or a kept stop.
+  const drawn = JSON.stringify(planGeo(plan));
+  const geo = useMemo(() => JSON.parse(drawn) as PlanGeo, [drawn]);
   const failRef = useRef(onFail);
   useEffect(() => {
     failRef.current = onFail;
@@ -87,13 +90,13 @@ export default function LiveMap({
       m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       addRoutes(m, geo);
       pins.current = addPins(m, geo);
-      setReady(true);
+      setReady(m);
     });
     return () => {
       window.clearTimeout(timer);
       pins.current = [];
       map.current = null;
-      setReady(false);
+      setReady(null);
       m.remove();
     };
   }, [geo, cooperative]);
@@ -101,7 +104,7 @@ export default function LiveMap({
   // Highlight and frame the selected day.
   useEffect(() => {
     const m = map.current;
-    if (!m || !ready) return;
+    if (!m || ready !== m) return;
     for (const { day } of geo.lines) {
       const on = selectedDay === "all" || selectedDay === day;
       m.setPaintProperty(`day-${day}`, "line-opacity", on ? 0.95 : 0.25);

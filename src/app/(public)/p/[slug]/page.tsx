@@ -7,6 +7,7 @@ import { Comments } from "@/components/public/Comments";
 import { CountView, PlanActions, ReportButton } from "@/components/public/PlanActions";
 import { PublicPlanView } from "@/components/public/PublicPlanView";
 import { CityPhoto } from "@/components/trip/CityPhoto";
+import { BackButton } from "@/components/ui/BackButton";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { creatorBadges } from "@/lib/badges/badges";
 import { loadPublicPlan } from "@/lib/public/load";
@@ -49,6 +50,11 @@ async function PlanPage({ params }: Pick<Props, "params">) {
   return (
     <main>
       <CountView slug={slug} />
+      {viewerId && (
+        <div className="mb-4">
+          <BackButton fallback="/explore" label="Back" />
+        </div>
+      )}
       <CityPhoto city={plan.city} photo={photos.get(plan)} className="h-40 w-full rounded-[18px] md:h-56" />
       <div className="mt-4">
         <h1 className="text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">{plan.title}</h1>

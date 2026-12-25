@@ -124,6 +124,10 @@ update public.public_plans set hidden = true where slug = '<code>';
 delete from public.plan_comments where id = '<comment_id>';
 ```
 
+## Server region
+
+`vercel.json` runs Jom's server in Singapore (`sin1`), beside the Supabase database. Vercel's default is Washington, D.C., which adds a trip across the world to every database query. If the database moves, change the region with it.
+
 ## Phone notifications (optional)
 
 Group trips can send a notification for a new poll, and when someone @mentions you in a trip's chat. It's standard web push with free VAPID keys, no paid service. Off until both keys are set. See [ADR 0027](docs/adr/0027-web-push-notifications.md).

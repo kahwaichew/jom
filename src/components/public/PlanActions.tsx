@@ -32,10 +32,12 @@ export function PlanActions({ slug, title, likes, liked, mine }: { slug: string;
           type="button"
           onClick={toggle}
           disabled={mine || pending}
-          aria-pressed={shown.liked}
-          aria-label={`Like, ${shown.likes} so far`}
-          title={mine ? "Likes come from other travellers" : undefined}
-          className={`inline-flex h-11 items-center gap-2 rounded-[14px] px-4 text-sm font-bold ring-1 ${shown.liked ? "bg-coral-soft text-coral-text ring-coral" : "bg-card text-forest ring-line"}`}
+          aria-pressed={mine ? undefined : shown.liked}
+          aria-label={mine ? `${shown.likes} likes. You can't like your own plan` : `Like, ${shown.likes} so far`}
+          title={mine ? "You can't like your own plan" : undefined}
+          className={`inline-flex h-11 items-center gap-2 rounded-[14px] px-4 text-sm font-bold ${
+            mine ? "bg-line/60 text-mute" : shown.liked ? "bg-coral-soft text-coral-text ring-1 ring-coral" : "bg-card text-forest ring-1 ring-line"
+          }`}
         >
           <Heart className={`size-4 ${shown.liked ? "fill-coral text-coral" : ""}`} /> {shown.likes}
         </button>
