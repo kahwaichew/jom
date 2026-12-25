@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { linkIn, openableUrl, openPost, readPostPage } from "@/lib/saved/open-post";
+import {
+  getPostOpener,
+  linkIn,
+  openableUrl,
+  openPost,
+  openPostInBrowser,
+  readPostPage,
+} from "@/lib/saved/open-post";
 
 const ID = "0123456789abcdef01234567";
 const POST = `https://www.rednote.com/discovery/item/${ID}?xsec_token=abc`;
 const caption = '1 Senso-ji "early"\n2 Tokyo Tower: undefined hours';
 const page = (id = ID, desc = caption) =>
-  `<html><script>window.__INITIAL_STATE__={"user":undefined,"note":{"noteDetailMap":{"${id}":{"note":{"title":"One day","desc":${JSON.stringify(desc)},"x":undefined}}}}}</script></html>`;
+  `<html><script>window.__INITIAL_STATE__={"user":undefined,"ids":new Set([]),"note":{"noteDetailMap":{"${id}":{"note":{"title":"One day","desc":${JSON.stringify(desc)},"x":undefined}}}}}</script></html>`;
 const html = (body: string) =>
   new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
 const redirect = (location: string) =>
@@ -96,5 +103,76 @@ describe("opening a post", () => {
     expect(readPostPage(meta, new URL("https://www.instagram.com/p/C1/"))?.caption).toBe(
       'Best "ramen" 🍜 at Ichiran, 5 > 4',
     );
+  });
+});
+
+describe("opening a RedNote post in the browser", () => {
+  const keys = { accountId: "acc", token: "secret" };
+  const answer = (result: string, finalUrl = POST, status = 200) =>
+    Response.json({ success: true, result, meta: { status, finalUrl } });
+  function cloudflare(...answers: Response[]) {
+    const bodies: Record<string, unknown>[] = [];
+    const urls: string[] = [];
+    const fetcher = (async (url: string, init: RequestInit) => {
+      urls.push(url);
+      bodies.push(JSON.parse(String(init.body)));
+      return answers.shift()!;
+    }) as unknown as typeof fetch;
+    return { bodies, urls, fetcher };
+  }
+
+  it("reads the caption, without dressing up the browser", async () => {
+    const cf = cloudflare(answer(page()));
+    expect(await openPostInBrowser("http://xhslink.com/a/x", keys, cf.fetcher)).toEqual({
+      ok: true,
+      post: { title: "One day", caption },
+    });
+    expect(cf.urls[0]).toContain("/accounts/acc/browser-run/content");
+    expect(cf.bodies[0].url).toBe("http://xhslink.com/a/x");
+    for (const k of ["userAgent", "cookies", "setExtraHTTPHeaders", "authenticate"])
+      expect(cf.bodies[0]).not.toHaveProperty(k);
+  });
+
+  it("never sends other sites to the browser", async () => {
+    const cf = cloudflare();
+    expect((await openPostInBrowser("http://localhost/", keys, cf.fetcher)).ok).toBe(false);
+    expect(cf.urls).toHaveLength(0);
+  });
+
+  it("does not try again when RedNote says no", async () => {
+    for (const no of [
+      answer("<html>Sign in</html>", "https://www.rednote.com/login"),
+      answer(page(), "https://elsewhere.test/"),
+      answer("no", POST, 403),
+      new Response("{}", { status: 422 }),
+      new Response("not json"),
+    ]) {
+      const cf = cloudflare(no);
+      const res = await openPostInBrowser(POST, keys, cf.fetcher);
+      expect(res.ok).toBe(false);
+      expect(cf.urls).toHaveLength(1);
+    }
+  });
+
+  it("waits out Cloudflare's short limit once, and says when the day's allowance is gone", async () => {
+    const limited = (after: string) =>
+      new Response("{}", { status: 429, headers: { "retry-after": after } });
+    const waits: number[] = [];
+    const wait = async (ms: number) => waits.push(ms);
+    const short = cloudflare(limited("8"), answer(page()));
+    expect((await openPostInBrowser(POST, keys, short.fetcher, wait)).ok).toBe(true);
+    expect(waits).toEqual([8000]);
+    const day = cloudflare(limited("40000"));
+    expect(await openPostInBrowser(POST, keys, day.fetcher, wait)).toMatchObject({ ok: false, busy: true });
+    expect(waits).toHaveLength(1);
+  });
+
+  it("is used only once both keys are set", () => {
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
+    expect(getPostOpener(env({}))).toBe(openPost);
+    expect(getPostOpener(env({ CLOUDFLARE_ACCOUNT_ID: "a" }))).toBe(openPost);
+    expect(
+      getPostOpener(env({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_BROWSER_TOKEN: "t" })),
+    ).not.toBe(openPost);
   });
 });

@@ -85,6 +85,17 @@ Add keys in Vercel (all environments) and redeploy.
 
 The trip map itself needs no key: it uses MapLibre with free [OpenFreeMap](https://openfreemap.org) tiles, and falls back to a simple schematic map when offline. `NEXT_PUBLIC_MAP_STYLE_URL` can point it at another MapLibre style. See [ADR 0020](docs/adr/0020-tile-map-maplibre-openfreemap.md).
 
+## Opening RedNote links
+
+RedNote shows a plain page load its sign-in page, so Jom opens the one link a traveller pastes in Cloudflare's hosted browser (Browser Run). The Workers Free plan gives 10 browser minutes a day, one page every 10 seconds; past that, Jom asks for screenshots and nothing is charged.
+
+1. Create a free account at [dash.cloudflare.com](https://dash.cloudflare.com). No domain or paid plan is needed.
+2. Copy the **Account ID** into `CLOUDFLARE_ACCOUNT_ID`.
+3. **My Profile > API Tokens > Create Token > Create Custom Token**, with one permission: Account, **Browser Run**, **Edit**. Copy it into `CLOUDFLARE_BROWSER_TOKEN`.
+4. Add both in Vercel (Production and Preview) and redeploy.
+
+See [ADR 0036](docs/adr/0036-cloud-browser-for-rednote.md).
+
 ## Error tracking and analytics (optional)
 
 Both are off until you turn them on, and both are free at Jom's size. See [ADR 0017](docs/adr/0017-error-tracking-and-analytics.md).

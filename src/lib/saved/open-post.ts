@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { findUrl } from "./types";
 
 /** A post's own words, read from its public page. Used for one reading, never stored. */
@@ -5,8 +6,11 @@ export type OpenedPost = { title: string; caption: string };
 
 export type OpenResult =
   | { ok: true; post: OpenedPost }
-  /** `reason` is for the log: it never holds the link or its share token. */
-  | { ok: false; reason: string };
+  /**
+   * `reason` is for the log: it never holds the link or its share token.
+   * `busy`: Jom's own browser allowance is used up, so the post may be fine.
+   */
+  | { ok: false; reason: string; busy?: boolean };
 
 export type PostOpener = (url: string) => Promise<OpenResult>;
 
@@ -118,6 +122,8 @@ const REDNOTE_POST =
   /^\/(?:explore|discovery\/item|search_result|user\/profile\/[^/]+)\/([0-9a-f]{24})\/?$/i;
 const INSTAGRAM_POST = /^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/[\w-]+\/?$/;
 
+const isRedNote = (url: URL) =>
+  /(^|\.)(rednote|xiaohongshu|xhslink)\.com$/i.test(url.hostname);
 const isInstagram = (url: URL) => /(^|\.)instagra(m\.com|\.am)$/i.test(url.hostname);
 
 /** Whether the site showed the post's address or sent Jom elsewhere, such as a sign-in page. */
@@ -147,7 +153,10 @@ function clean(title: string, caption: string): OpenedPost | null {
   };
 }
 
-/** RedNote puts the post in the page as a script value: JSON, except for bare `undefined`. */
+/**
+ * RedNote puts the post in the page as a script value: JSON, except for bare
+ * `undefined` and empty sets and maps such as `new Set([])`.
+ */
 function redNoteState(
   html: string,
   id: string,
@@ -158,8 +167,9 @@ function redNoteState(
   if (!raw) return null;
   try {
     const state = JSON.parse(
-      raw.replace(/"(?:\\.|[^"\\])*"|\bundefined\b/g, (m) =>
-        m === "undefined" ? "null" : m,
+      raw.replace(
+        /"(?:\\.|[^"\\])*"|\bundefined\b|\bnew (?:Set|Map)\([^()"]*\)/g,
+        (m) => (m[0] === '"' ? m : "null"),
       ),
     );
     const note = state?.note?.noteDetailMap?.[id]?.note;
@@ -213,6 +223,85 @@ export function linkIn(field: string): string | undefined {
   return /^\S+$/.test(text) && openableUrl(bare) ? bare : undefined;
 }
 
+const BrowserAnswer = z.object({
+  success: z.literal(true),
+  result: z.string(),
+  meta: z.object({ status: z.number(), finalUrl: z.string() }),
+});
+
+export type BrowserKeys = { accountId: string; token: string };
+/** Cloudflare's free plan starts one page every 10 seconds, so a short wait can be worth it. */
+const MAX_WAIT_S = 11;
+
+/**
+ * Opens the pasted post in Cloudflare's hosted browser (ADR 0036). RedNote shows
+ * a plain page load its sign-in page, but shows a browser the post. Cloudflare
+ * marks the request as coming from its browser and Jom leaves that alone: no
+ * other user agent, no cookies, no sign-in. Only the page itself is loaded,
+ * without scripts or pictures, because the caption is already in it.
+ */
+export async function openPostInBrowser(
+  raw: string,
+  keys: BrowserKeys,
+  fetcher: typeof fetch = fetch,
+  wait: (ms: number) => Promise<unknown> = (ms) =>
+    new Promise((r) => setTimeout(r, ms)),
+): Promise<OpenResult> {
+  if (!openableUrl(raw)) return { ok: false, reason: "site not on the list" };
+  const ask = () =>
+    fetcher(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(keys.accountId)}/browser-run/content?cacheTTL=0`,
+      {
+        method: "POST",
+        cache: "no-store",
+        signal: AbortSignal.timeout(25_000),
+        headers: {
+          Authorization: `Bearer ${keys.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          url: raw,
+          setJavaScriptEnabled: false,
+          allowResourceTypes: ["document"],
+          gotoOptions: { waitUntil: "domcontentloaded", timeout: 15_000 },
+        }),
+      },
+    );
+  try {
+    let res = await ask();
+    if (res.status === 429) {
+      const seconds = Number(res.headers.get("retry-after") ?? NaN);
+      if (seconds >= 0 && seconds <= MAX_WAIT_S) {
+        await res.body?.cancel();
+        await wait(seconds * 1000);
+        res = await ask();
+      }
+    }
+    if (!res.ok) {
+      await res.body?.cancel();
+      return {
+        ok: false,
+        reason: `browser status ${res.status}`,
+        busy: res.status === 429,
+      };
+    }
+    const body = await readCapped(res);
+    if (body === null) return { ok: false, reason: "page too large" };
+    const answer = BrowserAnswer.safeParse(JSON.parse(body));
+    if (!answer.success) return { ok: false, reason: "browser answer not understood" };
+    const { meta, result } = answer.data;
+    if (meta.status >= 400) return { ok: false, reason: `status ${meta.status}` };
+    const url = openableUrl(meta.finalUrl);
+    if (!url) return { ok: false, reason: "redirected off the list" };
+    const post = readPostPage(result, url);
+    return post
+      ? { ok: true, post }
+      : { ok: false, reason: `no caption in the browser (${pageKind(url)})` };
+  } catch (e) {
+    return { ok: false, reason: `browser: ${(e as Error).name}` };
+  }
+}
+
 /** For local demos (JOM_DEMO_IMPORT=1): any link "opens" as this sample post. */
 const demoOpener: PostOpener = async () => ({
   ok: true,
@@ -223,5 +312,14 @@ const demoOpener: PostOpener = async () => ({
 });
 
 export function getPostOpener(env = process.env): PostOpener {
-  return env.JOM_DEMO_IMPORT === "1" ? demoOpener : openPost;
+  if (env.JOM_DEMO_IMPORT === "1") return demoOpener;
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID;
+  const token = env.CLOUDFLARE_BROWSER_TOKEN;
+  if (!accountId || !token) return openPost;
+  return (raw) => {
+    const url = openableUrl(raw);
+    return url && isRedNote(url)
+      ? openPostInBrowser(raw, { accountId, token })
+      : openPost(raw);
+  };
 }

@@ -69,6 +69,9 @@ export default function PrivacyPage() {
           you give it, not your email. Anthropic does not train its models on this data.
         </li>
         <li>
+          <strong>Cloudflare</strong> opens the RedNote links you paste into Add places. It receives the link, not who you are.
+        </li>
+        <li>
           <strong>Google Maps, Amap and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
         </li>
         <li>
