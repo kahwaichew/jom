@@ -58,7 +58,7 @@ export function TripGroup({
   const others = members.filter((m) => m.userId !== viewerId);
   return (
     <>
-      <div className="flex w-full flex-wrap items-center justify-center gap-2 md:w-auto md:shrink-0 md:flex-nowrap">
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-2 md:shrink-0 md:flex-nowrap">
         {members.length > 1 && <AvatarStack members={members} />}
         <button
           type="button"

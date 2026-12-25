@@ -31,6 +31,7 @@ flowchart LR
 |---|---|---|
 | Domain | `src/lib/domain` | Zod schemas shared by forms, actions, storage and LLM output |
 | Maps | `src/lib/maps` | Provider port, adapters, country rule, WGS-84/GCJ-02, travel estimates |
+| Public plans | `src/lib/public`, `src/lib/badges` | The cleaned public copy, likes, copies, comments, reports; badges and stamps |
 | Planner | `src/lib/planner` | Pipeline, planning agent tools and plan checker (`agent/`), code planner fallback |
 | LLM | `src/lib/llm` | Planning agent loop (`trip-agent.ts`), one-call planner, editor, readers, pricing |
 | Booking | `src/lib/booking` | Hotel and ticket deep links per partner and country |

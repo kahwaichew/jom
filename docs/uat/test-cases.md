@@ -89,6 +89,20 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-106 | (Member) Open Guide in a trip you joined. | You can make and download the PDF, but not write the guide. | should |
 | UAT-107 | Make a basic PDF without writing a guide. | Free, in English, with the plan's own notes. | should |
 
+## Public plans (Explore, ADR 0032)
+
+| ID | Steps | Expected | Priority |
+|---|---|---|---|
+| UAT-110 | (Owner) On a trip with a booked hotel and a flight, tap Share publicly and read the preview. | No dates, hotel, flight, allergies, group names or day notes anywhere. No tip mentions them. | must |
+| UAT-111 | Publish, then open the link in a private window, signed out. | The same plan as the preview, day by day with its map. The trip itself stays private. | must |
+| UAT-112 | Signed out, tap the heart. | Jom asks you to sign in, then brings you back to the plan. | must |
+| UAT-113 | With another account, tap Use this plan and pick dates. | You get your own trip on those dates, no AI plan is used, and stops say "check before you go" when the weekdays differ. | must |
+| UAT-114 | Change the trip after publishing, then open Share publicly. | The public page still shows the old plan until you tap Update public plan. Likes and comments stay. | must |
+| UAT-115 | Search Explore by city, then filter by length and interest. | Only matching plans show. Back returns to the last search. | should |
+| UAT-116 | Comment on someone's plan, then delete it. Report a plan. | The comment shows your Jom name. Only you or the plan's owner can delete it. The report says thank you. | should |
+| UAT-117 | Tap Stop sharing. | The link stops working and the plan leaves Explore. The trip and other people's copies stay. | must |
+| UAT-118 | Open Me after a planned trip is over. | A stamp for each country, and badge progress that matches the plan. | should |
+
 ## AI edits
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|

@@ -36,3 +36,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0029](0029-ready-to-settle-and-receipt-scan.md) | Settle once everyone is ready; receipts read by Claude, split by code | Accepted |
 | [0030](0030-pdf-travel-guide.md) | PDF travel guide: Claude writes the words once, code draws the page | Accepted |
 | [0031](0031-plans-never-hang.md) | A plan never loads forever: progress, time limits and a safety net | Accepted |
+| [0032](0032-public-plans.md) | Public plans: a cleaned copy, never the trip itself | Accepted |

@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Suspense } from "react";
+import { Globe } from "lucide-react";
 import { FeedbackButton } from "@/components/account/FeedbackButton";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PlanView } from "@/components/trip/PlanView";
@@ -41,7 +43,19 @@ async function TripPlan({ params }: { params: PageProps<"/trips/[id]">["params"]
     : [];
   return (
     <>
-      <TripHeader trip={trip} group={<TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />} />
+      <TripHeader
+        trip={trip}
+        group={
+          <div className="flex w-full flex-wrap items-center justify-center gap-2 md:w-auto md:shrink-0 md:flex-nowrap">
+            {role === "owner" && trip.status === "ready" && trip.plan && (
+              <Link href={`/trips/${trip.id}/share`} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-card px-3 text-sm font-bold text-forest ring-[1.5px] ring-line">
+                <Globe className="size-4" /> Share publicly
+              </Link>
+            )}
+            <TripGroupSection tripId={trip.id} role={role} viewerId={viewerId} />
+          </div>
+        }
+      />
       <TripTabs tripId={trip.id} active="plan" chatUnread={await unreadFor(trip.id, viewerId)} />
       {trip.status === "ready" && trip.plan ? (
         <PlanView
