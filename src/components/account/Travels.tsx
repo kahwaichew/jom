@@ -4,7 +4,7 @@ import { groupStore, publicPlanStore, requestStores } from "@/lib/store";
 
 const INKS = ["#c2410c", "#3b5bdb", "#9c36b5", "#0f7f70", "#b8306b", "#4d7c0f"];
 
-/** Passport stamps and badges on Me. */
+/** Passport stamps and badges, on Me > Stamps and badges. */
 export async function Travels({ userId }: { userId: string }) {
   const { trips: repo } = await requestStores();
   const groups = await groupStore();

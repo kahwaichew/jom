@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { Bell, BellOff, X } from "lucide-react";
 import { removePushSubscription, savePushSubscription } from "@/app/push-actions";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
 import { type PushState, pushState, subscribeDevice, unsubscribeDevice } from "@/lib/pwa/push-client";
 
@@ -48,12 +49,20 @@ function useNotifications() {
   return { state, message, pending, turnOn, turnOff };
 }
 
-/** Me page: notifications on this device. Hidden until the server has VAPID keys. */
+/** "On" or "Off" beside Notifications on Me; empty while unknown. */
+export function NotificationsStatus() {
+  const { state } = useNotifications();
+  if (!PUBLIC_KEY || state === null) return null;
+  return state === "on" ? "On" : "Off";
+}
+
+/** Me > Notifications: this device's setting. */
 export function NotificationsCard() {
   const { state, message, pending, turnOn, turnOff } = useNotifications();
-  if (!PUBLIC_KEY || state === null) return null;
+  if (!PUBLIC_KEY) return <p className="mt-6 text-sm text-mute">Notifications aren&apos;t available right now.</p>;
+  if (state === null) return <CardSkeleton className="mt-6" media={false} />;
   return (
-    <section className="mt-4 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
+    <section className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lime-soft text-lime-text">{state === "on" ? <Bell className="size-5" /> : <BellOff className="size-5" />}</span>
         <div className="min-w-0 flex-1">

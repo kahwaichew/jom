@@ -1,5 +1,6 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import { clearOfflineCopies } from "@/lib/pwa/client";
 import { unsubscribeDevice } from "@/lib/pwa/push-client";
 
@@ -13,7 +14,9 @@ export function SignOutButton({ action }: { action: () => Promise<void> }) {
         void clearOfflineCopies();
         void unsubscribeDevice().catch(() => undefined);
       }}>
-      <button className="h-10 rounded-xl px-3 text-sm font-bold text-forest ring-[1.5px] ring-line">Sign out</button>
+      <button className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-card text-sm font-bold text-forest ring-[1.5px] ring-line hover:bg-mist lg:w-48">
+        <LogOut className="size-4" /> Sign out
+      </button>
     </form>
   );
 }

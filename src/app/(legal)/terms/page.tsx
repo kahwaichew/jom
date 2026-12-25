@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Contact, LegalPage } from "@/components/legal/LegalPage";
 
-export const metadata: Metadata = { title: "Terms of use", description: "The rules for using Jom, and what Jom can and can't promise." };
+export const metadata: Metadata = { title: "Terms and conditions", description: "The rules for using Jom, and what Jom can and can't promise." };
 
 /** Plain-language terms (a draft for review, not legal advice). Public: Google's sign-in review links here. */
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of use" updated="24 December 2026">
+    <LegalPage title="Terms and conditions" updated="24 December 2026">
       <p>By using Jom you agree to these terms. If you don&apos;t agree, please don&apos;t use Jom.</p>
 
       <h2>What Jom is</h2>
@@ -30,7 +30,7 @@ export default function TermsPage() {
 
       <h2>Free limits</h2>
       <p>
-        The free plan includes a number of AI plans, AI edits and imports each month, shown on the Me page. A plan or edit counts when Jom starts it; Jom
+        The free plan includes a number of AI plans, AI edits and imports each month, shown under Me, then Subscription. A plan or edit counts when Jom starts it; Jom
         gives it back if it fails. Deleting a trip or discarding an edit does not give it back.
       </p>
 

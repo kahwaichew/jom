@@ -3,28 +3,46 @@
 import { useActionState, useState } from "react";
 import { MessageSquareHeart, X } from "lucide-react";
 import { sendFeedback, type FormState } from "@/app/account-actions";
+import { SettingsButton } from "@/components/account/settings";
 import { Spinner } from "@/components/ui/Spinner";
 
 const MAX = 2000;
 
-/** "Send feedback": a small sheet with one text box. Free, stored in the feedback table. */
-export function FeedbackButton({ page, className = "" }: { page: string; className?: string }) {
+function useFeedbackSheet(page: string) {
   const [open, setOpen] = useState(false);
   // Remount the form each time it opens, so a sent message doesn't linger.
   const [round, setRound] = useState(0);
+  const show = () => {
+    setRound((r) => r + 1);
+    setOpen(true);
+  };
+  return { show, sheet: open && <FeedbackSheet key={round} page={page} onClose={() => setOpen(false)} /> };
+}
+
+/** "Send feedback": a small sheet with one text box. Free, stored in the feedback table. */
+export function FeedbackButton({ page, className = "" }: { page: string; className?: string }) {
+  const { show, sheet } = useFeedbackSheet(page);
   return (
     <>
       <button
         type="button"
-        onClick={() => {
-          setRound((r) => r + 1);
-          setOpen(true);
-        }}
+        onClick={show}
         className={`inline-flex items-center gap-1.5 text-sm font-bold text-forest underline-offset-2 hover:underline ${className}`}
       >
         <MessageSquareHeart className="size-4" /> Send feedback
       </button>
-      {open && <FeedbackSheet key={round} page={page} onClose={() => setOpen(false)} />}
+      {sheet}
+    </>
+  );
+}
+
+/** The same, as a row on Me. */
+export function FeedbackRow({ page }: { page: string }) {
+  const { show, sheet } = useFeedbackSheet(page);
+  return (
+    <>
+      <SettingsButton icon={MessageSquareHeart} label="Send feedback" hint="A bug, a wrong place or an idea" onClick={show} />
+      {sheet}
     </>
   );
 }

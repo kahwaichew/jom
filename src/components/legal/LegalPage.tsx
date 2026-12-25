@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { JomLogo } from "@/components/brand/JomLogo";
+import { BackButton } from "@/components/ui/BackButton";
 
 /** Where people reach Jom about privacy or the terms. Set NEXT_PUBLIC_CONTACT_EMAIL once the domain's inbox exists. */
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
@@ -11,7 +12,7 @@ export function Contact() {
       {CONTACT_EMAIL}
     </a>
   ) : (
-    <>the Feedback button on the Me page</>
+    <>Send feedback on the Me page</>
   );
 }
 
@@ -19,7 +20,8 @@ export function Contact() {
 export function LegalPage({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-mist text-ink">
-      <header className="bg-lime px-6 py-5">
+      <header className="flex items-center gap-4 bg-lime px-6 py-5">
+        <BackButton fallback="/" />
         <Link href="/" aria-label="Jom home" className="inline-block">
           <JomLogo className="w-20 text-white" />
         </Link>

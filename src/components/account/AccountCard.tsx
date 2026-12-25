@@ -1,29 +1,23 @@
-import { signOut } from "@/app/auth-actions";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { PictureOrLetter } from "@/components/ui/PictureOrLetter";
 import type { Viewer } from "@/lib/session/user";
-import { SignOutButton } from "./SignOutButton";
 
-const PROVIDER_NOTE: Record<string, string> = {
-  google: "Signed in with Google",
-  email: "Signed in with an email link",
-  demo: "Demo mode: trips stay on this server",
-};
+const PROVIDER_LABEL: Record<string, string> = { google: "Google", email: "Email link", demo: "Demo mode" };
+export const signInMethod = (provider: string) => PROVIDER_LABEL[provider] ?? provider;
 
-export function AccountCard({ viewer }: { viewer: Viewer }) {
-  const label = viewer.name ?? viewer.email ?? "Traveller";
+/** Who is signed in, at the top of Me. Opens Account settings. */
+export function AccountCard({ viewer, name }: { viewer: Viewer; name: string }) {
   return (
-    <section className="mt-6 flex items-center gap-3 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
-      <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-forest text-lg font-extrabold text-lime">
-        <PictureOrLetter name={label} url={viewer.avatarUrl} />
+    <Link href="/me/account" className="mt-6 flex items-center gap-4 rounded-[18px] bg-forest p-4 text-white md:p-5">
+      <span className="relative grid size-14 shrink-0 place-items-center rounded-full bg-lime text-xl font-extrabold text-forest">
+        <PictureOrLetter name={name} url={viewer.avatarUrl} />
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-bold">{label}</p>
-        <p className="truncate text-xs text-mute">
-          {viewer.name && viewer.email ? `${viewer.email} · ` : ""}
-          {PROVIDER_NOTE[viewer.provider] ?? `Signed in with ${viewer.provider}`}
-        </p>
-      </div>
-      <SignOutButton action={signOut} />
-    </section>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-lg font-extrabold">{name}</span>
+        <span className="block truncate text-sm text-white/80">{viewer.email ?? signInMethod(viewer.provider)}</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-white/80" />
+    </Link>
   );
 }

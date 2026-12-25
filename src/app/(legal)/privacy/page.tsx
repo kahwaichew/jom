@@ -95,7 +95,7 @@ export default function PrivacyPage() {
 
       <h2>How long Jom keeps it, and deleting it</h2>
       <p>
-        Your data stays until you delete it. Delete a trip from its menu on the Trips page. To delete everything, use Delete my account on the Me page: your
+        Your data stays until you delete it. Delete a trip from its menu on the Trips page. To delete everything, open Me, then Account settings, and use Delete my account: your
         account, trips and saved places are removed right away. Backups held by Supabase are cleared within their normal backup cycle.
         To take a public plan down, open the trip, tap Share publicly, then Stop sharing: the page, its likes and its comments go right away. Search engines
         may show it for a while longer, and copies other travellers made stay theirs.

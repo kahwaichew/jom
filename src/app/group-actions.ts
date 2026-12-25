@@ -104,6 +104,6 @@ export async function saveDisplayName(_prev: NameState, formData: FormData): Pro
     const r = failed("rename", e);
     return { message: r.error };
   }
-  revalidatePath("/me");
+  revalidatePath("/me", "layout");
   return { ok: true, message: "Saved." };
 }
