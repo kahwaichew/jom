@@ -15,6 +15,6 @@ Jom never opened links, so travellers had to copy a post's caption by hand. Chew
 
 ## Consequences
 - Words on a post's pictures still need screenshots.
-- Unproven until tried from the live server: whether RedNote and Instagram return the caption to a plain page load. The log line `link-opened` gives the reason when they don't.
-- If they don't, the next option is a browser on a server, which costs money, so Chew sees a price first.
+- First live try (25 Dec, one load of Chew's RedNote link from a cloud machine): RedNote answered with its sign-in page, not the caption, so the traveller would be asked for screenshots. Jom's own server and Instagram are not tried yet. The log line `link-opened` gives the reason each time.
+- If Jom's server gets the same, the next option is a browser on a server. Cloudflare's free plan has 10 browser minutes a day; paid is US$0.09 an hour beyond 10 hours a month, plus its base plan. Chew decides first.
 - Places waiting for a city live on the page only; leaving it drops them.
