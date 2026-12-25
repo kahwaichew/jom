@@ -41,4 +41,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0034](0034-google-profile-pictures.md) | Google profile pictures, for trip mates only | Accepted |
 | [0035](0035-open-the-pasted-link.md) | Jom opens the one link a traveller pastes | Accepted |
 | [0036](0036-cloud-browser-for-rednote.md) | RedNote links open in a cloud browser | Accepted |
-| [0037](0037-read-the-posts-pictures.md) | Jom reads a RedNote post's pictures when its caption isn't enough | Accepted |
+| [0037](0037-read-the-posts-pictures.md) | Jom always reads a post's pictures | Accepted |

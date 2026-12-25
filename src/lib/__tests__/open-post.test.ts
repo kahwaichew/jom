@@ -193,6 +193,32 @@ describe("the post's pictures", () => {
     expect(readPostPage(page(ID, "#travel", list("video")), url)).toMatchObject({ caption: "", pictures: [], video: true });
   });
 
+  it("finds them in an Instagram post, clips among them included", () => {
+    const pic = (n: string) => ({ candidates: [{ url: `https://scontent-x.cdninstagram.com/${n}` }, { url: "https://scontent-x.cdninstagram.com/crop?stp=c0.9.9a_dst-jpg_p1080x1080_tt6" }, ...(n === "2" ? [{ url: "https://scontent-x.cdninstagram.com/2?stp=dst-jpg_e35_p1080x1080_tt6" }] : [])] });
+    const ig = (post: object) =>
+      `<script type="application/json" data-x>{"a":[{"code":"Other","media_type":1,"image_versions2":{}},{"b":${JSON.stringify({ code: "C-1_a", caption: { text: "Kyoto" }, ...post })}}]}</script>`;
+    const at = new URL("https://www.instagram.com/someone/p/C-1_a/");
+    const carousel = ig({
+      media_type: 8,
+      image_versions2: pic("cover"),
+      carousel_media: [
+        { media_type: 1, image_versions2: pic("1") },
+        { media_type: 2, image_versions2: pic("2") },
+      ],
+    });
+    expect(readPostPage(carousel, at)).toEqual({
+      title: "",
+      caption: "Kyoto",
+      pictures: [
+        "https://scontent-x.cdninstagram.com/1",
+        "https://scontent-x.cdninstagram.com/2?stp=dst-jpg_e35_p1080x1080_tt6",
+      ],
+      video: true,
+    });
+    expect(readPostPage(ig({ media_type: 1, image_versions2: pic("1") }), at)).toMatchObject({ video: false, pictures: [expect.any(String)] });
+    expect(readPostPage(ig({ media_type: 2, image_versions2: pic("1") }), at)).toMatchObject({ video: true, pictures: [] });
+  });
+
   it("loads them over https", async () => {
     const s = site(picture());
     expect(await loadPictures([img], s.fetcher)).toEqual([

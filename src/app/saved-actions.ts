@@ -110,7 +110,7 @@ export async function importSaved(form: FormData): Promise<ImportState> {
     if (!result.read)
       return {
         error: result.linkBusy
-          ? "Jom has opened as many RedNote links as it can for now. Add screenshots of the post, or try the link again later. This didn't use an import."
+          ? "Jom has opened as many links as it can for now. Add screenshots of the post, or try the link again later. This didn't use an import."
           : result.unseen === "video"
             ? "That post is a video, which Jom can't watch, and its caption is empty. Add screenshots of the places in it. This didn't use an import."
             : result.unseen

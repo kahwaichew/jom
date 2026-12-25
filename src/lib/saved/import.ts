@@ -49,11 +49,11 @@ type Deps = {
 
 /**
  * Same post, same screenshots: same hash, so it is read once for everyone.
- * "v2" leaves behind readings from before Jom opened links, made from titles alone.
+ * "v3" leaves behind readings made before Jom read a post's pictures.
  */
 export function contentHash(input: ImportInput): string {
   const h = createHash("sha256");
-  h.update("v2\u0000");
+  h.update("v3\u0000");
   h.update(input.url ? normaliseUrl(input.url) : "");
   for (const img of input.images) {
     h.update("\u0000");
@@ -97,29 +97,21 @@ export async function importPost(
       }
       log("link-opened", opened.ok ? { ok: true } : opened);
     }
-    if (!post && !input.images.length)
-      return { found: [], notFound: [], needsCity: [], linkUnread, linkBusy, read: false, linkHash, cached };
-    // Words first: most captions name the places, and pictures cost more to read.
-    if (post?.caption || input.images.length) {
-      const res = await deps.reader.read({ post, images: input.images });
-      extracted = res.output;
-      usage = res.usage;
-    }
-    if (post && (!extracted?.places.length || extracted.placesElsewhere)) {
+    // The pictures are always read: a caption can name some places and leave out the rest.
+    let pictures: PostImage[] = [];
+    if (post) {
       const urls = post.pictures.slice(0, MAX_PICTURES - input.images.length);
-      const pictures = urls.length ? await deps.loadPictures(urls) : [];
+      if (urls.length) pictures = await deps.loadPictures(urls);
+      if (post.video) unseen = "video";
+      else if (!pictures.length) unseen = "pictures";
       log("pictures", { on: post.pictures.length, loaded: pictures.length, video: post.video });
-      if (pictures.length) {
-        const res = await deps.reader.read({
-          post,
-          images: [...input.images, ...pictures],
-        });
-        extracted = res.output;
-        usage = usage ? addUsage(usage, res.usage) : res.usage;
-      } else unseen = post.video ? "video" : "pictures";
     }
-    if (!extracted)
+    const images = [...input.images, ...pictures];
+    if (!post?.caption && !images.length)
       return { found: [], notFound: [], needsCity: [], linkUnread, linkBusy, unseen, read: false, linkHash, cached };
+    const res = await deps.reader.read({ post, images });
+    extracted = res.output;
+    usage = res.usage;
     // Half a reading isn't kept: the rest may load next time.
     if (!linkUnread && !unseen && extracted.places.length)
       await deps.store
@@ -160,13 +152,6 @@ export async function importPost(
 
 /** Claude takes up to 20 pictures at full size in one request; a RedNote post has at most 18. */
 const MAX_PICTURES = 20;
-
-const addUsage = (a: LlmUsage, b: LlmUsage): LlmUsage => ({
-  model: b.model,
-  inputTokens: a.inputTokens + b.inputTokens,
-  outputTokens: a.outputTokens + b.outputTokens,
-  costUsd: a.costUsd + b.costUsd,
-});
 
 /** Most places taken from one post. */
 export const MAX_PLACES = 15;

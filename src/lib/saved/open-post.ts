@@ -8,7 +8,7 @@ export type OpenedPost = {
   caption: string;
   /** Where the post's pictures are, in order. Empty when the page doesn't say. */
   pictures: string[];
-  /** A video post: Jom can't watch it. */
+  /** A video, or pictures with video among them: Jom can't watch those. */
   video: boolean;
 };
 
@@ -134,10 +134,8 @@ async function readBytes(res: Response, max: number): Promise<Uint8Array | null>
 
 const REDNOTE_POST =
   /^\/(?:explore|discovery\/item|search_result|user\/profile\/[^/]+)\/([0-9a-f]{24})\/?$/i;
-const INSTAGRAM_POST = /^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/[\w-]+\/?$/;
+const INSTAGRAM_POST = /^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/([\w-]+)\/?$/;
 
-const isRedNote = (url: URL) =>
-  /(^|\.)(rednote|xiaohongshu|xhslink)\.com$/i.test(url.hostname);
 const isInstagram = (url: URL) => /(^|\.)instagra(m\.com|\.am)$/i.test(url.hostname);
 
 /** Whether the site showed the post's address or sent Jom elsewhere, such as a sign-in page. */
@@ -151,7 +149,17 @@ function pageKind(url: URL): "post" | "other" {
 export function readPostPage(html: string, url: URL): OpenedPost | null {
   // Sign-in and "not available" pages have other addresses, and other words.
   if (pageKind(url) === "other") return null;
-  if (isInstagram(url)) return named({ title: "", caption: metaTag(html, "og:description"), pictures: [], video: false });
+  if (isInstagram(url)) {
+    const code = url.pathname.match(INSTAGRAM_POST)![1];
+    return named(
+      instagramState(html, code) ?? {
+        title: "",
+        caption: metaTag(html, "og:description"),
+        pictures: [],
+        video: false,
+      },
+    );
+  }
   const id = url.pathname.match(REDNOTE_POST)![1];
   const note = redNoteState(html, id);
   if (note) return named(note);
@@ -212,6 +220,62 @@ function redNoteState(html: string, id: string): OpenedPost | null {
   }
 }
 
+type InstagramItem = {
+  media_type?: number;
+  image_versions2?: { candidates?: { url?: unknown }[] };
+};
+const INSTAGRAM_VIDEO = 2;
+
+/**
+ * The whole picture at 1080 px, else the largest (listed first, up to phone
+ * camera size). Other sizes start with "c": cropped square, which can cut words off.
+ */
+function instagramSize(item: InstagramItem | null): unknown {
+  const urls = item?.image_versions2?.candidates?.map((c) => c?.url) ?? [];
+  return (
+    urls.find((u) => typeof u === "string" && /[?&]stp=(?!c\d)[^&]*_p1080x1080_/.test(u)) ??
+    urls[0]
+  );
+}
+
+/** Instagram puts the post in one of the page's JSON scripts, deep inside, under its short code. */
+function instagramState(html: string, code: string): OpenedPost | null {
+  for (const [, raw] of html.matchAll(
+    /<script type="application\/json"[^>]*>([\s\S]*?)<\/script>/g,
+  )) {
+    if (!raw.includes(code) || !raw.includes("image_versions2")) continue;
+    let found: Record<string, unknown> | undefined;
+    try {
+      const queue: unknown[] = [JSON.parse(raw)];
+      while (queue.length && !found) {
+        const v = queue.pop();
+        if (!v || typeof v !== "object") continue;
+        if ((v as { code?: unknown }).code === code && "media_type" in v)
+          found = v as Record<string, unknown>;
+        else queue.push(...Object.values(v));
+      }
+    } catch {
+      continue;
+    }
+    if (!found) continue;
+    const many = Array.isArray(found.carousel_media) && found.carousel_media.length > 0;
+    const items = (many ? found.carousel_media : [found]) as InstagramItem[];
+    const caption = (found.caption as { text?: unknown } | null)?.text;
+    return {
+      title: "",
+      caption: typeof caption === "string" ? caption : metaTag(html, "og:description"),
+      // A lone video's only picture is its cover; among pictures, a cover can carry words too.
+      pictures: items.flatMap((i) => {
+        const src = instagramSize(i);
+        const wanted = many || i?.media_type !== INSTAGRAM_VIDEO;
+        return wanted && typeof src === "string" && pictureUrl(src) ? [src] : [];
+      }),
+      video: items.some((i) => i?.media_type === INSTAGRAM_VIDEO),
+    };
+  }
+  return null;
+}
+
 function metaTag(html: string, name: string): string {
   for (const [tag] of html.matchAll(/<meta\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
     const attr = (key: string) => {
@@ -242,7 +306,7 @@ function decodeEntities(s: string): string {
   });
 }
 
-/** RedNote's picture servers, over https. The page names these, so they are checked like links. */
+/** RedNote's and Instagram's picture servers, over https. The page names these, so they are checked like links. */
 function pictureUrl(raw: string): URL | null {
   let u: URL;
   try {
@@ -251,11 +315,13 @@ function pictureUrl(raw: string): URL | null {
     return null;
   }
   if (u.protocol !== "https:" || u.port || u.username || u.password) return null;
-  return /\.(rednotecdn|xhscdn)\.com$/i.test(u.hostname) ? u : null;
+  return /\.(rednotecdn\.com|xhscdn\.com|cdninstagram\.com|fbcdn\.net)$/i.test(u.hostname) ? u : null;
 }
 
 export type PictureLoader = (urls: string[]) => Promise<PostImage[]>;
 const MAX_PICTURE_BYTES = 3 * 1024 * 1024;
+/** Claude takes 32 MB a request, and pictures grow by a third on the way. */
+const MAX_PICTURES_BYTES = 22 * 1024 * 1024;
 
 /**
  * Loads the opened post's own pictures for Claude to read once; they are never
@@ -267,6 +333,7 @@ export async function loadPictures(
 ): Promise<PostImage[]> {
   const signal = AbortSignal.timeout(15_000);
   try {
+    let total = 0;
     return await Promise.all(
       urls.map(async (raw) => {
         const url = pictureUrl(raw);
@@ -284,6 +351,8 @@ export async function loadPictures(
         }
         const bytes = await readBytes(res, MAX_PICTURE_BYTES);
         if (!bytes?.length) throw new Error("picture empty or too large");
+        total += bytes.length;
+        if (total > MAX_PICTURES_BYTES) throw new Error("pictures too large together");
         return {
           mediaType: mediaType as PostImage["mediaType"],
           base64: Buffer.from(bytes).toString("base64"),
@@ -316,8 +385,9 @@ export type BrowserKeys = { accountId: string; token: string };
 const MAX_WAIT_S = 11;
 
 /**
- * Opens the pasted post in Cloudflare's hosted browser (ADR 0036). RedNote shows
- * a plain page load its sign-in page, but shows a browser the post. Cloudflare
+ * Opens the pasted post in Cloudflare's hosted browser (ADR 0036). RedNote, and
+ * sometimes Instagram, show a plain page load their sign-in page, but show a
+ * browser the post. Cloudflare
  * marks the request as coming from its browser and Jom leaves that alone: no
  * other user agent, no cookies, no sign-in. Only the page itself is loaded,
  * without scripts or pictures, because the caption is already in it.
@@ -400,10 +470,10 @@ export function getPostOpener(env = process.env): PostOpener {
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const token = env.CLOUDFLARE_BROWSER_TOKEN;
   if (!accountId || !token) return openPost;
-  return (raw) => {
+  return async (raw) => {
+    const res = await openPostInBrowser(raw, { accountId, token });
+    // No browser minutes left: Instagram captions often open without one.
     const url = openableUrl(raw);
-    return url && isRedNote(url)
-      ? openPostInBrowser(raw, { accountId, token })
-      : openPost(raw);
+    return !res.ok && res.busy && url && isInstagram(url) ? openPost(raw) : res;
   };
 }

@@ -1,6 +1,6 @@
 # 0036. RedNote links open in a cloud browser
 
-Date: 2026-12-25 · Status: Accepted · Extends [0035](0035-open-the-pasted-link.md)
+Date: 2026-12-25 · Status: Accepted, Instagram added by [0037](0037-read-the-posts-pictures.md) · Extends [0035](0035-open-the-pasted-link.md)
 
 ## Context
 A plain page load that says it is Jom got RedNote's sign-in page from a cloud machine, and jom.global couldn't open the link either. The same link in an ordinary headless browser, not signed in, showed the post with its full caption. Chew chose to use a cloud browser, on Cloudflare's free plan.

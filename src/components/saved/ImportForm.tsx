@@ -196,7 +196,7 @@ function ImportResult({ result }: { result: ImportState }) {
       {result.unseen && (
         <p className="mt-2 text-sm text-mute">
           {result.unseen === "video"
-            ? "This post is a video, which Jom can't watch, so it read only the caption. If more places are in the video, add screenshots of them."
+            ? "This post has video, which Jom can't watch. If more places are in it, add screenshots of them."
             : "Jom couldn't load this post's pictures, so it read only the caption. If more places are on them, add screenshots."}
         </p>
       )}

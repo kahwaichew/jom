@@ -52,11 +52,6 @@ export const PostReaderOutput = z.object({
     .describe(
       "Every specific, visitable place the post recommends: restaurants, cafes, sights, shops, viewpoints. Not hotels, cities, regions or generic dishes. Empty if none.",
     ),
-  placesElsewhere: z
-    .boolean()
-    .describe(
-      "True if the post seems to recommend places you were not shown: it says to see the pictures or video, or promises more places than it names. Otherwise false",
-    ),
 });
 export type PostReaderOutput = z.infer<typeof PostReaderOutput>;
 
@@ -173,7 +168,7 @@ export class DemoPostReader implements PostReader {
         };
       });
     return {
-      output: { places, placesElsewhere: false },
+      output: { places },
       usage: { model: "demo", inputTokens: 0, outputTokens: 0, costUsd: 0 },
     };
   }
