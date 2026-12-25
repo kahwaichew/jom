@@ -1,27 +1,30 @@
 import { createHash } from "node:crypto";
 import type { Place } from "@/lib/domain/schemas";
-import type {
-  PostImage,
-  PostReader,
-  PostReaderInput,
-} from "@/lib/llm/post-reader";
+import type { PostImage, PostReader } from "@/lib/llm/post-reader";
 import { PostReaderOutput } from "@/lib/llm/post-reader";
 import type { LlmUsage } from "@/lib/llm/types";
 import type { MapProvider } from "@/lib/maps/types";
+import type { OpenedPost, PostOpener } from "./open-post";
 import type { NewSavedPlace, SavedStore } from "./store";
 import { normaliseUrl, type SourceKind } from "./types";
 
 export type ImportInput = {
   url?: string;
-  text?: string;
   images: PostImage[];
-  cityHint?: string;
 };
+
+type ReadPlace = PostReaderOutput["places"][number];
 
 export type ImportResult = {
   found: NewSavedPlace[];
   /** Places the post names that Jom could not find on the map. */
   notFound: { name: string; city: string }[];
+  /** Places whose city the post doesn't say: the traveller picks it. */
+  needsCity: ReadPlace[];
+  /** Jom could not read the link. With no screenshots either, nothing was read. */
+  linkUnread: boolean;
+  /** Something was read, so this counts as an import. */
+  read: boolean;
   usage?: LlmUsage;
   linkHash: string;
   cached: boolean;
@@ -29,18 +32,21 @@ export type ImportResult = {
 
 type Deps = {
   reader: PostReader;
+  open: PostOpener;
   store: Pick<SavedStore, "cached" | "cache">;
   /** The map provider for a country (Google, Amap, NAVER or sample data). */
   providerFor: (country: string) => MapProvider;
   log?: (step: string, detail?: Record<string, unknown>) => void;
 };
 
-/** Same post, same caption, same screenshots: same hash, so it is read once for everyone. */
+/**
+ * Same post, same screenshots: same hash, so it is read once for everyone.
+ * "v2" leaves behind readings from before Jom opened links, made from titles alone.
+ */
 export function contentHash(input: ImportInput): string {
   const h = createHash("sha256");
+  h.update("v2\u0000");
   h.update(input.url ? normaliseUrl(input.url) : "");
-  h.update("\u0000");
-  h.update((input.text ?? "").trim());
   for (const img of input.images) {
     h.update("\u0000");
     h.update(img.base64);
@@ -49,9 +55,9 @@ export function contentHash(input: ImportInput): string {
 }
 
 /**
- * Reads a saved post (ADR 0007: only what the traveller pasted or uploaded),
- * then finds each named place on the map. Only places found on the map are
- * returned for saving (ADR 0011).
+ * Reads a saved post from its link, its screenshots or both (ADR 0035), then
+ * finds each named place on the map. Only places found on the map are returned
+ * for saving (ADR 0011).
  */
 export async function importPost(
   input: ImportInput,
@@ -69,19 +75,30 @@ export async function importPost(
   }
   const cached = extracted !== null;
   let usage: LlmUsage | undefined;
+  let linkUnread = false;
   if (!extracted) {
-    const readerInput: PostReaderInput = {
-      url: input.url,
-      text: input.text,
-      images: input.images,
-      cityHint: input.cityHint,
-    };
-    const res = await deps.reader.read(readerInput);
+    let post: OpenedPost | undefined;
+    if (input.url) {
+      const opened = await deps.open(input.url);
+      if (opened.ok) post = opened.post;
+      else linkUnread = true;
+      log("link-opened", opened.ok ? { ok: true } : opened);
+    }
+    if (!post && !input.images.length)
+      return { found: [], notFound: [], needsCity: [], linkUnread, read: false, linkHash, cached };
+    const res = await deps.reader.read({ post, images: input.images });
     extracted = res.output;
     usage = res.usage;
-    await deps.store
-      .cache(linkHash, sourceKind, input.url, extracted)
-      .catch((e: Error) => log("cache-failed", { message: e.message }));
+    // Half a reading isn't kept: the link may open next time.
+    if (!linkUnread && extracted.places.length)
+      await deps.store
+        .cache(
+          linkHash,
+          sourceKind,
+          input.url && normaliseUrl(input.url),
+          extracted,
+        )
+        .catch((e: Error) => log("cache-failed", { message: e.message }));
   }
   log("post-read", {
     places: extracted.places.length,
@@ -89,22 +106,44 @@ export async function importPost(
     costUsd: usage?.costUsd,
   });
 
+  const places = extracted.places.slice(0, MAX_PLACES);
+  const hasCity = (p: ReadPlace) =>
+    p.city.trim() !== "" && /^[A-Za-z]{2}$/.test(p.country);
+  const located = await locateAll(
+    places.filter(hasCity),
+    { ownerId, sourceKind, url: input.url },
+    deps.providerFor,
+  );
+  return {
+    ...located,
+    needsCity: places.filter((p) => !hasCity(p)),
+    linkUnread,
+    read: true,
+    usage,
+    linkHash,
+    cached,
+  };
+}
+
+/** Most places taken from one post. */
+export const MAX_PLACES = 15;
+
+/** Looks each place up on its country's map. */
+export async function locateAll(
+  places: ReadPlace[],
+  from: { ownerId: string; sourceKind: SourceKind; url?: string },
+  providerFor: Deps["providerFor"],
+): Promise<Pick<ImportResult, "found" | "notFound">> {
   const found: NewSavedPlace[] = [];
   const notFound: ImportResult["notFound"] = [];
   const seen = new Set<string>();
   const results = await Promise.all(
-    extracted.places.slice(0, 15).map(async (p) => {
-      const country = /^[A-Za-z]{2}$/.test(p.country)
-        ? p.country.toUpperCase()
-        : "";
-      if (!country || !p.city.trim()) return { p, country, place: null };
-      return {
-        p,
-        country,
-        place: await locate(deps.providerFor(country), p, country).catch(
-          () => null,
-        ),
-      };
+    places.map(async (p) => {
+      const country = p.country.toUpperCase();
+      const place = await locate(providerFor(country), p, country).catch(
+        () => null,
+      );
+      return { p, country, place };
     }),
   );
   for (const { p, country, place } of results) {
@@ -116,7 +155,7 @@ export async function importPost(
     if (seen.has(key)) continue;
     seen.add(key);
     found.push({
-      ownerId,
+      ownerId: from.ownerId,
       city: p.city.trim(),
       country,
       place: {
@@ -124,16 +163,16 @@ export async function importPost(
         localName: place.localName ?? (p.localName || undefined),
       },
       tip: p.tip.trim() || undefined,
-      sourceUrl: input.url ? normaliseUrl(input.url) : undefined,
-      sourceKind,
+      sourceUrl: from.url ? normaliseUrl(from.url) : undefined,
+      sourceKind: from.sourceKind,
     });
   }
-  return { found, notFound, usage, linkHash, cached };
+  return { found, notFound };
 }
 
 async function locate(
   provider: MapProvider,
-  p: PostReaderOutput["places"][number],
+  p: ReadPlace,
   country: string,
 ): Promise<Place | null> {
   if (provider.findPlace) {

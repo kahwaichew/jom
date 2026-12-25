@@ -1,6 +1,6 @@
 # 0007. No scraping of RedNote or Instagram
 
-Date: 2026-12-12 · Status: Accepted
+Date: 2026-12-12 · Status: Accepted, amended by [0035](0035-open-the-pasted-link.md) (Jom may open the one link a traveller pastes)
 
 ## Context
 Users save trip ideas on RedNote and Instagram. Both forbid automated collection, block it aggressively, and scrapers break every few weeks.

@@ -1,6 +1,6 @@
 # 0015. Saved places from posts, and Add place
 
-Date: 2026-12-16 · Status: Accepted
+Date: 2026-12-16 · Status: Accepted, import inputs replaced by [0035](0035-open-the-pasted-link.md)
 
 ## Context
 Jom's promise is "save it on RedNote or Instagram, Jom plans it". ADR 0007 rules out scraping, so Jom only sees what the traveller gives it. Chew asked for link import plus a way to add a chosen place to a plan.

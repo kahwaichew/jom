@@ -10,12 +10,12 @@ import { savedStore } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Add places" };
 
-/** The centre Add button: import places from a saved post, screenshots or notes. */
+/** The centre Add button: import places from a post's link or screenshots. */
 export default function AddPage() {
   return (
     <>
       <PageHeader
-        eyebrow="From RedNote, Instagram or your notes"
+        eyebrow="From RedNote or Instagram"
         title="Add places"
       />
       <Suspense fallback={<CardSkeleton className="mt-5" />}>

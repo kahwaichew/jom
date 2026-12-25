@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Terms and conditions", description: 
 /** Plain-language terms (a draft for review, not legal advice). Public: Google's sign-in review links here. */
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms and conditions" updated="24 December 2026">
+    <LegalPage title="Terms and conditions" updated="25 December 2026">
       <p>By using Jom you agree to these terms. If you don&apos;t agree, please don&apos;t use Jom.</p>
 
       <h2>What Jom is</h2>
@@ -36,7 +36,7 @@ export default function TermsPage() {
 
       <h2>What you import</h2>
       <p>
-        Only import posts and screenshots you are allowed to use. Jom keeps the place names, a short tip in its own words and your link, not the creator&apos;s
+        Only import posts and screenshots you are allowed to use. When you paste a RedNote or Instagram link, Jom opens that one post to read its caption. Jom keeps the place names, a short tip in its own words and your link, not the creator&apos;s
         photos or full caption.
       </p>
 

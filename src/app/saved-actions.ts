@@ -2,19 +2,19 @@
 
 import { refresh } from "next/cache";
 import type { Place } from "@/lib/domain/schemas";
-import { getPostReader, type PostImage } from "@/lib/llm/post-reader";
+import { z } from "zod";
+import { getPostReader, PostReaderOutput, type PostImage } from "@/lib/llm/post-reader";
 import { resolveProvider } from "@/lib/maps/registry";
-import { importPost } from "@/lib/saved/import";
+import { importPost, locateAll, MAX_PLACES, type ImportResult } from "@/lib/saved/import";
+import { getPostOpener, linkIn, openableUrl } from "@/lib/saved/open-post";
 import {
-  findUrl,
   IMAGE_TYPES,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
   MONTHLY_IMPORTS,
   SOURCE_LABEL,
-  shareTitle,
   sourceKindOf,
-  stripShareBoilerplate,
+  type SavedPlace,
 } from "@/lib/saved/types";
 import { currentUserId } from "@/lib/session/user";
 import { savedStore } from "@/lib/store";
@@ -27,32 +27,29 @@ export type ImportState = {
   already?: string[];
   notFound?: { name: string; city: string }[];
   from?: string;
-  /** Only the share title was given: if nothing was found, suggest screenshots. */
-  onlyTitle?: boolean;
+  /** Places whose city the post doesn't say, for the traveller to choose. */
+  needsCity?: PlaceToSort[];
+  /** The post's link, to keep with places sorted into a city afterwards. */
+  url?: string;
+  /** The link could not be read, so only the screenshots were. */
+  linkUnread?: boolean;
+  /** Only the link was read: if nothing was found, suggest screenshots. */
+  onlyLink?: boolean;
 };
 
+export type PlaceToSort = PostReaderOutput["places"][number];
+
 /**
- * Reads what the traveller pasted or uploaded (never the linked page, ADR 0007),
- * finds each place on the map and saves the ones found. Called after the
- * traveller confirms; free, up to MONTHLY_IMPORTS a month.
+ * Reads a post from its link, its screenshots or both (ADR 0035), finds each
+ * place on the map and saves the ones found. Free, up to MONTHLY_IMPORTS a month.
  */
 export async function importSaved(form: FormData): Promise<ImportState> {
   const userId = await currentUserId();
   if (!userId) return { error: "Please sign in again." };
 
-  const pasted = String(form.get("text") ?? "").slice(0, 5000);
-  const linkField = String(form.get("url") ?? "").trim();
-  const url = linkField
-    ? (findUrl(linkField) ??
-      (linkField.startsWith("http") ? linkField : undefined))
-    : findUrl(pasted);
-  // Share-button text in either box keeps its title (often the only words a share gives).
-  const title = linkField ? shareTitle(linkField, url) : "";
-  const text = [title, stripShareBoilerplate(pasted, url)].filter(Boolean).join("\n");
-  const cityHint =
-    String(form.get("city") ?? "")
-      .trim()
-      .slice(0, 80) || undefined;
+  // The Share button copies the post's title around the link: only the link is used.
+  const linkField = String(form.get("url") ?? "").slice(0, 5000);
+  const url = linkIn(linkField);
   const files = form
     .getAll("images")
     .filter((f): f is File => f instanceof File && f.size > 0);
@@ -67,12 +64,12 @@ export async function importSaved(form: FormData): Promise<ImportState> {
     if (f.size > MAX_IMAGE_BYTES)
       return { error: `${f.name} is over 5 MB. Try a smaller screenshot.` };
   }
-  if (!files.length && text.length < 3) {
-    return {
-      error: url
-        ? "A share link alone doesn't say which places are in the post, and Jom doesn't open RedNote or Instagram itself. Add screenshots of the post (or copy its caption) with the link, and Jom will find the places."
-        : "Paste a caption or a few place names, or add screenshots.",
-    };
+  if (linkField.trim() && !url)
+    return { error: "That doesn't look like a link. Paste what the Share button copies, or add screenshots." };
+  if (!files.length) {
+    if (!url) return { error: "Paste a link to a post, or add screenshots of it." };
+    if (!openableUrl(url))
+      return { error: "Jom can only open RedNote and Instagram links. Add screenshots of this page and Jom will read those." };
   }
 
   const reader = getPostReader();
@@ -97,17 +94,22 @@ export async function importSaved(form: FormData): Promise<ImportState> {
   const importId = crypto.randomUUID();
   try {
     const result = await importPost(
-      { url, text: text || undefined, images, cityHint },
+      { url, images },
       userId,
       kind,
       {
         reader,
+        open: getPostOpener(),
         store,
         providerFor: (country) => resolveProvider(country).provider,
         log: (step, detail) =>
           console.info(`[import ${importId}] ${step}`, detail ?? ""),
       },
     );
+    if (!result.read)
+      return {
+        error: `Jom couldn't open that ${kind === "web" ? "" : `${SOURCE_LABEL[kind]} `}post. Add screenshots of it and try again. This didn't use an import.`,
+      };
     const added = await store.add(result.found);
     await store
       .logImport(userId, {
@@ -119,21 +121,14 @@ export async function importSaved(form: FormData): Promise<ImportState> {
       .catch((e: Error) =>
         console.error(`[import ${importId}] log failed`, e.message),
       );
-    const addedIds = new Set(
-      added.map((a) => `${a.place.provider}|${a.place.providerPlaceId}`),
-    );
     refresh();
     return {
-      saved: added.map((a) => ({ id: a.id, name: a.place.name, city: a.city })),
-      already: result.found
-        .filter(
-          (f) =>
-            !addedIds.has(`${f.place.provider}|${f.place.providerPlaceId}`),
-        )
-        .map((f) => f.place.name),
-      notFound: result.notFound,
+      ...summary(added, result),
+      needsCity: result.needsCity,
+      url,
       from: SOURCE_LABEL[kind],
-      onlyTitle: images.length === 0 && pasted.trim() === "" && Boolean(title),
+      linkUnread: result.linkUnread,
+      onlyLink: images.length === 0,
     };
   } catch (e) {
     console.error(`[import ${importId}] failed`, e);
@@ -142,6 +137,53 @@ export async function importSaved(form: FormData): Promise<ImportState> {
       error:
         "Jom couldn't read that post just now. Nothing was used; please try again.",
     };
+  }
+}
+
+function summary(
+  added: SavedPlace[],
+  { found, notFound }: Pick<ImportResult, "found" | "notFound">,
+): Pick<ImportState, "saved" | "already" | "notFound"> {
+  const key = (p: Place) => `${p.provider}|${p.providerPlaceId}`;
+  const addedKeys = new Set(added.map((a) => key(a.place)));
+  return {
+    saved: added.map((a) => ({ id: a.id, name: a.place.name, city: a.city })),
+    already: found
+      .filter((f) => !addedKeys.has(key(f.place)))
+      .map((f) => f.place.name),
+    notFound,
+  };
+}
+
+const SortInput = z.object({
+  places: PostReaderOutput.shape.places.min(1).max(MAX_PLACES),
+  city: z.string().trim().min(1).max(80),
+  country: z.string().regex(/^[A-Za-z]{2}$/),
+  url: z.string().max(5000).regex(/^https?:\/\//i).optional(),
+});
+
+/** Saves places the post gave no city for, in the city the traveller chose. Not another import. */
+export async function saveToCity(
+  input: z.input<typeof SortInput>,
+): Promise<ImportState> {
+  const userId = await currentUserId();
+  if (!userId) return { error: "Please sign in again." };
+  const parsed = SortInput.safeParse(input);
+  if (!parsed.success) return { error: "Choose a city first." };
+  const { places, city, country, url } = parsed.data;
+  try {
+    const result = await locateAll(
+      places.map((p) => ({ ...p, city, country })),
+      { ownerId: userId, sourceKind: sourceKindOf(url, true), url },
+      (c) => resolveProvider(c).provider,
+    );
+    const added = await (await savedStore()).add(result.found);
+    refresh();
+    return summary(added, result);
+  } catch (e) {
+    console.error("[import] save to city failed", e);
+    reportError(e, { area: "import" });
+    return { error: "Jom couldn't save those just now. Please try again." };
   }
 }
 

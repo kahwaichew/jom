@@ -43,7 +43,7 @@ async function Saved() {
           Nothing saved yet
         </h2>
         <p className="mt-1 text-sm text-mute">
-          Found a great spot on RedNote or Instagram? Paste the caption or add
+          Found a great spot on RedNote or Instagram? Paste its link or add
           screenshots, and Jom finds the real places on the map and keeps them
           here. Every new trip to that city includes them.
         </p>
