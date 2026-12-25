@@ -69,7 +69,7 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
         <div>
           <span className="text-sm font-bold">Screenshots</span>
           <p className="mt-0.5 text-xs text-mute">
-            Use these when the places are written on the pictures, or if the link won&apos;t open.
+            Use these for videos, or if Jom can&apos;t read everything from the link.
           </p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             {files.map((f, i) => (
@@ -189,12 +189,17 @@ function ImportResult({ result }: { result: ImportState }) {
         ))}
         {nothing && (
           <li className="text-mute">
-            {result.onlyLink
-              ? "The post's caption doesn't name any places. If they are written on its pictures, add screenshots of them."
-              : "Jom didn't spot any places in that post."}
+            Jom didn&apos;t spot any places in that post.
           </li>
         )}
       </ul>
+      {result.unseen && (
+        <p className="mt-2 text-sm text-mute">
+          {result.unseen === "video"
+            ? "This post is a video, which Jom can't watch, so it read only the caption. If more places are in the video, add screenshots of them."
+            : "Jom couldn't load this post's pictures, so it read only the caption. If more places are on them, add screenshots."}
+        </p>
+      )}
       {toSort.length > 0 && (
         <SortIntoCity
           places={toSort}

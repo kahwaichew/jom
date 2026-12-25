@@ -1,8 +1,16 @@
 import { z } from "zod";
-import { findUrl } from "./types";
+import type { PostImage } from "@/lib/llm/post-reader";
+import { findUrl, IMAGE_TYPES } from "./types";
 
-/** A post's own words, read from its public page. Used for one reading, never stored. */
-export type OpenedPost = { title: string; caption: string };
+/** A post, read from its public page. Used for one reading, never stored. */
+export type OpenedPost = {
+  title: string;
+  caption: string;
+  /** Where the post's pictures are, in order. Empty when the page doesn't say. */
+  pictures: string[];
+  /** A video post: Jom can't watch it. */
+  video: boolean;
+};
 
 export type OpenResult =
   | { ok: true; post: OpenedPost }
@@ -25,6 +33,7 @@ const OPENABLE = [
   "instagram.com",
   "instagr.am",
 ];
+const USER_AGENT = "Mozilla/5.0 (compatible; JomLinkReader/1.0)";
 const MAX_REDIRECTS = 5;
 const MAX_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
@@ -63,7 +72,7 @@ export async function openPost(
         cache: "no-store",
         signal,
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; JomLinkReader/1.0)",
+          "User-Agent": USER_AGENT,
           Accept: "text/html",
           "Accept-Language": "en,zh;q=0.8",
         },
@@ -101,21 +110,26 @@ export async function openPost(
 }
 
 async function readCapped(res: Response): Promise<string | null> {
+  const bytes = await readBytes(res, MAX_BYTES);
+  return bytes && new TextDecoder().decode(bytes);
+}
+
+/** The whole answer, or null once it passes `max` bytes. */
+async function readBytes(res: Response, max: number): Promise<Uint8Array | null> {
   const reader = res.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  let out = "";
-  for (;;) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (reader) {
     const { done, value } = await reader.read();
-    if (done) return out + decoder.decode();
-    bytes += value.byteLength;
-    if (bytes > MAX_BYTES) {
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
       await reader.cancel();
       return null;
     }
-    out += decoder.decode(value, { stream: true });
+    chunks.push(value);
   }
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 const REDNOTE_POST =
@@ -137,19 +151,27 @@ function pageKind(url: URL): "post" | "other" {
 export function readPostPage(html: string, url: URL): OpenedPost | null {
   // Sign-in and "not available" pages have other addresses, and other words.
   if (pageKind(url) === "other") return null;
-  if (isInstagram(url)) return clean("", metaTag(html, "og:description"));
+  if (isInstagram(url)) return named({ title: "", caption: metaTag(html, "og:description"), pictures: [], video: false });
   const id = url.pathname.match(REDNOTE_POST)![1];
   const note = redNoteState(html, id);
-  if (note) return clean(note.title, note.desc);
-  return clean(metaTag(html, "og:title"), metaTag(html, "og:description"));
+  if (note) return named(note);
+  return named({
+    title: metaTag(html, "og:title"),
+    caption: metaTag(html, "og:description"),
+    pictures: [],
+    video: false,
+  });
 }
 
-function clean(title: string, caption: string): OpenedPost | null {
+/** The post, or null when the page gives neither words nor pictures to go on. */
+function named(post: OpenedPost): OpenedPost | null {
   // A caption of hashtags alone names no places: the post is all in its pictures.
-  if (!caption.replace(/#[^#\s]+#?/g, "").trim()) return null;
+  const words = post.caption.replace(/#[^#\s]+#?/g, "").trim();
+  if (!words && !post.pictures.length && !post.video) return null;
   return {
-    title: title.trim().slice(0, 200),
-    caption: caption.trim().slice(0, MAX_CAPTION),
+    ...post,
+    title: post.title.trim().slice(0, 200),
+    caption: words ? post.caption.trim().slice(0, MAX_CAPTION) : "",
   };
 }
 
@@ -157,10 +179,7 @@ function clean(title: string, caption: string): OpenedPost | null {
  * RedNote puts the post in the page as a script value: JSON, except for bare
  * `undefined` and empty sets and maps such as `new Set([])`.
  */
-function redNoteState(
-  html: string,
-  id: string,
-): { title: string; desc: string } | null {
+function redNoteState(html: string, id: string): OpenedPost | null {
   const raw = html.match(
     /window\.__INITIAL_STATE__\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/,
   )?.[1];
@@ -174,9 +193,19 @@ function redNoteState(
     );
     const note = state?.note?.noteDetailMap?.[id]?.note;
     if (typeof note?.desc !== "string") return null;
+    const images: unknown[] = Array.isArray(note.imageList) ? note.imageList : [];
+    const video = note.type === "video";
     return {
       title: typeof note.title === "string" ? note.title : "",
-      desc: note.desc,
+      caption: note.desc,
+      // A video's only picture is its cover.
+      pictures: video
+        ? []
+        : images.flatMap((i) => {
+            const src = (i as { urlDefault?: unknown } | null)?.urlDefault;
+            return typeof src === "string" && pictureUrl(src) ? [src] : [];
+          }),
+      video,
     };
   } catch {
     return null;
@@ -211,6 +240,59 @@ function decodeEntities(s: string): string {
     const code = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
+}
+
+/** RedNote's picture servers, over https. The page names these, so they are checked like links. */
+function pictureUrl(raw: string): URL | null {
+  let u: URL;
+  try {
+    u = new URL(raw.replace(/^(http:)?\/\//, "https://"));
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.port || u.username || u.password) return null;
+  return /\.(rednotecdn|xhscdn)\.com$/i.test(u.hostname) ? u : null;
+}
+
+export type PictureLoader = (urls: string[]) => Promise<PostImage[]>;
+const MAX_PICTURE_BYTES = 3 * 1024 * 1024;
+
+/**
+ * Loads the opened post's own pictures for Claude to read once; they are never
+ * stored. All or nothing: a missing one could hold spots nobody hears about.
+ */
+export async function loadPictures(
+  urls: string[],
+  fetcher: typeof fetch = fetch,
+): Promise<PostImage[]> {
+  const signal = AbortSignal.timeout(15_000);
+  try {
+    return await Promise.all(
+      urls.map(async (raw) => {
+        const url = pictureUrl(raw);
+        if (!url) throw new Error("picture not on the list");
+        const res = await fetcher(url, {
+          redirect: "error",
+          cache: "no-store",
+          signal,
+          headers: { "User-Agent": USER_AGENT, Accept: "image/webp,image/jpeg,image/png" },
+        });
+        const mediaType = res.headers.get("content-type")?.split(";")[0].trim() ?? "";
+        if (!res.ok || !(IMAGE_TYPES as readonly string[]).includes(mediaType)) {
+          await res.body?.cancel();
+          throw new Error(`picture status ${res.status}`);
+        }
+        const bytes = await readBytes(res, MAX_PICTURE_BYTES);
+        if (!bytes?.length) throw new Error("picture empty or too large");
+        return {
+          mediaType: mediaType as PostImage["mediaType"],
+          base64: Buffer.from(bytes).toString("base64"),
+        };
+      }),
+    );
+  } catch {
+    return [];
+  }
 }
 
 /** The link in the link box: on its own, or inside the text RedNote's Share button copies. */
@@ -308,6 +390,8 @@ const demoOpener: PostOpener = async () => ({
   post: {
     title: "",
     caption: "Senso-ji, Tokyo, JP\nMeiji Jingu, Tokyo, JP\nShibuya Sky\nTsukiji Outer Market",
+    pictures: [],
+    video: false,
   },
 });
 

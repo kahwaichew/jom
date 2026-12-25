@@ -4,7 +4,7 @@ import type { PostImage, PostReader } from "@/lib/llm/post-reader";
 import { PostReaderOutput } from "@/lib/llm/post-reader";
 import type { LlmUsage } from "@/lib/llm/types";
 import type { MapProvider } from "@/lib/maps/types";
-import type { OpenedPost, PostOpener } from "./open-post";
+import type { OpenedPost, PictureLoader, PostOpener } from "./open-post";
 import type { NewSavedPlace, SavedStore } from "./store";
 import { normaliseUrl, type SourceKind } from "./types";
 
@@ -25,6 +25,11 @@ export type ImportResult = {
   linkUnread: boolean;
   /** The link went unread only because Jom's browser allowance is used up. */
   linkBusy: boolean;
+  /**
+   * Where the post may hold places Jom didn't read: a video, or pictures that
+   * would not load. The traveller can add screenshots of them.
+   */
+  unseen?: "video" | "pictures";
   /** Something was read, so this counts as an import. */
   read: boolean;
   usage?: LlmUsage;
@@ -35,6 +40,7 @@ export type ImportResult = {
 type Deps = {
   reader: PostReader;
   open: PostOpener;
+  loadPictures: PictureLoader;
   store: Pick<SavedStore, "cached" | "cache">;
   /** The map provider for a country (Google, Amap, NAVER or sample data). */
   providerFor: (country: string) => MapProvider;
@@ -79,6 +85,7 @@ export async function importPost(
   let usage: LlmUsage | undefined;
   let linkUnread = false;
   let linkBusy = false;
+  let unseen: ImportResult["unseen"];
   if (!extracted) {
     let post: OpenedPost | undefined;
     if (input.url) {
@@ -92,11 +99,29 @@ export async function importPost(
     }
     if (!post && !input.images.length)
       return { found: [], notFound: [], needsCity: [], linkUnread, linkBusy, read: false, linkHash, cached };
-    const res = await deps.reader.read({ post, images: input.images });
-    extracted = res.output;
-    usage = res.usage;
-    // Half a reading isn't kept: the link may open next time.
-    if (!linkUnread && extracted.places.length)
+    // Words first: most captions name the places, and pictures cost more to read.
+    if (post?.caption || input.images.length) {
+      const res = await deps.reader.read({ post, images: input.images });
+      extracted = res.output;
+      usage = res.usage;
+    }
+    if (post && (!extracted?.places.length || extracted.placesElsewhere)) {
+      const urls = post.pictures.slice(0, MAX_PICTURES - input.images.length);
+      const pictures = urls.length ? await deps.loadPictures(urls) : [];
+      log("pictures", { on: post.pictures.length, loaded: pictures.length, video: post.video });
+      if (pictures.length) {
+        const res = await deps.reader.read({
+          post,
+          images: [...input.images, ...pictures],
+        });
+        extracted = res.output;
+        usage = usage ? addUsage(usage, res.usage) : res.usage;
+      } else unseen = post.video ? "video" : "pictures";
+    }
+    if (!extracted)
+      return { found: [], notFound: [], needsCity: [], linkUnread, linkBusy, unseen, read: false, linkHash, cached };
+    // Half a reading isn't kept: the rest may load next time.
+    if (!linkUnread && !unseen && extracted.places.length)
       await deps.store
         .cache(
           linkHash,
@@ -125,12 +150,23 @@ export async function importPost(
     needsCity: places.filter((p) => !hasCity(p)),
     linkUnread,
     linkBusy,
+    unseen,
     read: true,
     usage,
     linkHash,
     cached,
   };
 }
+
+/** Claude takes up to 20 pictures at full size in one request; a RedNote post has at most 18. */
+const MAX_PICTURES = 20;
+
+const addUsage = (a: LlmUsage, b: LlmUsage): LlmUsage => ({
+  model: b.model,
+  inputTokens: a.inputTokens + b.inputTokens,
+  outputTokens: a.outputTokens + b.outputTokens,
+  costUsd: a.costUsd + b.costUsd,
+});
 
 /** Most places taken from one post. */
 export const MAX_PLACES = 15;
