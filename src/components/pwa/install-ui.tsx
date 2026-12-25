@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Download, EllipsisVertical, Share, SquarePlus, X } from "lucide-react";
+import { Download, EllipsisVertical, Share, Smartphone, SquarePlus, X } from "lucide-react";
+import { SettingsLink } from "@/components/account/settings";
 import { JomLogo } from "@/components/brand/JomLogo";
 import { installMode, nudgeAllowed, promptInstall, snoozeNudges, subscribeInstall, type InstallMode } from "@/lib/pwa/install";
 
@@ -135,10 +136,16 @@ export function InstallBanner() {
   );
 }
 
-/** Always-there card on Me (ignores the 30-day snooze); hidden once installed. */
+/** Always-there row on Me (ignores the 30-day snooze); hidden once installed. */
+export function InstallRow() {
+  if (useInstallMode() === "none") return null;
+  return <SettingsLink href="/me/install" icon={Smartphone} label="Add to home screen" hint="Full screen, and plans work offline" />;
+}
+
+/** Me > Add to home screen: how this device installs Jom. */
 export function InstallCard() {
   const mode = useInstallMode();
-  if (mode === "none") return null;
+  if (mode === "none") return <p className="mt-6 text-sm text-mute">Jom is already on this device, or this browser can&apos;t add it. On a phone, open Jom in Safari or Chrome.</p>;
   return (
     <section className="mt-6 rounded-[18px] bg-lime p-4 text-forest">
       <h2 className="font-extrabold">Add Jom to your home screen</h2>

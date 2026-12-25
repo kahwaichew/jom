@@ -56,7 +56,7 @@ export function Comments({
           <div className="mt-1 flex items-center justify-between gap-3">
             <p className="text-xs text-mute">
               Everyone sees this, from <b>{viewerName ?? "Traveller"}</b>.{" "}
-              <Link href="/me" className="font-bold text-forest underline underline-offset-2">
+              <Link href="/me/account" className="font-bold text-forest underline underline-offset-2">
                 Change name
               </Link>
             </p>

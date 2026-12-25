@@ -40,7 +40,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-62 | (Friend) Look around the trip you joined. | Plan, Map and Where to stay open; no Ask Jom, stop menu or Undo; the page says only the owner can change the plan; the trip is in your trips list as "Owner's trip". | must |
 | UAT-63 | (Owner) Make a new link, then the friend tries the old one. | The old link says it doesn't work; the new one works. | should |
 | UAT-64 | (Owner) Remove a member; (another member) Leave the trip. | Each asks first; afterwards the trip disappears from their list and opening its address shows "not found". | must |
-| UAT-65 | Change your name on Me, then look at the trip group. | Trip mates see the new name; nobody sees anyone's email. | should |
+| UAT-65 | Change your name in Me > Account settings, then look at the trip group. | Trip mates see the new name; nobody sees anyone's email. | should |
 | UAT-66 | (Two people on two phones) Open the trip's Chat and talk. | Messages appear on the other phone within a few seconds without refreshing; joined/left lines appear when people join or leave. | must |
 | UAT-67 | Share a place from the plan or your saves into the chat. | It shows as a place card that opens in the right maps app. | must |
 | UAT-68 | (Owner) Tap Add to plan on a shared place that isn't in the plan. | The cost sheet shows 1 AI edit first; after confirming, the Plan tab shows the edit preview. Members never see Add to plan. | should |
@@ -50,10 +50,10 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-72 | (Member) On a plan stop, tap ⋯ then Ask the group. | A "Keep X on Day N?" poll with Keep / Swap / Drop opens in the chat, free. | must |
 | UAT-73 | (Owner) Close a stop poll where Drop won, then apply it. | The button names the stop and day; the cost sheet shows 1 AI edit; the Plan tab shows the preview without that stop. Members never see the button. | must |
 | UAT-74 | Close a poll that ended in a tie. | It says it's a tie and offers no button. | should |
-| UAT-75 | Turn on notifications on Me, then have someone @mention you in a group trip's chat. | Your phone asks once for permission; the notification arrives within a minute. On iPhone, Me asks you to add Jom to the Home Screen first. | must |
+| UAT-75 | Turn on notifications in Me > Notifications, then have someone @mention you in a group trip's chat. | Your phone asks once for permission; the notification arrives within a minute. On iPhone, that page asks you to add Jom to the Home Screen first. | must |
 | UAT-76 | Ask a friend to start a poll in your group trip while Jom is closed. | You get "New poll" with their question; tapping it opens that trip's chat. | must |
 | UAT-77 | Have a friend write "@YourName" in the trip chat. Type "@" yourself too. | Only you get "mentioned you"; typing "@" suggests the trip's names. | should |
-| UAT-78 | Turn notifications off on Me, then have a friend start a poll. | Nothing arrives on that device. | should |
+| UAT-78 | Turn notifications off in Me > Notifications, then have a friend start a poll. | Nothing arrives on that device. | should |
 | UAT-79 | In a trip with someone who signed in with Google and someone who used an email link, look at Trips, the trip group and Chat. | The Google person shows their Google picture, the other a letter. A public plan's comments show letters only. | should |
 
 ## Split bill (Budget tab, ADR 0028)

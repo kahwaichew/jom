@@ -29,15 +29,13 @@ export default function Landing({ searchParams }: PageProps<"/">) {
             <Panel searchParams={searchParams} />
           </Suspense>
         </div>
-        <section aria-labelledby="what-jom-does" className="w-full text-forest lg:self-start lg:[grid-area:features]">
-          <h2 id="what-jom-does" className="text-center text-xs font-extrabold uppercase tracking-widest text-forest/70 lg:text-left">
-            What Jom does
-          </h2>
-          <ul className="mt-3 grid gap-2 text-sm lg:grid-cols-3 lg:gap-3">
+        <section aria-label="Features" className="w-full text-forest lg:self-start lg:[grid-area:features]">
+          <ul className="grid gap-1.5 text-sm sm:gap-2 lg:grid-cols-3 lg:gap-3">
             {FEATURES.map((f) => (
-              <li key={f.title} className="rounded-2xl bg-white/45 px-4 py-3 lg:p-4">
-                <span className="font-extrabold lg:block lg:text-base">{f.title}</span>{" "}
-                <span className="text-forest/80 lg:mt-1 lg:block">{f.body}</span>
+              <li key={f.title} className="text-center sm:rounded-2xl sm:bg-white/45 sm:px-4 sm:py-3 sm:text-left lg:p-4">
+                <span className="font-extrabold lg:block lg:text-base">{f.title}<span className="hidden sm:inline">.</span></span>{" "}
+                {/* Phones show the title only, to save space. */}
+                <span className="hidden text-forest/80 sm:inline lg:mt-1 lg:block">{f.body}</span>
               </li>
             ))}
           </ul>
@@ -50,9 +48,9 @@ export default function Landing({ searchParams }: PageProps<"/">) {
 
 /** Plain description of the app for visitors and Google's OAuth brand review. */
 const FEATURES = [
-  { title: "Plans from real places.", body: "Tell Jom where and how you like to travel; it builds day-by-day plans from places checked on the map." },
-  { title: "Saves what you find.", body: "Paste a RedNote or Instagram caption or screenshot and Jom keeps the places for your next trip." },
-  { title: "Edits with AI.", body: "Ask Jom to swap, move or add stops, preview the change, then keep it or undo." },
+  { title: "Plans from real places", body: "Tell Jom where and how you like to travel; it builds day-by-day plans from places checked on the map." },
+  { title: "Saves what you find", body: "Paste a social media link and Jom keeps the places for your next trip." },
+  { title: "Edits with AI", body: "Ask Jom to swap, move or add stops, preview the change, then keep it or undo." },
 ];
 
 async function Panel({ searchParams }: Pick<PageProps<"/">, "searchParams">) {

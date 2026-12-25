@@ -9,7 +9,7 @@ import { NAME_MAX } from "@/lib/groups/types";
 export function NameForm({ name }: { name: string }) {
   const [state, action, pending] = useActionState<NameState, FormData>(saveDisplayName, {});
   return (
-    <form action={action} className="mt-4 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
+    <form action={action} className="mt-6 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
       <label htmlFor="display-name" className="font-extrabold">
         Your name on Jom
       </label>
