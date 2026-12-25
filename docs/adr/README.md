@@ -11,7 +11,7 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0004](0004-background-jobs.md) | Background jobs behind a queue port | Accepted (runner: 0019) |
 | [0005](0005-map-provider-per-country.md) | Map provider per destination country | Accepted |
 | [0006](0006-storage-and-auth-order.md) | In-memory storage first, Supabase with RLS next | Superseded by 0009 |
-| [0007](0007-no-scraping.md) | No scraping of RedNote or Instagram | Accepted |
+| [0007](0007-no-scraping.md) | No scraping of RedNote or Instagram | Accepted, amended by 0035 |
 | [0008](0008-confirm-before-ai-spend.md) | Confirm before any AI spend, reserve then refund | Accepted |
 | [0009](0009-supabase-auth-guests-first.md) | Supabase Auth with guests first, email to keep trips | Superseded by 0010 |
 | [0010](0010-sign-in-required-google-and-email.md) | Sign-in required: Google and email link, no guests | Accepted |
@@ -39,3 +39,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0032](0032-public-plans.md) | Public plans: a cleaned copy, never the trip itself | Accepted |
 | [0033](0033-plan-covers-from-wikimedia.md) | Plan covers come from Wikimedia, one per plan | Accepted |
 | [0034](0034-google-profile-pictures.md) | Google profile pictures, for trip mates only | Accepted |
+| [0035](0035-open-the-pasted-link.md) | Jom opens the one link a traveller pastes | Accepted |

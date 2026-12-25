@@ -3,15 +3,24 @@
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { CircleCheck, CircleX, ImagePlus, Link2, X } from "lucide-react";
-import { importSaved, type ImportState } from "@/app/saved-actions";
+import {
+  importSaved,
+  saveToCity,
+  type ImportState,
+  type PlaceToSort,
+} from "@/app/saved-actions";
+import { DestinationSearch } from "@/components/form/DestinationSearch";
 import { Spinner } from "@/components/ui/Spinner";
 import { shrinkImage } from "@/lib/images/shrink";
+import type { Destination } from "@/lib/maps/destinations";
 import { MAX_IMAGES } from "@/lib/saved/types";
 
-/** Paste a post's caption and link, or add screenshots; Jom finds the places and saves them. Free, no confirm (Chew). */
+/** Paste a post's link, add screenshots, or both; Jom finds the places and saves them. Free, no confirm (Chew). */
 export function ImportForm({ left, limit }: { left: number; limit: number }) {
   const [files, setFiles] = useState<File[]>([]);
-  const [result, setResult] = useState<ImportState | null>(null);
+  const [result, setResult] = useState<
+    (ImportState & { importKey: number }) | null
+  >(null);
   const [pending, start] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -38,7 +47,7 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
             // Shrunk in the browser so 4 phone screenshots fit the upload limit.
             for (const f of await Promise.all(files.map((f) => shrinkImage(f)))) data.append("images", f);
             const res = await importSaved(data);
-            setResult(res);
+            setResult((r) => ({ ...res, importKey: (r?.importKey ?? 0) + 1 }));
             if (!res.error) {
               formRef.current?.reset();
               setFiles([]);
@@ -48,33 +57,20 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
       >
         <label className="block">
           <span className="flex items-center gap-1.5 text-sm font-bold">
-            <Link2 className="size-4" /> Link to the post{" "}
-            <span className="font-normal text-mute">(optional)</span>
+            <Link2 className="size-4" /> Link to the post
           </span>
           <input
             name="url"
-            inputMode="url"
+            autoComplete="off"
             placeholder="Paste what the Share button copies"
             className="mt-1.5 h-11 w-full rounded-xl bg-mist px-3 text-sm outline-none ring-1 ring-line focus:ring-2 focus:ring-forest"
           />
         </label>
-        <p className="text-xs text-mute">
-          Jom can&apos;t open the post, so add screenshots of it or copy its caption. The link takes you back to it later.
-        </p>
-        <label className="block">
-          <span className="text-sm font-bold">Caption or notes</span>
-          <textarea
-            name="text"
-            rows={5}
-            maxLength={5000}
-            placeholder={
-              "Paste the post's caption, or type places, one per line.\nFor example: Gwangjang Market, Seoul"
-            }
-            className="mt-1.5 w-full rounded-xl bg-mist px-3 py-2.5 text-sm outline-none ring-1 ring-line focus:ring-2 focus:ring-forest"
-          />
-        </label>
         <div>
           <span className="text-sm font-bold">Screenshots</span>
+          <p className="mt-0.5 text-xs text-mute">
+            Use these when the places are written on the pictures, or if the link won&apos;t open.
+          </p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             {files.map((f, i) => (
               <span
@@ -113,19 +109,6 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
             />
           </div>
         </div>
-        <label className="block">
-          <span className="text-sm font-bold">
-            City{" "}
-            <span className="font-normal text-mute">
-              (optional, helps when the post doesn&apos;t say)
-            </span>
-          </span>
-          <input
-            name="city"
-            placeholder="Seoul"
-            className="mt-1.5 h-11 w-full rounded-xl bg-mist px-3 text-sm outline-none ring-1 ring-line focus:ring-2 focus:ring-forest"
-          />
-        </label>
         <button
           type="submit"
           disabled={pending || left <= 0}
@@ -143,7 +126,7 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
           {left > 0
             ? `Free: ${left} of ${limit} imports left this month.`
             : `You have used all ${limit} free imports this month.`}{" "}
-          Jom reads only what you paste or upload, never the post itself.
+          Add a RedNote or Instagram link, screenshots, or both.
         </p>
       </form>
 
@@ -155,25 +138,37 @@ export function ImportForm({ left, limit }: { left: number; limit: number }) {
           {result.error}
         </p>
       )}
-      {result && !result.error && <ImportResult result={result} />}
+      {result && !result.error && (
+        <ImportResult key={result.importKey} result={result} />
+      )}
     </div>
   );
 }
 
 function ImportResult({ result }: { result: ImportState }) {
-  const saved = result.saved ?? [];
-  const already = result.already ?? [];
-  const missing = result.notFound ?? [];
+  const [saved, setSaved] = useState(result.saved ?? []);
+  const [already, setAlready] = useState(result.already ?? []);
+  const [missing, setMissing] = useState(result.notFound ?? []);
+  const [toSort, setToSort] = useState(result.needsCity ?? []);
+  const nothing =
+    !saved.length && !already.length && !missing.length && !toSort.length;
   return (
     <section
       aria-live="polite"
       className="rounded-2xl bg-card p-4 ring-1 ring-line"
     >
-      <h2 className="font-extrabold">
-        {saved.length
-          ? `Saved ${saved.length} place${saved.length === 1 ? "" : "s"} from ${result.from}`
-          : "No new places saved"}
-      </h2>
+      {(saved.length > 0 || !toSort.length) && (
+        <h2 className="font-extrabold">
+          {saved.length
+            ? `Saved ${saved.length} place${saved.length === 1 ? "" : "s"} from ${result.from}`
+            : "No new places saved"}
+        </h2>
+      )}
+      {result.linkUnread && (
+        <p className="mt-1 text-sm text-mute">
+          Jom couldn&apos;t open the link, so it read only your screenshots.
+        </p>
+      )}
       <ul className="mt-2 space-y-1.5 text-sm">
         {saved.map((p) => (
           <li key={p.id} className="flex items-center gap-2">
@@ -186,20 +181,32 @@ function ImportResult({ result }: { result: ImportState }) {
             <CircleCheck className="size-4 shrink-0" /> {name} (already saved)
           </li>
         ))}
-        {missing.map((p) => (
-          <li key={`m-${p.name}`} className="flex items-center gap-2 text-mute">
+        {missing.map((p, i) => (
+          <li key={`m-${i}`} className="flex items-center gap-2 text-mute">
             <CircleX className="size-4 shrink-0 text-coral-text" /> {p.name}{" "}
             <span>· not found on the map</span>
           </li>
         ))}
-        {!saved.length && !already.length && !missing.length && (
+        {nothing && (
           <li className="text-mute">
-            {result.onlyTitle
-              ? "The share link only carries the post's title, which doesn't name a place. Add screenshots of the post (or its caption) with the link and try again."
+            {result.onlyLink
+              ? "The post's caption doesn't name any places. If they are written on its pictures, add screenshots of them."
               : "Jom didn't spot any places in that post."}
           </li>
         )}
       </ul>
+      {toSort.length > 0 && (
+        <SortIntoCity
+          places={toSort}
+          url={result.url}
+          onSaved={(done, res) => {
+            setToSort((all) => all.filter((p) => !done.includes(p)));
+            setSaved((all) => [...all, ...(res.saved ?? [])]);
+            setAlready((all) => [...new Set([...all, ...(res.already ?? [])])]);
+            setMissing((all) => [...all, ...(res.notFound ?? [])]);
+          }}
+        />
+      )}
       {(saved.length > 0 || already.length > 0) && (
         <Link
           href="/saved"
@@ -209,5 +216,94 @@ function ImportResult({ result }: { result: ImportState }) {
         </Link>
       )}
     </section>
+  );
+}
+
+/** The post didn't say which city these are in: tick the ones in a city, choose it, save. */
+function SortIntoCity({
+  places,
+  url,
+  onSaved,
+}: {
+  places: PlaceToSort[];
+  url?: string;
+  onSaved: (done: PlaceToSort[], result: ImportState) => void;
+}) {
+  const [skipped, setSkipped] = useState<PlaceToSort[]>([]);
+  const [city, setCity] = useState<Destination | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const picked = places.filter((p) => !skipped.includes(p));
+  return (
+    <div className="mt-3 rounded-xl bg-lime-soft p-3">
+      <h3 className="font-extrabold">Which city are these in?</h3>
+      <p className="mt-0.5 text-sm text-mute">
+        The post doesn&apos;t say. Different cities? Tick the ones in one city, save, then do the rest.
+      </p>
+      <ul className="mt-1">
+        {places.map((p, i) => (
+          <li key={i}>
+            <label className="flex min-h-11 items-center gap-2.5 text-sm font-semibold">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0 accent-forest"
+                checked={!skipped.includes(p)}
+                disabled={pending}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setSkipped((all) =>
+                    on ? all.filter((x) => x !== p) : [...all, p],
+                  );
+                }}
+              />
+              <span>
+                {p.name}
+                {p.localName && p.localName !== p.name && (
+                  <span className="ml-1.5 font-normal text-mute">
+                    {p.localName}
+                  </span>
+                )}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {/* A new search for each round, so the last city typed doesn't linger. */}
+      <DestinationSearch key={places.length} value={city} onChange={setCity} />
+      <button
+        type="button"
+        disabled={pending || !city || !picked.length}
+        onClick={() =>
+          start(async () => {
+            if (!city) return;
+            const res = await saveToCity({
+              places: picked,
+              city: city.city,
+              country: city.country,
+              url,
+            });
+            setError(res.error ?? null);
+            if (res.error) return;
+            onSaved(picked, res);
+            setCity(null);
+            setSkipped([]);
+          })
+        }
+        className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-lime font-extrabold text-forest disabled:opacity-60"
+      >
+        {pending ? (
+          <>
+            <Spinner className="size-5" /> Saving…
+          </>
+        ) : (
+          `Save ${picked.length} place${picked.length === 1 ? "" : "s"}${city ? ` to ${city.city}` : ""}`
+        )}
+      </button>
+      {error && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-coral-text">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

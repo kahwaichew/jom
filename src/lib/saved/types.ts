@@ -89,21 +89,3 @@ export function normaliseUrl(url: string): string {
 export function findUrl(text: string): string | undefined {
   return text.match(/https?:\/\/[^\s，。、"'<>）)]+/)?.[0];
 }
-
-/** Removes links and the app's "copy this and open RedNote" boilerplate from shared text. */
-export function stripShareBoilerplate(text: string, url?: string): string {
-  return (url ? text.split(url).join(" ") : text)
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(/复制(本条|这条)信息[\s\S]*$/, " ")
-    .replace(/打开【?小红书】?\s*App[\s\S]*$/i, " ")
-    .replace(/Copy (and|&) open (rednote|xiaohongshu)[\s\S]*$/i, " ")
-    .trim();
-}
-
-/**
- * What the Share button copies, minus the link and boilerplate: usually the post's title.
- * "上海必吃小笼包 http://xhslink.com/a/x 复制本条信息，打开【小红书】App查看精彩内容！" -> "上海必吃小笼包".
- */
-export function shareTitle(text: string, url?: string): string {
-  return stripShareBoilerplate(text, url).replace(/\s+/g, " ").trim();
-}

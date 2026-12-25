@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DemoPostReader, type PostReader } from "@/lib/llm/post-reader";
 import { CuratedProvider } from "@/lib/maps/providers/curated";
-import { contentHash, importPost } from "@/lib/saved/import";
+import { contentHash, importPost, locateAll } from "@/lib/saved/import";
+import type { PostOpener } from "@/lib/saved/open-post";
 import { MemorySavedStore } from "@/lib/saved/store";
 import { findUrl, normaliseUrl, sourceKindOf } from "@/lib/saved/types";
 import { tokyo } from "@/fixtures/cities/tokyo";
@@ -34,6 +35,13 @@ const reader = (
   },
 });
 
+const opens: PostOpener = async () => ({
+  ok: true,
+  post: { title: "Tokyo", caption: "Tokyo list" },
+});
+const blocked: PostOpener = async () => ({ ok: false, reason: "status 461" });
+const image = { mediaType: "image/png" as const, base64: "AAAA" };
+
 describe("saved post import", () => {
   it("knows RedNote and Instagram links and cleans share parameters", () => {
     expect(
@@ -59,21 +67,18 @@ describe("saved post import", () => {
   it("hashes the same post the same way, whatever the share parameters", () => {
     const one = contentHash({
       url: "https://www.instagram.com/p/C1/?igsh=a",
-      text: "hi",
       images: [],
     });
     expect(
       contentHash({
         url: "https://www.instagram.com/p/C1?utm_source=b",
-        text: " hi ",
         images: [],
       }),
     ).toBe(one);
     expect(
       contentHash({
         url: "https://www.instagram.com/p/C2",
-        text: "hi",
-        images: [],
+          images: [],
       }),
     ).not.toBe(one);
   });
@@ -90,11 +95,11 @@ describe("saved post import", () => {
         calls,
       ),
       store,
+      open: opens,
       providerFor: () => new CuratedProvider(),
     };
     const input = {
       url: "https://www.instagram.com/p/C1/",
-      text: "Tokyo list",
       images: [],
     };
 
@@ -116,6 +121,59 @@ describe("saved post import", () => {
     expect(again.found[0].ownerId).toBe("u2");
   });
 
+  it("reads nothing, and counts nothing, when the link won't open and there are no screenshots", async () => {
+    const calls = { n: 0 };
+    const res = await importPost(
+      { url: "https://www.rednote.com/explore/1", images: [] },
+      "u1",
+      "rednote",
+      {
+        reader: reader([], calls),
+        store: new MemorySavedStore(),
+        open: blocked,
+        providerFor: () => new CuratedProvider(),
+      },
+    );
+    expect(res).toMatchObject({ read: false, linkUnread: true, found: [] });
+    expect(calls.n).toBe(0);
+  });
+
+  it("falls back to the screenshots, and tries the link again next time", async () => {
+    const calls = { n: 0 };
+    const deps = {
+      reader: reader([{ name: shrine.name, city: "Tokyo", country: "JP" }], calls),
+      store: new MemorySavedStore(),
+      open: blocked,
+      providerFor: () => new CuratedProvider(),
+    };
+    const input = { url: "https://www.rednote.com/explore/1", images: [image] };
+    const res = await importPost(input, "u1", "rednote", deps);
+    expect(res).toMatchObject({ read: true, linkUnread: true });
+    expect(res.found).toHaveLength(1);
+    await importPost(input, "u1", "rednote", deps);
+    expect(calls.n).toBe(2);
+  });
+
+  it("hands back places with no city instead of guessing one", async () => {
+    const res = await importPost({ images: [image] }, "u1", "screenshot", {
+      reader: reader([
+        { name: shrine.name, city: "", country: "" },
+        { name: shrine.name, city: "Tokyo", country: "JP" },
+      ]),
+      store: new MemorySavedStore(),
+      open: opens,
+      providerFor: () => new CuratedProvider(),
+    });
+    expect(res.needsCity.map((p) => p.name)).toEqual([shrine.name]);
+    expect(res.found).toHaveLength(1);
+    const sorted = await locateAll(
+      res.needsCity.map((p) => ({ ...p, city: "Tokyo", country: "JP" })),
+      { ownerId: "u1", sourceKind: "screenshot" },
+      () => new CuratedProvider(),
+    );
+    expect(sorted.found[0]).toMatchObject({ city: "Tokyo", country: "JP" });
+  });
+
   it("saves each map place once per traveller and lists them by city", async () => {
     const store = new MemorySavedStore();
     const item = {
@@ -135,7 +193,7 @@ describe("saved post import", () => {
 
   it("demo reader turns 'Place, City, CC' lines into places", async () => {
     const { output } = await new DemoPostReader().read({
-      text: `${shrine.name}, Tokyo, JP\nhttps://x.com`,
+      post: { title: "", caption: `${shrine.name}, Tokyo, JP` },
       images: [],
     });
     expect(output.places).toEqual([
@@ -148,15 +206,5 @@ describe("saved post import", () => {
         tip: "",
       },
     ]);
-  });
-});
-
-describe("share text", () => {
-  it("keeps the post title and drops the link and app boilerplate", async () => {
-    const { shareTitle, stripShareBoilerplate } = await import("@/lib/saved/types");
-    const share = "上海必吃小笼包🥟 http://xhslink.com/a/AbC123 复制本条信息，打开【小红书】App查看精彩内容！";
-    expect(shareTitle(share, "http://xhslink.com/a/AbC123")).toBe("上海必吃小笼包🥟");
-    expect(shareTitle("http://xhslink.com/a/AbC123", "http://xhslink.com/a/AbC123")).toBe("");
-    expect(stripShareBoilerplate("Day 1\nYu Garden\nhttp://xhslink.com/a/x")).toBe("Day 1\nYu Garden");
   });
 });
