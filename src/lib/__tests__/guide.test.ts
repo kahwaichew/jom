@@ -4,7 +4,8 @@ import { breakWord, fontsFor } from "@/lib/guide/fonts";
 import { LABELS } from "@/lib/guide/labels";
 import { buildGuide, flightOrigin, staleness } from "@/lib/guide/model";
 import { MAX_HEIGHT, renderGuide } from "@/lib/guide/pdf";
-import { coverSize, findPhotos, type GuidePhoto, loadPhotos, namesPlace, toPhoto } from "@/lib/guide/photos";
+import { pickCovers } from "@/lib/covers/pick";
+import { coverChoices, coverSize, findPhotos, type GuidePhoto, loadPhotos, namesPlace, toPhoto } from "@/lib/guide/photos";
 import { GuideText } from "@/lib/guide/types";
 import { AnthropicGuideWriter, DemoGuideWriter, guideInput, guidePlaces, toGuideText } from "@/lib/guide/writer";
 import { daNang, zhOutput } from "./guide-fixture";
@@ -203,6 +204,41 @@ describe("when Wikimedia says too many requests", () => {
     expect(busy).toBe(true);
     expect(found.size).toBe(0);
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("plan covers", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const photo = (n: string) => toPhoto(file(n))!;
+  const plan = [{ stops: guidePlaces(daNang), cities: ["Da Nang"] }];
+
+  it("chooses among photos of the plan's own sights, wide ones only", async () => {
+    vi.stubGlobal("fetch", async (input: string) => {
+      const u = new URL(input);
+      if (u.hostname === "en.wikipedia.org") return Response.json({ query: { pages: [{ title: "Linh Ung Pagoda", pageimage: "Lady_Buddha.jpg", coordinates: [{ lat: 16.1, lon: 108.28 }] }] } });
+      if (u.searchParams.get("generator")) return Response.json({ query: { pages: [file("Linh Ung statue"), file("Linh Ung tall", { width: 1000, height: 1500 }), file("Linh Ung parking lot"), file("Da Nang harbour")] } });
+      return Response.json({ query: { pages: [file("Lady Buddha")] } });
+    });
+    expect((await coverChoices(plan))[0].map((p) => p.title)).toEqual(["Lady Buddha", "Linh Ung statue"]);
+  });
+
+  it("asks once and gives up when Wikimedia is busy, so pages don't wait", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => (calls++, new Response("slow down", { status: 429, headers: { "retry-after": "1" } })));
+    expect(await coverChoices([...plan, ...plan])).toEqual([[], []]);
+    expect(calls).toBeLessThanOrEqual(2);
+  });
+
+  it("gives plans for one city different covers, and each plan the same one every time", () => {
+    const photos = ["A", "B", "C"].map(photo);
+    const plans = ["p1", "p2", "p3"].map((id) => ({ id, photos }));
+    const covers = pickCovers(plans);
+    expect(new Set([...covers.values()].map((c) => c.page)).size).toBe(3);
+    expect(pickCovers([plans[0]]).get("p1")).toEqual(covers.get("p1"));
+    expect(new Set(Array.from({ length: 30 }, (_, i) => pickCovers([{ id: `t${i}`, photos }]).get(`t${i}`)!.page)).size).toBe(3);
+    expect(covers.get("p1")!.srcSet).toMatch(/500w, .*\/960px-.* 960w, .*\/1280px-.* 1280w$/);
+    expect(pickCovers([{ id: "x", photos: [] }]).size).toBe(0);
+    expect(pickCovers(["y", "z"].map((id) => ({ id, photos: [photo("A")] }))).size).toBe(2);
   });
 });
 

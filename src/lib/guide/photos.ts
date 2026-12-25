@@ -49,15 +49,18 @@ type Answer<T> = { pages?: T[]; normalized?: { from: string; to: string }[]; red
  */
 class Wikimedia {
   busy = false;
+  /** `patient`: wait and ask once more when told to slow down. A PDF can wait, a page can't. `stopAt`: ask nothing new after this time. */
+  constructor(private readonly opts: { patient: boolean; stopAt?: number } = { patient: true }) {}
   async query<T>(base: string, params: Record<string, string>): Promise<Answer<T>> {
     const url = `${base}?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params })}`;
     for (let attempt = 0; attempt < 2 && !this.busy; attempt++) {
+      if (this.opts.stopAt && Date.now() > this.opts.stopAt) return {};
       try {
         const res = await fetch(url, { headers: apiHeaders(), signal: AbortSignal.timeout(TIMEOUT_MS), next: { revalidate: MONTH_S } });
         if (res.ok) return ((await res.json()) as { query?: Answer<T> }).query ?? {};
         if (res.status !== 429) return {};
         const wait = Number(res.headers.get("retry-after") ?? 1);
-        if (attempt === 1 || !(wait <= MAX_WAIT_S)) this.busy = true;
+        if (!this.opts.patient || attempt === 1 || !(wait <= MAX_WAIT_S)) this.busy = true;
         else await new Promise((r) => setTimeout(r, wait * 1000));
       } catch {
         return {};
@@ -115,8 +118,9 @@ export function toPhoto(p: FilePage): GuidePhoto | null {
   };
 }
 
-/** The same photo at cover size, or as it is when the original is smaller. */
-export const coverSize = (p: GuidePhoto): string => (p.width > COVER ? p.url.replace(`/${THUMB}px-`, `/${COVER}px-`) : p.url);
+/** The same photo at another of Wikimedia's ready-made widths, or as it is when the original is smaller. */
+export const atWidth = (p: GuidePhoto, width: 960 | 1280): string => (p.width > width ? p.url.replace(`/${THUMB}px-`, `/${width}px-`) : p.url);
+export const coverSize = (p: GuidePhoto): string => atWidth(p, COVER);
 
 const FOOD = /\b(dish|food|soup|noodles?|bread|cuisine|dessert|snack|sandwich|pastry|cake|drink|beverage|dumplings?|rice|salad|sauce|pancake|sausage|stew|curry|cheese|tea|coffee|confectionery|seafood|sushi|pizza|pasta|bun|roll|hot ?pot|barbecue|delicacy)\b/i;
 
@@ -172,6 +176,23 @@ const SAME_PLACE_KM = 5;
 /** Titles that can be sent in one request: "|" separates them and brackets are not allowed. */
 const askable = (t: string) => t.replace(/\([^)]*\)/g, " ").replace(/[|[\]{}<>#]/g, " ").replace(/\s+/g, " ").trim();
 
+type Sight = Pick<PlanStop, "kind" | "place">;
+const sightsOf = <S extends Sight>(stops: S[]) => stops.filter((s) => s.kind === "visit" && (s.place.location.lat !== 0 || s.place.location.lng !== 0));
+
+/** The photo that leads a sight's article, or "". The article must be about something at that spot: many places share a name. */
+function leadOfSight(pages: Map<string, ArticlePage>, s: Sight): string {
+  const page = pages.get(askable(s.place.name));
+  const at = page?.coordinates?.[0];
+  return at && haversineM(s.place.location, { lat: at.lat, lng: at.lon }) <= SAME_PLACE_KM * 1000 ? fileName(page!.pageimage!) : "";
+}
+
+/** Photos taken near a sight and named after it. */
+async function photosNear(wiki: Wikimedia, s: Sight, cities: string[]): Promise<GuidePhoto[]> {
+  const at = `${s.place.location.lat}|${s.place.location.lng}`;
+  const { pages: files = [] } = await wiki.query<FilePage>(COMMONS, { ...FILE_INFO, generator: "geosearch", ggsnamespace: "6", ggscoord: at, ggsradius: "1000", ggslimit: "50" });
+  return files.filter((f) => namesPlace(f.title, s.place, cities)).flatMap((f) => toPhoto(f) ?? []);
+}
+
 /**
  * Up to three photos per sight (its Wikipedia photo, then ones taken near it and
  * named after it), and one per dish for places to eat. Whatever fails is left
@@ -180,28 +201,18 @@ const askable = (t: string) => t.replace(/\([^)]*\)/g, " ").replace(/[|[\]{}<>#]
  */
 export async function findPhotos(stops: PlanStop[], cities: string[]): Promise<{ found: Map<string, GuidePhoto[]>; busy: boolean }> {
   const wiki = new Wikimedia();
-  const sights = stops.filter((s) => s.kind === "visit" && (s.place.location.lat !== 0 || s.place.location.lng !== 0));
+  const sights = sightsOf(stops);
   const meals = stops.filter((s) => s.kind === "meal" && s.dishes?.length);
   const pages = await articles(wiki, [...sights.map((s) => askable(s.place.name)), ...meals.flatMap((s) => s.dishes!.slice(0, 3).map(askable))].filter(Boolean));
 
-  /** A sight's article must be about something at that spot: many places share a name. */
-  const leadOfSight = (s: PlanStop) => {
-    const page = pages.get(askable(s.place.name));
-    const at = page?.coordinates?.[0];
-    return at && haversineM(s.place.location, { lat: at.lat, lng: at.lon }) <= SAME_PLACE_KM * 1000 ? fileName(page!.pageimage!) : "";
-  };
   /** "Duck" is a bird and "Turkey" a country: only articles about food count. */
   const leadOfDish = (dish: string) => {
     const page = pages.get(askable(dish));
     return page && FOOD.test(page.description ?? "") ? fileName(page.pageimage!) : "";
   };
-  const leads = await filesByName(wiki, [...sights.map(leadOfSight), ...meals.flatMap((s) => s.dishes!.slice(0, 3).map(leadOfDish))].filter(Boolean));
+  const leads = await filesByName(wiki, [...sights.map((s) => leadOfSight(pages, s)), ...meals.flatMap((s) => s.dishes!.slice(0, 3).map(leadOfDish))].filter(Boolean));
 
-  const near = await pooled(sights, 3, async (s) => {
-    const at = `${s.place.location.lat}|${s.place.location.lng}`;
-    const { pages: files = [] } = await wiki.query<FilePage>(COMMONS, { ...FILE_INFO, generator: "geosearch", ggsnamespace: "6", ggscoord: at, ggsradius: "1000", ggslimit: "50" });
-    return files.filter((f) => namesPlace(f.title, s.place, cities)).flatMap((f) => toPhoto(f) ?? []);
-  });
+  const near = await pooled(sights, 3, (s) => photosNear(wiki, s, cities));
 
   const used = new Set<string>();
   const take = (list: (GuidePhoto | undefined)[]) => {
@@ -215,7 +226,7 @@ export async function findPhotos(stops: PlanStop[], cities: string[]): Promise<{
   };
   const found = new Map<string, GuidePhoto[]>();
   const keep = (s: PlanStop, photos: GuidePhoto[]) => void (photos.length && found.set(s.place.providerPlaceId, photos));
-  sights.forEach((s, i) => keep(s, take([leads.get(leadOfSight(s)), ...spread(near[i])])));
+  sights.forEach((s, i) => keep(s, take([leads.get(leadOfSight(pages, s)), ...spread(near[i])])));
   for (const s of meals) {
     keep(
       s,
@@ -229,6 +240,36 @@ export async function findPhotos(stops: PlanStop[], cities: string[]): Promise<{
   }
   return { found, busy: wiki.busy };
 }
+
+/** A page shows drawn covers rather than wait longer than this for photos. */
+const COVERS_WAIT_MS = 5000;
+/** With fewer article photos than this to choose from, look for others taken at the plan's sights. */
+const ENOUGH = 3;
+
+/**
+ * Photos that could be a plan's cover, for several plans at once: the lead
+ * photos of the articles about its sights, and when those are few, photos taken
+ * at some of its sights. Two to five requests a plan, then cached for a month.
+ */
+export async function coverChoices(plans: { stops: Pick<PlanStop, "kind" | "place">[]; cities: string[] }[]): Promise<GuidePhoto[][]> {
+  const wiki = new Wikimedia({ patient: false, stopAt: Date.now() + COVERS_WAIT_MS });
+  return pooled(plans, 4, async ({ stops, cities }) => {
+    const sights = [...new Map(sightsOf(stops).map((s) => [s.place.providerPlaceId, s])).values()];
+    if (!sights.length) return [];
+    const pages = await articles(wiki, sights.map((s) => askable(s.place.name)).filter(Boolean));
+    const names = sights.map((s) => leadOfSight(pages, s)).filter(Boolean);
+    const found = names.length ? [...(await filesByName(wiki, names)).values()].filter(fitsCover) : [];
+    for (const s of sights.slice(0, ENOUGH)) {
+      if (found.length >= ENOUGH) break;
+      found.push(...spread((await photosNear(wiki, s, cities)).filter(fitsCover)).slice(0, 2));
+    }
+    return [...new Map(found.map((p) => [p.page, p])).values()];
+  });
+}
+
+const DULL = /\b(parking|car park|toilets?|restrooms?|construction|bus stop|buses|entrance gate|ticket office|panorama)\b/i;
+/** Wide enough to fill a banner sharply, and not of the car park. */
+const fitsCover = (p: GuidePhoto) => p.width >= 960 && p.width / p.height >= 1.2 && !DULL.test(p.title);
 
 /** Different photographers first, so three photos are not three frames of one shot. */
 function spread(files: GuidePhoto[]): GuidePhoto[] {

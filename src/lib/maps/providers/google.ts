@@ -215,10 +215,6 @@ type GooglePlace = {
   id: string;
   businessStatus?: string;
   regularOpeningHours?: { weekdayDescriptions?: string[] };
-  photos?: {
-    name: string;
-    authorAttributions?: { displayName?: string; uri?: string }[];
-  }[];
   displayName?: { text: string };
   location?: { latitude: number; longitude: number };
   rating?: number;
@@ -362,47 +358,6 @@ export class GoogleProvider implements MapProvider {
       place: this.toPlace(p, category ?? "sight"),
       hours: p.regularOpeningHours?.weekdayDescriptions,
     };
-  }
-
-  /**
-   * A cover photo for a city: the first photo of Google's top result for the
-   * city name, with the photographer's name, which Google requires us to show.
-   */
-  async cityPhoto(
-    city: string,
-    country: string,
-    maxWidthPx = 1200,
-  ): Promise<{ uri: string; author?: string; authorUri?: string } | null> {
-    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": this.apiKey,
-        "X-Goog-FieldMask": "places.photos",
-      },
-      body: JSON.stringify({
-        textQuery: city,
-        regionCode: country,
-        pageSize: 1,
-      }),
-    });
-    if (!res.ok)
-      throw new Error(`Google city photo search failed: ${res.status}`);
-    const photo = ((await res.json()) as { places?: GooglePlace[] }).places?.[0]
-      ?.photos?.[0];
-    if (!photo) return null;
-    const media = await mapFetch(
-      `${PLACES_URL}/${photo.name}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true`,
-      {
-        headers: { "X-Goog-Api-Key": this.apiKey },
-      },
-    );
-    if (!media.ok)
-      throw new Error(`Google photo fetch failed: ${media.status}`);
-    const { photoUri } = (await media.json()) as { photoUri?: string };
-    if (!photoUri) return null;
-    const by = photo.authorAttributions?.[0];
-    return { uri: photoUri, author: by?.displayName, authorUri: by?.uri };
   }
 
   private toPlace(p: GooglePlace, category: PlaceCategory): Place {

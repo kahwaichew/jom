@@ -6,13 +6,14 @@ import { BadgeRow } from "@/components/public/badge-look";
 import { Comments } from "@/components/public/Comments";
 import { CountView, PlanActions, ReportButton } from "@/components/public/PlanActions";
 import { PublicPlanView } from "@/components/public/PublicPlanView";
-import { CityPhoto } from "@/components/trip/CityPhoto";
+import { CoverCredits, PlanCover } from "@/components/trip/PlanCover";
 import { BackButton } from "@/components/ui/BackButton";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { creatorBadges } from "@/lib/badges/badges";
+import { loadCovers } from "@/lib/covers/load";
+import { publicCover } from "@/lib/covers/plans";
 import { loadPublicPlan } from "@/lib/public/load";
 import { currentUserId } from "@/lib/session/user";
-import { cityPhotos } from "@/lib/spots/load";
 import { groupStore, publicPlanStore } from "@/lib/store";
 
 type Props = PageProps<"/p/[slug]">;
@@ -39,30 +40,30 @@ async function PlanPage({ params }: Pick<Props, "params">) {
   const plan = await loadPublicPlan(slug);
   if (!plan) notFound();
   const store = await publicPlanStore();
-  const [liked, comments, stats, photos, viewerName] = await Promise.all([
+  const covers = loadCovers([publicCover(plan.id, plan.plan)]);
+  const [liked, comments, stats, viewerName] = await Promise.all([
     viewerId ? store.liked([plan.id], viewerId) : new Set<string>(),
     store.comments(plan.id),
     store.authorStats(plan.ownerId),
-    cityPhotos([plan]),
     viewerId ? (await groupStore()).displayName(viewerId).catch(() => null) : null,
   ]);
   const mine = viewerId === plan.ownerId;
   return (
     <main>
       <CountView slug={slug} />
-      {viewerId && (
-        <div className="mb-4">
-          <BackButton fallback="/explore" label="Back" />
+      <header className="flex items-start gap-3">
+        {viewerId && <BackButton fallback="/explore" />}
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-extrabold leading-tight tracking-tight md:text-3xl">{plan.title}</h1>
+          <p className="mt-1 text-sm text-mute">
+            {days(plan.days)} · {plan.places} places · {PACE[plan.plan.pace]}
+            {plan.views > 0 && ` · ${plan.views.toLocaleString("en")} ${plan.views === 1 ? "view" : "views"}`}
+          </p>
         </div>
-      )}
-      <CityPhoto city={plan.city} photo={photos.get(plan)} className="h-40 w-full rounded-[18px] md:h-56" />
-      <div className="mt-4">
-        <h1 className="text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">{plan.title}</h1>
-        <p className="mt-1 text-sm text-mute">
-          {days(plan.days)} · {plan.places} places · {PACE[plan.plan.pace]}
-          {plan.views > 0 && ` · ${plan.views.toLocaleString("en")} ${plan.views === 1 ? "view" : "views"}`}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      </header>
+      <PlanCover id={plan.id} covers={covers} sizes="(min-width: 768px) 1100px, 100vw" className="mt-4 h-44 w-full rounded-[18px] md:h-64" />
+      <div className="mt-3">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <span>
             by <b>{plan.authorName}</b>
           </span>
@@ -83,6 +84,7 @@ async function PlanPage({ params }: Pick<Props, "params">) {
           <ReportButton slug={slug} />
         </div>
       )}
+      <CoverCredits covers={covers} className="mt-6" />
     </main>
   );
 }

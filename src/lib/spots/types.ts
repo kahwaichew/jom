@@ -31,26 +31,16 @@ export const Spot = z.object({
 });
 export type Spot = z.infer<typeof Spot>;
 
-export const CityPhoto = z.object({
-  uri: z.string().url(),
-  /** Google requires the photographer's name next to the photo. */
-  author: z.string().optional(),
-  authorUri: z.string().optional(),
-  fetchedAt: z.string(),
-});
-export type CityPhoto = z.infer<typeof CityPhoto>;
-
 export const PoolStatus = z.enum(["building", "ready", "failed"]);
 export type PoolStatus = z.infer<typeof PoolStatus>;
 
-/** Everything Jom keeps per city: the spot pool and a cover photo. Shared by all users. */
+/** Everything Jom keeps per city: the spot pool. Shared by all users. */
 export type CityPool = {
   cityKey: string;
   city: string;
   country: string;
   status: PoolStatus;
   spots: Spot[];
-  photo: CityPhoto | null;
   updatedAt: string;
 };
 

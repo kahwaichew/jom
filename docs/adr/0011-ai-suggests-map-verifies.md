@@ -10,7 +10,7 @@ Planner v2 (Chew, Dec 13) starts from every spot worth visiting in a city: famou
 - **AI suggests names only.** Claude Haiku 5.5 (structured output, effort low) lists 20 to 25 famous spots and 4 to 8 day trips, with a one-line reason each. No restaurants: meals are chosen later along each day's route.
 - **The map decides what is real.** Each name goes through a Google Text Search (`findPlace`, 5 at a time). Not found, permanently closed, or not a stop (pier, station, hotel; see ADR for PR 9's type rules) means dropped. Duplicates are merged by place id. Coordinates, ratings and opening hours always come from Google, never from the AI.
 - **Works without the AI.** If Claude is unavailable (today: Chew's org is disabled) or fewer than 8 names survive, category searches fill the pool; with no map key, the curated starter list does.
-- **City photos** come from Google Place Photos (top result for the city name), cached with the pool for 7 days, with the photographer credited on the image. The drawn skyline stays as the fallback.
+- **City photos** (replaced by ADR 0033) come from Google Place Photos (top result for the city name), cached with the pool for 7 days, with the photographer credited on the image. The drawn skyline stays as the fallback.
 - **Server-only table.** RLS on with no policies and grants only to `service_role`; pages read a pool only after checking the viewer owns the trip.
 
 ## Cost

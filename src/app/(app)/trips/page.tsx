@@ -5,8 +5,10 @@ import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { ChevronRight, Plus } from "lucide-react";
 import { CityArt } from "@/components/trip/CityArt";
-import { CityPhoto } from "@/components/trip/CityPhoto";
-import { loadCityPools } from "@/lib/spots/load";
+import { CoverCredits, PlanCover } from "@/components/trip/PlanCover";
+import { loadCovers } from "@/lib/covers/load";
+import { tripCover } from "@/lib/covers/plans";
+import { refreshCityPools } from "@/lib/spots/load";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
@@ -61,9 +63,8 @@ async function TripList() {
     );
   }
 
-  const pools = await loadCityPools(trips.map((t) => t.preferences));
-  const photoFor = (t: (typeof trips)[number]) =>
-    pools.get(t.preferences)?.photo;
+  await refreshCityPools(trips.map((t) => t.preferences));
+  const covers = loadCovers(trips.map(tripCover));
   const [next, ...rest] = trips;
   const n = daysUntil(next.preferences.startDate);
   return (
@@ -85,9 +86,10 @@ async function TripList() {
           className="block overflow-hidden rounded-[18px] bg-card shadow-[0_0_0_1px_var(--color-line)]"
         >
           <div className="relative">
-            <CityPhoto
-              city={next.preferences.city}
-              photo={photoFor(next)}
+            <PlanCover
+              id={next.id}
+              covers={covers}
+              sizes="(min-width: 1280px) 800px, 100vw"
               className="h-44 w-full md:h-64"
             />
             {n > 0 && (
@@ -130,10 +132,10 @@ async function TripList() {
                 href={`/trips/${t.id}`}
                 className="flex items-center gap-3 rounded-2xl bg-card p-3 pr-14 shadow-[0_0_0_1px_var(--color-line)]"
               >
-                <CityPhoto
-                  city={t.preferences.city}
-                  photo={photoFor(t)}
-                  credit={false}
+                <PlanCover
+                  id={t.id}
+                  covers={covers}
+                  sizes="48px"
                   className="size-12 shrink-0 rounded-xl"
                 />
                 <div className="min-w-0 flex-1">
@@ -160,6 +162,7 @@ async function TripList() {
         </ul>
       </section>
     </div>
+    <CoverCredits covers={covers} className="mt-6" />
     </>
   );
 }
