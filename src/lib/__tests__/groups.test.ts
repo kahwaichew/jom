@@ -55,6 +55,32 @@ describe("trip groups (demo store)", () => {
 });
 
 describe("trip groups (Supabase store)", () => {
+  /** A trip with one member; `hasPictures` false is a database without migration 20261231. */
+  const withProfiles = (hasPictures: boolean) => {
+    const answer = (table: string, columns: string) => {
+      if (table === "trip_members") return { data: [{ user_id: "u1", role: "owner", joined_at: "2026-12-01" }], error: null };
+      if (!columns.includes("avatar_url")) return { data: [{ id: "u1", display_name: "Chew" }], error: null };
+      return hasPictures
+        ? { data: [{ id: "u1", display_name: "Chew", avatar_url: "https://lh3.googleusercontent.com/a/x" }], error: null }
+        : { data: null, error: { code: "42703", message: "column profiles.avatar_url does not exist" } };
+    };
+    const from = (table: string) => ({
+      select: (columns: string) => {
+        const end = { returns: async () => answer(table, columns) };
+        return { eq: () => end, in: () => end };
+      },
+    });
+    return new SupabaseGroupStore({ from } as unknown as SupabaseClient);
+  };
+
+  it("gives members their Google picture link", async () => {
+    expect((await withProfiles(true).members("t1"))[0]).toMatchObject({ name: "Chew", avatarUrl: "https://lh3.googleusercontent.com/a/x" });
+  });
+
+  it("still lists members before the picture migration has run", async () => {
+    expect((await withProfiles(false).members("t1"))[0]).toMatchObject({ name: "Chew", avatarUrl: null });
+  });
+
   const withRpc = (result: { data: unknown; error: { code?: string; message: string } | null }) =>
     new SupabaseGroupStore({ rpc: async () => result } as unknown as SupabaseClient) as GroupStore;
 

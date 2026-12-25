@@ -15,8 +15,8 @@ export default function PrivacyPage() {
       <h2>What Jom keeps</h2>
       <ul>
         <li>
-          <strong>Your account:</strong> your email address and, if you sign in with Google, your name and profile picture from Google. Jom never sees your
-          Google password.
+          <strong>Your account:</strong> your email address and, if you sign in with Google, your name and a link to your Google profile picture. People in
+          your trips see both; public plans and comments never show the picture. Jom never sees your Google password.
         </li>
         <li>
           <strong>Your trips:</strong> the destinations, dates, travellers, preferences, booked hotels and tickets you enter, and the plans Jom makes.
@@ -70,6 +70,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Google Maps, Amap and NAVER</strong> look up and check places. They receive place names and cities, not who you are.
+        </li>
+        <li>
+          <strong>Google</strong> also serves profile pictures. Your browser loads your trip mates&apos; pictures from Google directly, so Google sees your IP address.
         </li>
         <li>
           <strong>Wikipedia and Wikimedia Commons</strong> supply photos for plan covers and the PDF guide. Jom&apos;s server sends them the names and locations of places in the plan, not who you are. Your browser loads cover photos from them directly, so they see your IP address.

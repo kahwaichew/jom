@@ -1,4 +1,5 @@
 import { signOut } from "@/app/auth-actions";
+import { PictureOrLetter } from "@/components/ui/PictureOrLetter";
 import type { Viewer } from "@/lib/session/user";
 import { SignOutButton } from "./SignOutButton";
 
@@ -12,14 +13,9 @@ export function AccountCard({ viewer }: { viewer: Viewer }) {
   const label = viewer.name ?? viewer.email ?? "Traveller";
   return (
     <section className="mt-6 flex items-center gap-3 rounded-[18px] bg-card p-4 shadow-[0_0_0_1px_var(--color-line)]">
-      {viewer.avatarUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- provider avatar on another host; tiny and not worth image optimisation
-        <img src={viewer.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-12 rounded-full object-cover" />
-      ) : (
-        <span className="grid size-12 place-items-center rounded-full bg-forest text-lg font-extrabold text-lime">
-          {label[0].toUpperCase()}
-        </span>
-      )}
+      <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-forest text-lg font-extrabold text-lime">
+        <PictureOrLetter name={label} url={viewer.avatarUrl} />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="truncate font-bold">{label}</p>
         <p className="truncate text-xs text-mute">

@@ -105,6 +105,10 @@ Receipt scanning uses `ANTHROPIC_API_KEY` and is open to [test accounts](#test-a
 
 Run `20261228000000_trip_guides.sql` in the SQL Editor. Writing uses `ANTHROPIC_API_KEY` (`JOM_GUIDE_MODEL`, Haiku 5.5 by default); to try it without a key, set `JOM_DEMO_GUIDE=1`. Photos come from Wikimedia, which needs no key but counts requests per server address, and Vercel shares those between apps. Covers on Trips, Explore and shared plans use the same photos ([ADR 0033](docs/adr/0033-plan-covers-from-wikimedia.md)). If guides keep saying the photo library was busy, or most covers are drawn skylines, create a free personal API token at [api.wikimedia.org](https://api.wikimedia.org) and set it as `WIKIMEDIA_ACCESS_TOKEN`. See [ADR 0030](docs/adr/0030-pdf-travel-guide.md).
 
+## Profile pictures
+
+Run `20261231000000_profile_pictures.sql` in the SQL Editor. People in the same trip then see each other's Google picture; everyone else, and anyone who signs in by email link, gets a letter. No keys, no cost. See [ADR 0034](docs/adr/0034-google-profile-pictures.md).
+
 ## Public plans
 
 Run `20261230000000_public_plans.sql` in the SQL Editor. Owners can then tap **Share publicly** on a trip; the plan opens at `/p/<code>`, signed in or not, and shows on Explore. No keys. See [ADR 0032](docs/adr/0032-public-plans.md).

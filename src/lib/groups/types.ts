@@ -6,7 +6,14 @@ export const NAME_MAX = 40;
 
 export type Role = "owner" | "member";
 
-export type Member = { userId: string; name: string; role: Role; joinedAt: string };
+export type Member = {
+  userId: string;
+  name: string;
+  role: Role;
+  joinedAt: string;
+  /** Link to their Google profile picture, for trip mates only. Missing for email sign-ins. */
+  avatarUrl?: string | null;
+};
 
 export type Invite = { token: string; expiresAt: string };
 

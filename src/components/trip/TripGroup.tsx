@@ -3,24 +3,28 @@
 import { useState, useTransition } from "react";
 import { Check, Copy, LogOut, Share2, UserPlus, Users, X } from "lucide-react";
 import { getInviteLink, leaveTrip, removeMember } from "@/app/group-actions";
+import { PictureOrLetter } from "@/components/ui/PictureOrLetter";
 import { Spinner } from "@/components/ui/Spinner";
 import { MAX_MEMBERS, type Invite, type Member, type Role } from "@/lib/groups/types";
 
 const COLORS = ["bg-coral", "bg-day-2", "bg-day-3", "bg-day-4", "bg-day-5", "bg-day-6", "bg-forest", "bg-day-7"];
 const colorOf = (id: string) => COLORS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
 
-export function Avatar({ member, size = "sm" }: { member: Pick<Member, "userId" | "name">; size?: "sm" | "md" }) {
+type Face = Pick<Member, "userId" | "name" | "avatarUrl">;
+
+/** Pass avatarUrl only where everyone looking is in the trip; public pages keep the letter (ADR 0034). */
+export function Avatar({ member, size = "sm" }: { member: Face; size?: "sm" | "md" }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-full font-extrabold text-white ring-2 ring-card ${colorOf(member.userId)} ${size === "sm" ? "size-7 text-xs" : "size-9 text-sm"}`}
+      className={`relative grid shrink-0 place-items-center rounded-full font-extrabold text-white ring-2 ring-card ${colorOf(member.userId)} ${size === "sm" ? "size-7 text-xs" : "size-9 text-sm"}`}
     >
-      {member.name.trim()[0]?.toUpperCase() ?? "?"}
+      <PictureOrLetter name={member.name} url={member.avatarUrl} />
     </span>
   );
 }
 
-export function AvatarStack({ members, max = 4 }: { members: Pick<Member, "userId" | "name">[]; max?: number }) {
+export function AvatarStack({ members, max = 4 }: { members: Face[]; max?: number }) {
   return (
     <span className="flex -space-x-2">
       {members.slice(0, max).map((m) => (

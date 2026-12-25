@@ -54,6 +54,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-76 | Ask a friend to start a poll in your group trip while Jom is closed. | You get "New poll" with their question; tapping it opens that trip's chat. | must |
 | UAT-77 | Have a friend write "@YourName" in the trip chat. Type "@" yourself too. | Only you get "mentioned you"; typing "@" suggests the trip's names. | should |
 | UAT-78 | Turn notifications off on Me, then have a friend start a poll. | Nothing arrives on that device. | should |
+| UAT-79 | In a trip with someone who signed in with Google and someone who used an email link, look at Trips, the trip group and Chat. | The Google person shows their Google picture, the other a letter. A public plan's comments show letters only. | should |
 
 ## Split bill (Budget tab, ADR 0028)
 
