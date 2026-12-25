@@ -9,6 +9,15 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-02 | Sign in with an email link instead. | Branded email arrives within 2 min (check spam); the link signs them in on the same phone. | must |
 | UAT-03 | Add Jom to your home screen and open it from there. | Opens full screen with the lime splash; the tester can find the install steps without help. | should |
 
+## New trip (two ways in, day-by-day outline)
+| ID | Goal given to the tester | Acceptance criteria | Priority |
+|---|---|---|---|
+| UAT-05 | Choose "I have a plan or bookings" and paste your own rough itinerary, booking emails, screenshots or a PDF ticket. | The outline fills one row per date with where you sleep, where you go and how you get around; flights, trains, hotels and car rentals appear as bookings. Anything unclear is a calm question on the outline with one-tap answers, not a red error. Nothing is saved until Generate. | must |
+| UAT-06 | Choose "Start from scratch": where, when, who. Then tap two days in the outline and change them (day type, sleep in, going to, passing through, getting around, a note). | The outline has one row per date; each change sticks; the city search finds the city in any covered country. | must |
+| UAT-07 | Plan a trip whose outline has a car rental and a day trip out of the base city. | The plan drives on the car days, goes to the day-trip place on its day, and keeps the rental's pick-up and drop-off times. Nothing from the pasted plan or notes is dropped. | must |
+| UAT-08 | (Free account) Ask for a trip longer than 8 days. | The 8-day limit is explained before Generate charges anything. | should |
+| UAT-09 | Paste or attach something that isn't a plan or booking (a random photo). | A clear message; the outline is unchanged. | should |
+
 ## Planning (the planning agent, ADR 0021)
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|
@@ -31,10 +40,13 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-20 | Find where to stay for your trip and open a booking link. | The stay card names an area and why; the link opens the partner with the right city and dates. | must |
 | UAT-21 | See today's stops on the map and open one in your maps app. | The map shows the day's stops in order; the stop opens in Google Maps, Amap or NAVER, as fits the country. | should |
 | UAT-22 | Turn on airplane mode and open your plan. | The opened plan shows offline with an offline pill; plans never opened show the offline page. | should |
+| UAT-23 | Look at a meal stop and a leg where the plan takes a taxi. | Places to eat show rating, reviews and price (other stops don't); a meal names up to 3 dishes, each opening an image search. A taxi leg offers public transport plus walking when the city's transport isn't poor; a ride under 30 min of walking offers walking. The plan's own mode is never repeated. | should |
+| UAT-26 | Delete a trip from the ⋯ menu on its card in Your trips. | It asks first; the trip disappears; the plan is not given back. | should |
 
 ## Groups and invites
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|
+| UAT-59 | (Friend, iPhone with Jom on the home screen) Open the invite link from WhatsApp, then follow what it says. | The Safari page offers Copy invite. In the home-screen app, Your trips > Join a trip reads the copied link and joins without signing in again. On Android the link opens in the Jom window. | must |
 | UAT-60 | (Owner) Invite a friend to your trip and send them the link. | Invite friends gives a link with Copy and Share; it says how long it works and the 8-person limit. | must |
 | UAT-61 | (Friend, signed out) Open the invite link. | Sign-in says you were invited; after sign-in you land on the trip preview with the owner's name and dates, then Join opens the plan. | must |
 | UAT-62 | (Friend) Look around the trip you joined. | Plan, Map and Where to stay open; no Ask Jom, stop menu or Undo; the page says only the owner can change the plan; the trip is in your trips list as "Owner's trip". | must |
@@ -115,7 +127,9 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 ## Import, limits and account
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|
-| UAT-40 | Save places from a RedNote or Instagram post (paste its link, a screenshot, or both). | The places found are real and in the right city; they appear in Saved. A place with no city in the post asks which city it is in. A post with the spots only on its pictures works from the link; a post with video says to add screenshots. A link Jom can't open asks for a screenshot and uses no import. No confirm sheet (imports are free). | must |
+| UAT-40 | Save places from a RedNote or Instagram post: paste its link. Then try one with screenshots only ("Use this when you lost the link"). | The places found are real and in the right city; they appear in Saved. The caption and the pictures are both read, so spots shown only on the pictures are found from the link alone. Places whose city the post doesn't say appear under "Which city are these in?" to tick and choose a city before saving. A post with a video says some places may be missed and suggests screenshots. A link Jom can't open asks for a screenshot and uses no import. There is no caption or city box and no confirm sheet (imports are free). | must |
 | UAT-41 | (Coordinator) Use a free account at its plan limit and try to plan. | The limit is explained before anything is charged; no plan is reserved. | must |
 | UAT-42 | (Coordinator) Make a plan fail (for example a city the map can't find). | The trip shows a clear error and the plan credit is refunded. | must |
-| UAT-43 | Send feedback, then delete your test account. | Feedback is stored; delete asks to type DELETE, then signs out and removes the account and its trips. | should |
+| UAT-43 | Send feedback from Me > Support, then delete your test account from Me > Account. | Feedback is stored and thanked; delete asks to type DELETE, then signs out and removes the account and its trips. | should |
+| UAT-44 | Open Me on a phone and on a computer, then each section. | Me shows Account, Add to home screen (hidden once installed), countries visited and badges, Privacy and legal, Support and Sign out, with no long descriptions on phones. Account, Notifications, Privacy and Subscription open as their own pages with a way back. | should |
+| UAT-45 | Open jom.global signed out on a phone and on a computer. | Phones show a short sign-in page with no feature list; computers show the three features. Privacy and terms open without signing in. | should |
