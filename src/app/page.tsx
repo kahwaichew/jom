@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { EMAIL_LINK_ENABLED, OAUTH_PROVIDERS } from "@/lib/auth/methods";
 import { safeNext } from "@/lib/auth/next-path";
 import { isSupabaseEnabled } from "@/lib/supabase/env";
+import { OpenInAppHint } from "@/components/pwa/InviteHandoff";
 
 /**
  * Landing page and sign-in in one: the logo, the slogan, and the ways in.
@@ -70,6 +71,11 @@ async function Panel({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
       <p role="status" className="mb-4 rounded-2xl bg-white/60 px-4 py-3 text-center text-sm font-semibold text-forest">
         You&apos;ve been invited to a trip. Sign in and you&apos;ll go straight to it.
       </p>
+    )}
+    {next.startsWith("/join/") && (
+      <div className="mb-4">
+        <OpenInAppHint path={next} tone="lime" />
+      </div>
     )}
     <SignInPanel
       next={next}

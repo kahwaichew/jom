@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CityArt } from "@/components/trip/CityArt";
 import { JoinButton } from "@/components/trip/JoinButton";
+import { OpenInAppHint } from "@/components/pwa/InviteHandoff";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { dateRange } from "@/lib/format";
 import { MAX_MEMBERS } from "@/lib/groups/types";
@@ -47,7 +48,12 @@ async function Join({ params }: { params: PageProps<"/join/[token]">["params"] }
         {preview.status === "ok" && (
           <>
             <JoinButton token={token} />
-            <p className="mt-2 text-center text-xs text-mute">You&apos;ll see the plan and map. Only {preview.ownerName} can change the plan.</p>
+            <p className="mt-2 text-center text-xs text-mute">
+              You&apos;ll see the plan and map. Only {preview.ownerName} can change the plan. Joined trips show in the Jom app on your home screen too.
+            </p>
+            <div className="mt-4">
+              <OpenInAppHint path={`/join/${token}`} />
+            </div>
           </>
         )}
         {preview.status === "member" && (

@@ -8,6 +8,7 @@ import { CityArt } from "@/components/trip/CityArt";
 import { CityPhoto } from "@/components/trip/CityPhoto";
 import { loadCityPools } from "@/lib/spots/load";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { JoinWithInvite } from "@/components/pwa/InviteHandoff";
 import { dateRange, daysUntil, travellers } from "@/lib/format";
 import { currentUserId } from "@/lib/session/user";
 import { settleStalled } from "@/lib/trips/stalled";
@@ -22,7 +23,7 @@ export const metadata: Metadata = { title: "Your trips" };
 export default function TripsPage() {
   return (
     <>
-        <PageHeader eyebrow="Plan to go, go as planned." title="Your trips" />
+        <PageHeader eyebrow="Plan to go, go as planned." title="Your trips" action={<JoinWithInvite />} />
         <Suspense fallback={<CardSkeleton className="mt-6" />}>
           <TripList />
         </Suspense>

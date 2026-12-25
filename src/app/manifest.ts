@@ -8,6 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     start_url: "/trips",
     scope: "/",
+    // Android and desktop: a link opened into the installed app reuses its window (invites, shared plans).
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
     display: "standalone",
     orientation: "portrait",
     lang: "en",
