@@ -1,6 +1,6 @@
 # 0036. RedNote links open in a cloud browser
 
-Date: 2026-12-25 · Status: Accepted · Extends [0035](0035-open-the-pasted-link.md)
+Date: 2026-12-25 · Status: Accepted, Instagram added by [0037](0037-read-the-posts-pictures.md) · Extends [0035](0035-open-the-pasted-link.md)
 
 ## Context
 A plain page load that says it is Jom got RedNote's sign-in page from a cloud machine, and jom.global couldn't open the link either. The same link in an ordinary headless browser, not signed in, showed the post with its full caption. Chew chose to use a cloud browser, on Cloudflare's free plan.
@@ -13,5 +13,5 @@ A plain page load that says it is Jom got RedNote's sign-in page from a cloud ma
 
 ## Consequences
 - Free: 10 browser minutes a day and one page every 10 seconds, shared by everyone. Jom waits once for the 10 seconds; when the day's minutes run out it says so and asks for screenshots. The Workers Free plan refuses rather than charges. A paid plan is Chew's decision.
-- Not proven until the keys are set: whether RedNote accepts Cloudflare's browser as it did the local one. `link-opened` in the log gives the reason if not.
+- Works on jom.global (Chew, 25 Dec). `link-opened` in the log gives the reason when a link fails.
 - Cloudflare sees the pasted link, so the privacy policy names it.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getPostOpener,
   linkIn,
+  loadPictures,
   openableUrl,
   openPost,
   openPostInBrowser,
@@ -11,8 +12,8 @@ import {
 const ID = "0123456789abcdef01234567";
 const POST = `https://www.rednote.com/discovery/item/${ID}?xsec_token=abc`;
 const caption = '1 Senso-ji "early"\n2 Tokyo Tower: undefined hours';
-const page = (id = ID, desc = caption) =>
-  `<html><script>window.__INITIAL_STATE__={"user":undefined,"ids":new Set([]),"note":{"noteDetailMap":{"${id}":{"note":{"title":"One day","desc":${JSON.stringify(desc)},"x":undefined}}}}}</script></html>`;
+const page = (id = ID, desc = caption, extra = "") =>
+  `<html><script>window.__INITIAL_STATE__={"user":undefined,"ids":new Set([]),"note":{"noteDetailMap":{"${id}":{"note":{"title":"One day","desc":${JSON.stringify(desc)},"x":undefined${extra}}}}}}</script></html>`;
 const html = (body: string) =>
   new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
 const redirect = (location: string) =>
@@ -62,7 +63,7 @@ describe("opening a post", () => {
     const s = site(redirect(POST), html(page()));
     expect(await openPost("http://xhslink.com/a/x", s.fetcher)).toEqual({
       ok: true,
-      post: { title: "One day", caption },
+      post: { title: "One day", caption, pictures: [], video: false },
     });
     expect(s.asked).toEqual(["http://xhslink.com/a/x", POST]);
     expect(s.headers[0].get("user-agent")).toContain("Jom");
@@ -125,7 +126,7 @@ describe("opening a RedNote post in the browser", () => {
     const cf = cloudflare(answer(page()));
     expect(await openPostInBrowser("http://xhslink.com/a/x", keys, cf.fetcher)).toEqual({
       ok: true,
-      post: { title: "One day", caption },
+      post: { title: "One day", caption, pictures: [], video: false },
     });
     expect(cf.urls[0]).toContain("/accounts/acc/browser-run/content");
     expect(cf.bodies[0].url).toBe("http://xhslink.com/a/x");
@@ -174,5 +175,67 @@ describe("opening a RedNote post in the browser", () => {
     expect(
       getPostOpener(env({ CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_BROWSER_TOKEN: "t" })),
     ).not.toBe(openPost);
+  });
+});
+
+describe("the post's pictures", () => {
+  const url = new URL(POST);
+  const img = "http://sns-web-i10.rednotecdn.com/a/b!webp_3";
+  const list = (type: string) =>
+    `,"type":"${type}","imageList":[{"urlDefault":"${img}"},{"urlDefault":"http://169.254.169.254/x"},{"urlDefault":""}]`;
+  const picture = (type = "image/webp", body = "pic") =>
+    new Response(body, { headers: { "content-type": type } });
+
+  it("finds them on the page, from RedNote's picture servers only", () => {
+    expect(readPostPage(page(ID, caption, list("normal")), url)?.pictures).toEqual([img]);
+    // Hashtags alone: the pictures are all there is to read.
+    expect(readPostPage(page(ID, "#travel", list("normal")), url)).toMatchObject({ caption: "", pictures: [img] });
+    expect(readPostPage(page(ID, "#travel", list("video")), url)).toMatchObject({ caption: "", pictures: [], video: true });
+  });
+
+  it("finds them in an Instagram post, clips among them included", () => {
+    const pic = (n: string) => ({ candidates: [{ url: `https://scontent-x.cdninstagram.com/${n}` }, { url: "https://scontent-x.cdninstagram.com/crop?stp=c0.9.9a_dst-jpg_p1080x1080_tt6" }, ...(n === "2" ? [{ url: "https://scontent-x.cdninstagram.com/2?stp=dst-jpg_e35_p1080x1080_tt6" }] : [])] });
+    const ig = (post: object) =>
+      `<script type="application/json" data-x>{"a":[{"code":"Other","media_type":1,"image_versions2":{}},{"b":${JSON.stringify({ code: "C-1_a", caption: { text: "Kyoto" }, ...post })}}]}</script>`;
+    const at = new URL("https://www.instagram.com/someone/p/C-1_a/");
+    const carousel = ig({
+      media_type: 8,
+      image_versions2: pic("cover"),
+      carousel_media: [
+        { media_type: 1, image_versions2: pic("1") },
+        { media_type: 2, image_versions2: pic("2") },
+      ],
+    });
+    expect(readPostPage(carousel, at)).toEqual({
+      title: "",
+      caption: "Kyoto",
+      pictures: [
+        "https://scontent-x.cdninstagram.com/1",
+        "https://scontent-x.cdninstagram.com/2?stp=dst-jpg_e35_p1080x1080_tt6",
+      ],
+      video: true,
+    });
+    expect(readPostPage(ig({ media_type: 1, image_versions2: pic("1") }), at)).toMatchObject({ video: false, pictures: [expect.any(String)] });
+    expect(readPostPage(ig({ media_type: 2, image_versions2: pic("1") }), at)).toMatchObject({ video: true, pictures: [] });
+  });
+
+  it("loads them over https", async () => {
+    const s = site(picture());
+    expect(await loadPictures([img], s.fetcher)).toEqual([
+      { mediaType: "image/webp", base64: Buffer.from("pic").toString("base64") },
+    ]);
+    expect(s.asked[0]).toBe(img.replace("http:", "https:"));
+  });
+
+  it("gives none if one is missing, not a picture, too large or elsewhere", async () => {
+    for (const bad of [
+      new Response("no", { status: 403 }),
+      picture("text/html"),
+      picture("image/webp", "x".repeat(3 * 1024 * 1024 + 1)),
+    ])
+      expect(await loadPictures([img, img], site(picture(), bad).fetcher)).toEqual([]);
+    const s = site(picture());
+    expect(await loadPictures(["https://rednotecdn.com.evil.test/x"], s.fetcher)).toEqual([]);
+    expect(s.asked).toEqual([]);
   });
 });

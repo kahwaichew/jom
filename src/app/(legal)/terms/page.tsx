@@ -36,7 +36,7 @@ export default function TermsPage() {
 
       <h2>What you import</h2>
       <p>
-        Only import posts and screenshots you are allowed to use. When you paste a RedNote or Instagram link, Jom opens that one post to read its caption. Jom keeps the place names, a short tip in its own words and your link, not the creator&apos;s
+        Only import posts and screenshots you are allowed to use. When you paste a RedNote or Instagram link, Jom opens that one post to read its caption and pictures. Jom keeps the place names, a short tip in its own words and your link, not the creator&apos;s
         photos or full caption.
       </p>
 

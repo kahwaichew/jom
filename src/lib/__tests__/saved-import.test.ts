@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DemoPostReader, type PostReader } from "@/lib/llm/post-reader";
 import { CuratedProvider } from "@/lib/maps/providers/curated";
 import { contentHash, importPost, locateAll } from "@/lib/saved/import";
-import type { PostOpener } from "@/lib/saved/open-post";
+import type { OpenedPost, PostOpener } from "@/lib/saved/open-post";
 import { MemorySavedStore } from "@/lib/saved/store";
 import { findUrl, normaliseUrl, sourceKindOf } from "@/lib/saved/types";
 import { tokyo } from "@/fixtures/cities/tokyo";
@@ -37,9 +37,10 @@ const reader = (
 
 const opens: PostOpener = async () => ({
   ok: true,
-  post: { title: "Tokyo", caption: "Tokyo list" },
+  post: { title: "Tokyo", caption: "Tokyo list", pictures: ["a"], video: false },
 });
 const blocked: PostOpener = async () => ({ ok: false, reason: "status 461" });
+const noPictures = async () => [];
 const image = { mediaType: "image/png" as const, base64: "AAAA" };
 
 describe("saved post import", () => {
@@ -96,6 +97,7 @@ describe("saved post import", () => {
       ),
       store,
       open: opens,
+      loadPictures: async () => [image],
       providerFor: () => new CuratedProvider(),
     };
     const input = {
@@ -131,6 +133,7 @@ describe("saved post import", () => {
         reader: reader([], calls),
         store: new MemorySavedStore(),
         open: blocked,
+        loadPictures: noPictures,
         providerFor: () => new CuratedProvider(),
       },
     );
@@ -144,6 +147,7 @@ describe("saved post import", () => {
       reader: reader([{ name: shrine.name, city: "Tokyo", country: "JP" }], calls),
       store: new MemorySavedStore(),
       open: blocked,
+      loadPictures: noPictures,
       providerFor: () => new CuratedProvider(),
     };
     const input = { url: "https://www.rednote.com/explore/1", images: [image] };
@@ -162,6 +166,7 @@ describe("saved post import", () => {
       ]),
       store: new MemorySavedStore(),
       open: opens,
+      loadPictures: noPictures,
       providerFor: () => new CuratedProvider(),
     });
     expect(res.needsCity.map((p) => p.name)).toEqual([shrine.name]);
@@ -172,6 +177,59 @@ describe("saved post import", () => {
       () => new CuratedProvider(),
     );
     expect(sorted.found[0]).toMatchObject({ city: "Tokyo", country: "JP" });
+  });
+
+  describe("a post's pictures", () => {
+    const setup = (post: Partial<OpenedPost>, loads = true) => {
+      const reads: { caption?: string; images: number }[] = [];
+      const one = reader([{ name: shrine.name, city: "Tokyo", country: "JP" }]);
+      const store = new MemorySavedStore();
+      const run = (images = [] as (typeof image)[]) =>
+        importPost({ url: "https://www.rednote.com/explore/1", images }, "u1", "rednote", {
+          reader: {
+            name: "fake",
+            read(input) {
+              reads.push({ caption: input.post?.caption, images: input.images.length });
+              return one.read(input);
+            },
+          },
+          store,
+          open: async () => ({
+            ok: true,
+            post: { title: "", caption: "Go here", pictures: ["a", "b"], video: false, ...post },
+          }),
+          loadPictures: async (urls) => (loads ? urls.map(() => image) : []),
+          providerFor: () => new CuratedProvider(),
+        });
+      return { run, reads };
+    };
+
+    it("are read together with the caption, in one go, and shared", async () => {
+      const t = setup({});
+      expect(await t.run()).toMatchObject({ read: true, unseen: undefined });
+      expect((await t.run()).cached).toBe(true);
+      expect(t.reads).toEqual([{ caption: "Go here", images: 2 }]);
+    });
+
+    it("are read without a caption, and next to the traveller's screenshots", async () => {
+      const t = setup({ caption: "", pictures: Array(25).fill("a") });
+      await t.run([image]);
+      expect(t.reads).toEqual([{ caption: "", images: 20 }]);
+    });
+
+    it("are missed out loud, and that reading isn't kept for others", async () => {
+      const video = setup({ video: true, pictures: [] });
+      expect(await video.run()).toMatchObject({ unseen: "video", read: true });
+      const broken = setup({}, false);
+      expect(await broken.run()).toMatchObject({ unseen: "pictures", read: true });
+      expect((await broken.run()).cached).toBe(false);
+      const silent = setup({ caption: "", video: true, pictures: [] });
+      expect(await silent.run()).toMatchObject({ unseen: "video", read: false });
+      expect(silent.reads).toEqual([]);
+      const mixed = setup({ video: true });
+      expect(await mixed.run()).toMatchObject({ unseen: "video", read: true });
+      expect(mixed.reads[0].images).toBe(2);
+    });
   });
 
   it("saves each map place once per traveller and lists them by city", async () => {

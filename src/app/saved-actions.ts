@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getPostReader, PostReaderOutput, type PostImage } from "@/lib/llm/post-reader";
 import { resolveProvider } from "@/lib/maps/registry";
 import { importPost, locateAll, MAX_PLACES, type ImportResult } from "@/lib/saved/import";
-import { getPostOpener, linkIn, openableUrl } from "@/lib/saved/open-post";
+import { getPostOpener, linkIn, loadPictures, openableUrl } from "@/lib/saved/open-post";
 import {
   IMAGE_TYPES,
   MAX_IMAGE_BYTES,
@@ -33,8 +33,8 @@ export type ImportState = {
   url?: string;
   /** The link could not be read, so only the screenshots were. */
   linkUnread?: boolean;
-  /** Only the link was read: if nothing was found, suggest screenshots. */
-  onlyLink?: boolean;
+  /** The post may hold more places in its video, or in pictures that would not load. */
+  unseen?: ImportResult["unseen"];
 };
 
 export type PlaceToSort = PostReaderOutput["places"][number];
@@ -100,6 +100,7 @@ export async function importSaved(form: FormData): Promise<ImportState> {
       {
         reader,
         open: getPostOpener(),
+        loadPictures,
         store,
         providerFor: (country) => resolveProvider(country).provider,
         log: (step, detail) =>
@@ -109,8 +110,12 @@ export async function importSaved(form: FormData): Promise<ImportState> {
     if (!result.read)
       return {
         error: result.linkBusy
-          ? "Jom has opened as many RedNote links as it can for now. Add screenshots of the post, or try the link again later. This didn't use an import."
-          : `Jom couldn't open that ${kind === "web" ? "" : `${SOURCE_LABEL[kind]} `}post. Add screenshots of it and try again. This didn't use an import.`,
+          ? "Jom has opened as many links as it can for now. Add screenshots of the post, or try the link again later. This didn't use an import."
+          : result.unseen === "video"
+            ? "That post is a video, which Jom can't watch, and its caption is empty. Add screenshots of the places in it. This didn't use an import."
+            : result.unseen
+              ? "That post is all in its pictures, and Jom couldn't load them. Add screenshots of them. This didn't use an import."
+              : `Jom couldn't open that ${kind === "web" ? "" : `${SOURCE_LABEL[kind]} `}post. Add screenshots of it and try again. This didn't use an import.`,
       };
     const added = await store.add(result.found);
     await store
@@ -130,7 +135,7 @@ export async function importSaved(form: FormData): Promise<ImportState> {
       url,
       from: SOURCE_LABEL[kind],
       linkUnread: result.linkUnread,
-      onlyLink: images.length === 0,
+      unseen: result.unseen,
     };
   } catch (e) {
     console.error(`[import ${importId}] failed`, e);

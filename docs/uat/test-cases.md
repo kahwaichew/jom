@@ -115,7 +115,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 ## Import, limits and account
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|
-| UAT-40 | Save places from a RedNote or Instagram post (paste its link, a screenshot, or both). | The places found are real and in the right city; they appear in Saved. A place with no city in the post asks which city it is in. A link Jom can't open asks for a screenshot and uses no import. No confirm sheet (imports are free). | must |
+| UAT-40 | Save places from a RedNote or Instagram post (paste its link, a screenshot, or both). | The places found are real and in the right city; they appear in Saved. A place with no city in the post asks which city it is in. A post with the spots only on its pictures works from the link; a post with video says to add screenshots. A link Jom can't open asks for a screenshot and uses no import. No confirm sheet (imports are free). | must |
 | UAT-41 | (Coordinator) Use a free account at its plan limit and try to plan. | The limit is explained before anything is charged; no plan is reserved. | must |
 | UAT-42 | (Coordinator) Make a plan fail (for example a city the map can't find). | The trip shows a clear error and the plan credit is refunded. | must |
 | UAT-43 | Send feedback, then delete your test account. | Feedback is stored; delete asks to type DELETE, then signs out and removes the account and its trips. | should |
