@@ -16,3 +16,7 @@ Groups need to decide together: where to eat, whether to keep a stop. The approv
 - Polls are free and unlimited for now; spam isn't a risk in groups of at most 8.
 - A poll keeps its options even if the stop leaves the plan; the apply button then disappears.
 - Deleting a poll's chat message hides the poll for everyone (the poll row stays until the trip is deleted).
+
+## Update, 27 Dec 2026
+- Tester feedback: Ask the group also offers "Give it more time" and "Move it to another day" (migration 20270101 widens `poll_options.action`). A winning move stores no day: the owner picks it in the cost sheet when applying.
+- Votes don't post chat messages, so catching up on messages alone missed them. iPhone Home Screen apps drop the Realtime socket in the background without telling the client. The chat now reconnects when the page becomes visible again (visibilitychange, pageshow, focus, online), refreshes open polls whenever it catches up, and re-reads open polls every 20 seconds while visible as a safety net.

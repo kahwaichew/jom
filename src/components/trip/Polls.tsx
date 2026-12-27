@@ -12,7 +12,9 @@ import { PlaceIcon } from "./PlaceIcon";
 /** What the owner can do with a finished poll. Computed by the chat from the plan. */
 export type PollOutcome =
   | { kind: "add_place"; place: Place; label: string }
-  | { kind: "replace" | "remove"; stopId: string; label: string }
+  | { kind: "replace" | "remove" | "more_time"; stopId: string; label: string }
+  /** The owner picks the day when applying; `fromDay` is where the stop is now. */
+  | { kind: "move"; stopId: string; fromDay: number; label: string }
   | { kind: "keep"; stopId: string; label: string };
 
 const left = (iso: string, now: number) => {

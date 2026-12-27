@@ -59,7 +59,9 @@ export async function askGroupAboutStop(tripId: string, stopId: string): Promise
       NewPoll.parse({
         question,
         options: [
-          { label: "Keep it", action: "keep" },
+          { label: "Keep it as it is", action: "keep" },
+          { label: "Give it more time", action: "more_time" },
+          { label: "Move it to another day", action: "move" },
           { label: "Swap it for something else", action: "replace" },
           { label: "Drop it", action: "remove" },
         ],

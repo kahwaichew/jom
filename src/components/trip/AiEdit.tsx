@@ -376,7 +376,7 @@ export function AddStay({ dates, day, disabled, onAdd }: { dates: string[]; day:
   );
 }
 
-/** "Ask the group": a free poll (keep, swap or drop this stop), then straight to the chat. */
+/** "Ask the group": a free poll (keep, more time, move, swap or drop this stop), then straight to the chat. */
 function AskGroupItem({ tripId, stopId, className }: { tripId: string; stopId: string; className: string }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);

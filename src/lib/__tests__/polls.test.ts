@@ -61,4 +61,17 @@ describe("polls", () => {
     expect(p.options.map((o) => [o.id, o.action, o.place])).toEqual([["a", "keep", null], ["b", "remove", null]]);
     expect(p.votes).toEqual([{ userId: "u", optionIds: ["b"] }]);
   });
+
+  it("reads more time and move options, and ignores unknown actions", () => {
+    const p = rowToPoll({
+      id: "p", trip_id: "t", created_by: null, question: "Q", multi: false, closes_at: "2027-01-01T00:00:00Z", closed_at: null, stop_id: "s1",
+      poll_options: [
+        { id: "a", position: 0, label: "More time", place: null, action: "more_time" },
+        { id: "b", position: 1, label: "Move", place: null, action: "move" },
+        { id: "c", position: 2, label: "Odd", place: null, action: "teleport" },
+      ],
+      poll_votes: [],
+    });
+    expect(p.options.map((o) => o.action)).toEqual(["more_time", "move", null]);
+  });
 });
