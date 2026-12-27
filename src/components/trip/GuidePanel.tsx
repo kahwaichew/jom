@@ -7,7 +7,27 @@ import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { Spinner } from "@/components/ui/Spinner";
 import { GUIDE_LANGS, type GuideLang } from "@/lib/guide/types";
 
-type Made = { lang: GuideLang; file: File; url: string; photosBusy: boolean };
+type Made = { lang: GuideLang; version: string; file: File; photosBusy: boolean };
+
+/**
+ * A link to a file held in memory. It is made each time the page is shown:
+ * Next.js keeps a page you leave hidden with its state, but runs its effects'
+ * cleanups, so a link kept in state would be dead when you come back.
+ */
+function useFileUrl(file: File | undefined) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!file) return;
+    const next = URL.createObjectURL(file);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the link lives and dies with this effect
+    setUrl(next);
+    return () => {
+      URL.revokeObjectURL(next);
+      setUrl(undefined);
+    };
+  }, [file]);
+  return url;
+}
 
 /**
  * The Guide tab: pick a language, have Claude write the guide (1 AI edit, after
@@ -22,6 +42,7 @@ export function GuidePanel({
   flightFrom,
   from: savedFrom,
   written,
+  version,
 }: {
   tripId: string;
   title: string;
@@ -34,6 +55,8 @@ export function GuidePanel({
   from: string;
   /** Languages already written, and how many places or days changed since. */
   written: Partial<Record<GuideLang, { changes: number; title: string }>>;
+  /** Changes with the plan or the guide's text. A PDF made from an earlier version is dropped. */
+  version: string;
 }) {
   const [lang, setLang] = useState<GuideLang>(GUIDE_LANGS.find((l) => written[l.id])?.id ?? "en");
   const [from, setFrom] = useState(savedFrom);
@@ -42,12 +65,12 @@ export function GuidePanel({
   const [made, setMade] = useState<Made | null>(null);
   const [writing, startWriting] = useTransition();
   const [making, startMaking] = useTransition();
-  useEffect(() => () => void (made && URL.revokeObjectURL(made.url)), [made]);
 
   const current = written[lang];
   const language = GUIDE_LANGS.find((l) => l.id === lang)!;
   const busy = writing || making;
-  const pdf = made?.lang === lang ? made : null;
+  const pdf = made?.lang === lang && made.version === version ? made : null;
+  const url = useFileUrl(pdf?.file);
   // Without Claude's text the guide holds the plan's own notes, which are in English.
   const canMake = Boolean(current) || lang === "en";
 
@@ -58,7 +81,7 @@ export function GuidePanel({
       if (!res.ok || !res.headers.get("Content-Type")?.includes("pdf")) throw new Error();
       const name = (current?.title ?? title).replace(/[\\/:*?"<>|]+/g, " ").trim() || "Jom guide";
       const file = new File([await res.blob()], `${name}.pdf`, { type: "application/pdf" });
-      setMade({ lang, file, url: URL.createObjectURL(file), photosBusy: res.headers.get("X-Photos-Busy") === "1" });
+      setMade({ lang, version, file, photosBusy: res.headers.get("X-Photos-Busy") === "1" });
     } catch {
       setError(navigator.onLine ? "Jom couldn't make the PDF. Please try again." : "You seem to be offline. The PDF needs a connection the first time.");
     }
@@ -66,7 +89,6 @@ export function GuidePanel({
   const write = () => {
     setAsking(false);
     setError(null);
-    setMade(null);
     startWriting(async () => {
       try {
         const r = await writeGuide(tripId, lang, from);
@@ -130,9 +152,27 @@ export function GuidePanel({
               The plan has changed since this guide was written. The new parts show the plan&apos;s own notes{owner ? " until you write it again" : ""}.
             </p>
           )}
+          {!current && confirm && (
+            <div className={pdf ? "order-1 mt-3 grid gap-2 border-t border-line pt-4" : "mb-3 grid gap-2"}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setAsking(true)}
+                className={`flex h-12 items-center justify-center gap-2 rounded-[14px] font-extrabold disabled:opacity-60 ${pdf ? "bg-forest text-lime" : "bg-lime text-forest"}`}
+              >
+                {writing ? <Spinner className="size-4" /> : <Sparkles className="size-5" />} {writing ? "Writing your guide…" : "Write my full guide"}
+              </button>
+              {!writing && (
+                <p className="text-center text-xs text-mute">
+                  {pdf && "The PDF above is the basic one. "}Uses AI. Adds what to prepare, an introduction to every place and tips, in {language.label}.
+                  {flightFrom && ` Entry and plug notes are for travellers from ${flightFrom}, from your flight.`}
+                </p>
+              )}
+            </div>
+          )}
           {pdf ? (
             <>
-              <a href={pdf.url} download={pdf.file.name} className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-lime font-extrabold text-forest">
+              <a href={url} download={pdf.file.name} className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-lime font-extrabold text-forest">
                 <Download className="size-5" /> Download PDF
               </a>
               {"canShare" in navigator && navigator.canShare({ files: [pdf.file] }) && (
@@ -151,16 +191,6 @@ export function GuidePanel({
             </>
           ) : (
             <>
-              {!current && confirm && (
-                <button type="button" disabled={busy} onClick={() => setAsking(true)} className="flex h-12 items-center justify-center gap-2 rounded-[14px] bg-lime font-extrabold text-forest disabled:opacity-60">
-                  {writing ? <Spinner className="size-4" /> : <Sparkles className="size-5" />} {writing ? "Writing your guide…" : "Write my full guide"}
-                </button>
-              )}
-              {!current && confirm && !writing && (
-                <p className="mb-3 text-center text-xs text-mute">
-                  Uses AI. Adds what to prepare, an introduction to every place and tips, in {language.label}.{flightFrom && ` Entry and plug notes are for travellers from ${flightFrom}, from your flight.`}
-                </p>
-              )}
               {canMake && !(writing && !current) && (
                 <button
                   type="button"
@@ -174,7 +204,7 @@ export function GuidePanel({
               {canMake && !current && !writing && <p className="text-center text-xs text-mute">No AI. Your timetable, photos and the short notes already in your plan, in English.</p>}
             </>
           )}
-          {writing && <p className="text-center text-xs text-mute">This can take a minute or two. Keep this page open.</p>}
+          {writing && <p className="order-1 text-center text-xs text-mute">This can take a minute or two. Keep this page open.</p>}
           {current && confirm && (
             <button type="button" disabled={busy} onClick={() => setAsking(true)} className="flex h-11 items-center justify-center gap-2 text-sm font-bold text-forest disabled:opacity-60">
               {writing ? <Spinner className="size-4" /> : <RefreshCw className="size-4" />} {writing ? "Writing it again…" : "Write it again"}
@@ -187,7 +217,7 @@ export function GuidePanel({
           )}
           {notSetUp && <p className="rounded-xl bg-mist p-3 text-sm text-mute ring-1 ring-line">{notSetUp}</p>}
           {error && (
-            <p role="alert" className="text-sm font-semibold text-coral-text">
+            <p role="alert" className="order-1 text-sm font-semibold text-coral-text">
               {error}
             </p>
           )}
@@ -195,9 +225,9 @@ export function GuidePanel({
         <p className="mt-4 text-xs text-mute">The guide shows your hotel and ticket times, so share it with people you trust. Photos come from Wikimedia Commons, so small places may have none.</p>
       </section>
 
-      {pdf && (
+      {pdf && url && (
         <aside className="hidden xl:block">
-          <iframe src={`${pdf.url}#toolbar=0&view=FitH`} title="Guide preview" className="h-[75dvh] w-full rounded-[18px] bg-card shadow-[0_0_0_1px_var(--color-line)]" />
+          <iframe src={`${url}#toolbar=0&view=FitH`} title="Guide preview" className="h-[75dvh] w-full rounded-[18px] bg-card shadow-[0_0_0_1px_var(--color-line)]" />
         </aside>
       )}
 
