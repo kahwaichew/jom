@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { tripLegs } from "@/lib/domain/schemas";
-import { buildGuide } from "@/lib/guide/model";
+import { buildGuide, guideVersion } from "@/lib/guide/model";
 import { renderGuide } from "@/lib/guide/pdf";
 import { findPhotos, loadPhotos } from "@/lib/guide/photos";
 import { GuideLang } from "@/lib/guide/types";
@@ -17,7 +17,8 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/trips
   const { trip } = await loadTrip(id);
   const lang = GuideLang.catch("en").parse(request.nextUrl.searchParams.get("lang"));
   if (trip.status !== "ready" || !trip.plan) return new Response("The plan isn't ready yet.", { status: 409 });
-  const text = (await (await guideStore()).all(id))?.[lang] ?? null;
+  const written = await (await guideStore()).all(id);
+  const text = written?.[lang] ?? null;
   try {
     const stops = guidePlaces(trip);
     const cities = tripLegs(trip.preferences).map((l) => l.city);
@@ -30,6 +31,8 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/trips
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="jom-guide.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`,
         "Cache-Control": "private, no-store",
+        // What this PDF was made from. The Guide tab drops it once that changes.
+        "X-Guide-Version": guideVersion(trip, written),
         // The Guide tab then says that trying again later may add photos.
         ...(busy ? { "X-Photos-Busy": "1" } : {}),
       },

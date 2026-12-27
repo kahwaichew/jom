@@ -93,7 +93,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 
 | ID | Steps | Expected | Priority |
 |---|---|---|---|
-| UAT-100 | (Owner) Open Guide, pick a language, tap Write my full guide. Try one trip with your flight in it and one without. | The cost (1 AI edit) shows first. Then Make the PDF gives one long page: cover, what to prepare, each day's timetable, every place with an introduction. | must |
+| UAT-100 | (Owner) Open Guide, pick a language, tap Write my full guide. Try one trip with your flight in it and one without. | The cost (1 AI edit) shows first. When the writing finishes, the PDF is made and shown without another tap: one long page: cover, what to prepare, each day's timetable, every place with an introduction. | must |
 | UAT-101 | Read the guide against the plan. | Same places, times, tickets and hotel as the plan. Nothing invented. What it says about places and entry rules is right. | must |
 | UAT-102 | Write the guide in 简体中文. | Everything around the original place names is natural Chinese, and no line starts with a comma or full stop. | must |
 | UAT-103 | Look at the photos. | Each shows the place or dish it sits under. Places with no free photo have none. Credits are at the end. | must |

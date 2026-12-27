@@ -31,11 +31,10 @@ function useFileUrl(file: File | undefined) {
 
 /**
  * The Guide tab: pick a language, have Claude write the guide (1 AI edit, after
- * the cost sheet), then download or share the PDF, which is free every time.
+ * the cost sheet), which makes the PDF right away. Making it again is free.
  */
 export function GuidePanel({
   tripId,
-  title,
   owner,
   confirm,
   notSetUp,
@@ -45,7 +44,6 @@ export function GuidePanel({
   version,
 }: {
   tripId: string;
-  title: string;
   owner: boolean;
   /** Cost sheet copy. Missing when the viewer can't write the guide (a member, or no Claude). */
   confirm?: { title: string; detail: string; allowed: boolean };
@@ -54,7 +52,7 @@ export function GuidePanel({
   flightFrom: string;
   from: string;
   /** Languages already written, and how many places or days changed since. */
-  written: Partial<Record<GuideLang, { changes: number; title: string }>>;
+  written: Partial<Record<GuideLang, { changes: number }>>;
   /** Changes with the plan or the guide's text. A PDF made from an earlier version is dropped. */
   version: string;
 }) {
@@ -79,9 +77,10 @@ export function GuidePanel({
     try {
       const res = await fetch(`/trips/${tripId}/guide/pdf?lang=${lang}`);
       if (!res.ok || !res.headers.get("Content-Type")?.includes("pdf")) throw new Error();
-      const name = (current?.title ?? title).replace(/[\\/:*?"<>|]+/g, " ").trim() || "Jom guide";
-      const file = new File([await res.blob()], `${name}.pdf`, { type: "application/pdf" });
-      setMade({ lang, version, file, photosBusy: res.headers.get("X-Photos-Busy") === "1" });
+      // The server's name and version, not this render's: right after writing, both are newer there.
+      const name = decodeURIComponent(res.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''(\S+)/)?.[1] ?? "Jom%20guide.pdf");
+      const file = new File([await res.blob()], name, { type: "application/pdf" });
+      setMade({ lang, version: res.headers.get("X-Guide-Version") ?? "", file, photosBusy: res.headers.get("X-Photos-Busy") === "1" });
     } catch {
       setError(navigator.onLine ? "Jom couldn't make the PDF. Please try again." : "You seem to be offline. The PDF needs a connection the first time.");
     }
@@ -92,7 +91,8 @@ export function GuidePanel({
     startWriting(async () => {
       try {
         const r = await writeGuide(tripId, lang, from);
-        if (!r.ok) setError(r.error);
+        if (!r.ok) return setError(r.error);
+        startMaking(make);
       } catch {
         setError("The connection dropped while writing. Reload this page to see if the guide is ready.");
       }
@@ -198,17 +198,21 @@ export function GuidePanel({
                   onClick={() => startMaking(make)}
                   className={`flex h-12 items-center justify-center gap-2 rounded-[14px] disabled:opacity-60 ${current ? "bg-lime font-extrabold text-forest" : "font-bold text-forest ring-[1.5px] ring-line"}`}
                 >
-                  {making && <Spinner className="size-4" />} {making ? "Finding photos and making the PDF…" : current ? "Make the PDF" : "Make a basic PDF, free"}
+                  {making && <Spinner className="size-4" />} {making ? "Finding photos and making the PDF…" : current ? "Get my PDF guide" : "Make a basic PDF, free"}
                 </button>
               )}
+              {current && !busy && <p className="text-center text-xs text-mute">Your {language.label} guide is written. This makes the PDF from your latest plan, free.</p>}
               {canMake && !current && !writing && <p className="text-center text-xs text-mute">No AI. Your timetable, photos and the short notes already in your plan, in English.</p>}
             </>
           )}
-          {writing && <p className="order-1 text-center text-xs text-mute">This can take a minute or two. Keep this page open.</p>}
-          {current && confirm && (
-            <button type="button" disabled={busy} onClick={() => setAsking(true)} className="flex h-11 items-center justify-center gap-2 text-sm font-bold text-forest disabled:opacity-60">
-              {writing ? <Spinner className="size-4" /> : <RefreshCw className="size-4" />} {writing ? "Writing it again…" : "Write it again"}
-            </button>
+          {writing && <p className="order-1 text-center text-xs text-mute">This can take a minute or two. Keep this page open, and the PDF appears here when it&apos;s ready.</p>}
+          {current && confirm && !making && (
+            <div className="mt-3 grid gap-2 border-t border-line pt-3">
+              <button type="button" disabled={busy} onClick={() => setAsking(true)} className="flex h-11 items-center justify-center gap-2 text-sm font-bold text-forest disabled:opacity-60">
+                {writing ? <Spinner className="size-4" /> : <RefreshCw className="size-4" />} {writing ? "Writing new text…" : "Rewrite with AI"}
+              </button>
+              {!writing && <p className="text-center text-xs text-mute">Only if you want new text, for example after changing your plan. Uses 1 more AI edit and replaces this {language.label} guide.</p>}
+            </div>
           )}
           {!current && !confirm && !notSetUp && (
             <p className="rounded-xl bg-mist p-3 text-sm text-mute ring-1 ring-line">
