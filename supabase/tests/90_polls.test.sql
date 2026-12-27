@@ -89,9 +89,28 @@ select pg_temp.expect_error($q$select public.cast_vote((select id from ids where
 select pg_temp.expect_error($q$select public.create_poll('99999999-9999-9999-9999-999999999999', 'Hi?', '[{"label":"a"},{"label":"b"}]', false, now() + interval '1 hour')$q$, 'not_a_member');
 reset role;
 
+-- Migration 20270101: more time and move are allowed actions; anything else still isn't.
+do $$
+begin
+  insert into public.poll_options (poll_id, position, label, action)
+    select id, 10, 'More time', 'more_time' from public.polls limit 1;
+  if not found then raise exception 'no poll to test with'; end if;
+  insert into public.poll_options (poll_id, position, label, action)
+    select id, 11, 'Move', 'move' from public.polls limit 1;
+  if not found then raise exception 'no poll to test with'; end if;
+  begin
+    insert into public.poll_options (poll_id, position, label, action)
+      select id, 12, 'Bad', 'teleport' from public.polls limit 1;
+    raise exception 'bad action accepted';
+  exception when check_violation then null;
+  end;
+  raise notice 'Poll stop action tests passed';
+end $$;
+
 -- 4. Deleting the trip removes polls, options and votes.
 delete from public.trips where id = '99999999-9999-9999-9999-999999999999';
 do $$ begin
   if exists (select 1 from public.polls) or exists (select 1 from public.poll_votes) then raise exception 'polls left behind'; end if;
 end $$;
 do $$ begin raise notice 'All poll tests passed'; end $$;
+

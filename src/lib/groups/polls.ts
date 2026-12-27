@@ -7,7 +7,8 @@ import { GROUPS_NOT_SET_UP } from "./types";
 export const POLL_HOURS = [6, 24, 72] as const;
 export const POLL_OPTIONS_MAX = 6;
 
-export const StopAction = z.enum(["keep", "replace", "remove"]);
+/** What a winning "Ask the group" option does to its stop. "move" leaves the day to the owner when applying. */
+export const StopAction = z.enum(["keep", "more_time", "move", "replace", "remove"]);
 export type StopAction = z.infer<typeof StopAction>;
 
 export const PollOption = z.object({
@@ -176,8 +177,12 @@ const notSetUp = (e: DbError) => Boolean(e && ["42P01", "42703", "42883", "PGRST
 const POLLS_NOT_SET_UP = GROUPS_NOT_SET_UP.replace("20261222000000_groups.sql", "20261224000000_polls.sql");
 const CODES = Object.keys(POLL_MESSAGES) as PollError["code"][];
 
+export const POLL_ACTIONS_NOT_SET_UP = "Ask the group needs a database update: run migration 20270101000000_poll_stop_actions.sql in the Supabase SQL Editor.";
+
 function raise(area: string, error: NonNullable<DbError>): never {
   if (notSetUp(error)) throw new Error(POLLS_NOT_SET_UP);
+  // 23514: poll_options_action_check from before migration 20270101 (no more_time/move yet).
+  if (error.code === "23514" && error.message.includes("action")) throw new Error(POLL_ACTIONS_NOT_SET_UP);
   const code = CODES.find((c) => error.message === c);
   if (code) throw new PollError(code);
   throw new Error(`${area}: ${error.message}`);

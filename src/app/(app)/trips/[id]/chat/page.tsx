@@ -66,6 +66,7 @@ async function TripChat({ params }: { params: PageProps<"/trips/[id]/chat">["par
         inPlan={[...inPlan]}
         role={role}
         polls={polls}
+        days={trip.plan?.days.length ?? 0}
         stops={trip.plan?.days.flatMap((d) => d.stops.filter((s) => s.kind !== "stay").map((s) => ({ id: s.id, name: s.place.name, day: d.day }))) ?? []}
       />
     </>

@@ -37,6 +37,8 @@ type Props = {
   polls: Poll[];
   /** The plan's stops, for applying "Ask the group" results. */
   stops: { id: string; name: string; day: number }[];
+  /** Days in the plan, for moving a stop after a poll. */
+  days: number;
 };
 
 /** Keeps messages unique by id and in time order; a newer copy (deleted) replaces the old. */
@@ -53,7 +55,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekd
  * The trip's group chat (ADR 0025). New messages arrive over Supabase Realtime
  * (only rows the member may read); in demo mode it polls every few seconds.
  */
-export function ChatRoom({ tripId, viewerId, country, members, initial, shareable, editConfirm, inPlan, role, polls: initialPolls, stops }: Props) {
+export function ChatRoom({ tripId, viewerId, country, members, initial, shareable, editConfirm, inPlan, role, polls: initialPolls, stops, days }: Props) {
   const router = useRouter();
   const [messages, setMessages] = useState(initial);
   const [hasOlder, setHasOlder] = useState(initial.length >= PAGE_SIZE);
@@ -65,6 +67,7 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
   const [sharing, setSharing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [applying, setApplying] = useState<PollOutcome | null>(null);
+  const [toDay, setToDay] = useState<number | null>(null);
   const [polls, setPolls] = useState(() => new Map(initialPolls.map((p) => [p.id, p])));
   const [pollBusy, startPoll] = useTransition();
   // The clock for poll countdowns, ticking every 30 seconds.
@@ -109,49 +112,72 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
     [router, tripId, refreshPoll],
   );
 
+  // New messages, plus fresh counts for open polls: votes don't post messages, so
+  // fetching messages alone misses votes cast while the socket was down.
   const catchUp = useCallback(async () => {
     const r = await loadMessages(tripId, { after: latest.current });
     if (r.ok) receive(r.messages);
-  }, [tripId, receive]);
+    for (const id of openPolls.current) void refreshPoll(id);
+  }, [tripId, receive, refreshPoll]);
 
-  // Live updates: Realtime when Supabase is on, polling in demo mode. Catch up when the tab comes back.
+  // Live updates: Realtime when Supabase is on, polling in demo mode.
+  // iPhone home-screen apps drop the socket whenever Jom goes to the background
+  // and don't always tell the client, so coming back reconnects and catches up,
+  // and open polls are also re-read every 20 s as a safety net.
   useEffect(() => {
     void markChatRead(tripId);
     const supabase = browserSupabase();
-    const onVisible = () => document.visibilityState === "visible" && void catchUp();
-    document.addEventListener("visibilitychange", onVisible);
+    const visible = () => document.visibilityState === "visible";
     if (!supabase) {
-      const timer = setInterval(() => {
-        if (document.visibilityState !== "visible") return;
-        void catchUp();
-        // Demo mode has no Realtime: refresh open polls for other people's votes.
-        for (const id of openPolls.current) void refreshPoll(id);
-      }, 4000);
+      const onVisible = () => visible() && void catchUp();
+      document.addEventListener("visibilitychange", onVisible);
+      const timer = setInterval(() => visible() && void catchUp(), 4000);
       return () => {
         clearInterval(timer);
         document.removeEventListener("visibilitychange", onVisible);
       };
     }
-    const channel = supabase
-      .channel(`trip-chat:${tripId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "trip_messages", filter: `trip_id=eq.${tripId}` }, (payload) => {
-        if (payload.new && "id" in payload.new) receive([rowToMessage(payload.new as Parameters<typeof rowToMessage>[0])]);
-      })
-      // Votes and closing: reload that poll (counts come from every member's row).
-      .on("postgres_changes", { event: "*", schema: "public", table: "poll_votes", filter: `trip_id=eq.${tripId}` }, (payload) => {
-        const id = (payload.new as { poll_id?: string } | null)?.poll_id;
-        if (id) void refreshPoll(id);
-      })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "polls", filter: `trip_id=eq.${tripId}` }, (payload) => {
-        const id = (payload.new as { id?: string } | null)?.id;
-        if (id) void refreshPoll(id);
-      })
-      .subscribe((status) => {
-        // Missed anything while connecting or reconnecting? Fetch it.
-        if (status === "SUBSCRIBED") void catchUp();
-      });
+    const subscribe = () =>
+      supabase
+        .channel(`trip-chat:${tripId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "trip_messages", filter: `trip_id=eq.${tripId}` }, (payload) => {
+          if (payload.new && "id" in payload.new) receive([rowToMessage(payload.new as Parameters<typeof rowToMessage>[0])]);
+        })
+        // Votes and closing: reload that poll (counts come from every member's row).
+        .on("postgres_changes", { event: "*", schema: "public", table: "poll_votes", filter: `trip_id=eq.${tripId}` }, (payload) => {
+          const id = (payload.new as { poll_id?: string } | null)?.poll_id;
+          if (id) void refreshPoll(id);
+        })
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "polls", filter: `trip_id=eq.${tripId}` }, (payload) => {
+          const id = (payload.new as { id?: string } | null)?.id;
+          if (id) void refreshPoll(id);
+        })
+        .subscribe((status) => {
+          // Missed anything while connecting or reconnecting? Fetch it.
+          if (status === "SUBSCRIBED") void catchUp();
+        });
+    let channel = subscribe();
+    const wake = () => {
+      if (!visible()) return;
+      if (!supabase.realtime.isConnected() || channel.state !== "joined") {
+        void supabase.removeChannel(channel);
+        channel = subscribe();
+      }
+      void catchUp();
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("pageshow", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("focus", wake);
+    const timer = setInterval(() => {
+      if (visible()) for (const id of openPolls.current) void refreshPoll(id);
+    }, 20_000);
     return () => {
-      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("pageshow", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("focus", wake);
       void supabase.removeChannel(channel);
     };
   }, [tripId, receive, catchUp, refreshPoll]);
@@ -228,11 +254,14 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
     if (!stop || !win.action) return undefined;
     if (win.action === "keep") return { kind: "keep", stopId: stop.id, label: `Pin ${stop.name} (free)` };
     if (!editConfirm) return undefined;
-    return { kind: win.action, stopId: stop.id, label: win.action === "remove" ? `Remove ${stop.name} from Day ${stop.day}` : `Swap ${stop.name} for something else` };
+    if (win.action === "move") return { kind: "move", stopId: stop.id, fromDay: stop.day, label: `Move ${stop.name} from Day ${stop.day}` };
+    const labels = { remove: `Remove ${stop.name} from Day ${stop.day}`, replace: `Swap ${stop.name} for something else`, more_time: `Give ${stop.name} more time` };
+    return { kind: win.action, stopId: stop.id, label: labels[win.action] };
   };
 
   const apply = (outcome: PollOutcome) => {
     if (outcome.kind !== "keep") {
+      setToDay(null);
       setApplying(outcome);
       return;
     }
@@ -246,7 +275,13 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
   const confirmApply = () =>
     startAdd(async () => {
       if (!applying || applying.kind === "keep") return;
-      const request = applying.kind === "add_place" ? { kind: "add_place" as const, place: applying.place } : { kind: applying.kind, stopId: applying.stopId };
+      if (applying.kind === "move" && !toDay) return;
+      const request =
+        applying.kind === "add_place"
+          ? { kind: "add_place" as const, place: applying.place }
+          : applying.kind === "move"
+            ? { kind: "move" as const, stopId: applying.stopId, toDay: toDay! }
+            : { kind: applying.kind, stopId: applying.stopId };
       const r = await requestEdit(tripId, request);
       if (r.error) {
         setError(r.error);
@@ -381,12 +416,35 @@ export function ChatRoom({ tripId, viewerId, country, members, initial, shareabl
           title={editConfirm.title}
           detail={editConfirm.detail}
           footnote="You'll see the change on the Plan tab before it's applied."
-          allowed={editConfirm.allowed}
+          allowed={editConfirm.allowed && (applying.kind !== "move" || toDay !== null)}
           pending={addPending}
           onCancel={() => setApplying(null)}
           onConfirm={confirmApply}
         >
-          <p className="mt-3 rounded-xl bg-mist p-3 text-sm font-bold">{applying.label}</p>
+          <p className="mt-3 rounded-xl bg-mist p-3 text-sm font-bold">
+            {applying.label}
+            {applying.kind === "move" && toDay ? ` to Day ${toDay}` : ""}
+          </p>
+          {applying.kind === "move" && (
+            <fieldset className="mt-3">
+              <legend className="text-sm font-bold">Which day?</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {Array.from({ length: days }, (_, i) => i + 1)
+                  .filter((d) => d !== applying.fromDay)
+                  .map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={toDay === d}
+                      onClick={() => setToDay(d)}
+                      className={`h-10 min-w-16 rounded-[12px] px-3 text-sm font-bold ring-[1.5px] ${toDay === d ? "bg-forest text-lime ring-forest" : "bg-card text-forest ring-line"}`}
+                    >
+                      Day {d}
+                    </button>
+                  ))}
+              </div>
+            </fieldset>
+          )}
         </ConfirmSheet>
       )}
     </section>
