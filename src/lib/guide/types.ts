@@ -20,6 +20,8 @@ export const GuidePlaceText = z.object({
   /** The place's usual name in the guide's language. Empty when it has none. */
   name: z.string().default(""),
   about: z.string().default(""),
+  /** One or two sentences of history or culture. Empty when there is nothing interesting, and in guides written before Dec 27. */
+  story: z.string().default(""),
   tip: GuideTip.nullable().default(null),
   /** The stop's dishes in the guide's language, same order. */
   dishes: z.array(z.string()).default([]),

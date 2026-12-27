@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { flightOrigin } from "@/lib/guide/model";
+import { findBackground } from "@/lib/guide/photos";
 import { GUIDE_NOT_SET_UP, GuideLang } from "@/lib/guide/types";
-import { getGuideWriter } from "@/lib/guide/writer";
+import { getGuideWriter, guidePlaces } from "@/lib/guide/writer";
 import { reportError } from "@/lib/observability/report";
 import { QuotaExceededError } from "@/lib/quota/quota";
 import { currentUserId } from "@/lib/session/user";
@@ -40,7 +41,8 @@ export async function writeGuide(tripId: string, lang: string, from: string): Pr
   }
   const system = systemStores().quota;
   try {
-    const { text, usage } = await writer.write(trip, language.data, flightOrigin(trip) || String(from).trim().slice(0, 60));
+    const background = await findBackground(guidePlaces(trip));
+    const { text, usage } = await writer.write(trip, language.data, flightOrigin(trip) || String(from).trim().slice(0, 60), background);
     await system.record(userId, ref, usage).catch((e: Error) => console.error("[guide] usage log failed", e.message));
     await store.save(tripId, language.data, text);
   } catch (e) {

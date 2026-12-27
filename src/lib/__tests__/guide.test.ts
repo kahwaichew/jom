@@ -5,7 +5,7 @@ import { LABELS } from "@/lib/guide/labels";
 import { buildGuide, flightOrigin, guideVersion, staleness } from "@/lib/guide/model";
 import { MAX_HEIGHT, renderGuide } from "@/lib/guide/pdf";
 import { pickCovers } from "@/lib/covers/pick";
-import { coverChoices, coverSize, findPhotos, type GuidePhoto, loadPhotos, namesPlace, toPhoto } from "@/lib/guide/photos";
+import { coverChoices, coverSize, findBackground, findPhotos, type GuidePhoto, loadPhotos, namesPlace, toPhoto } from "@/lib/guide/photos";
 import { GuideText } from "@/lib/guide/types";
 import { AnthropicGuideWriter, DemoGuideWriter, guideInput, guidePlaces, toGuideText } from "@/lib/guide/writer";
 import { daNang, zhOutput } from "./guide-fixture";
@@ -199,6 +199,86 @@ describe("free photos", () => {
     expect(busy).toBe(false);
     const loaded = await loadPhotos(found, guidePlaces(daNang));
     expect(loaded).toEqual({ cover: null, places: new Map<string, GuidePhoto[]>() });
+  });
+});
+
+describe("more attractive photos", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const rated = (title: string, value: string, over = {}) => {
+    const f = file(title, over);
+    Object.assign(f.imageinfo[0].extmetadata!, { Artist: { value: title }, Assessments: { value } });
+    return f;
+  };
+
+  it("reads how Commons reviewers rated a photo", () => {
+    expect(toPhoto(rated("A", "featured|quality"))!.rating).toBe(2);
+    expect(toPhoto(rated("A", "valued"))!.rating).toBe(1);
+    expect(toPhoto(file("A"))!.rating).toBe(0);
+  });
+
+  it("puts rated photos of famous sights first, and uses the best one as the cover", async () => {
+    const searches: string[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      const u = new URL(input);
+      const q = u.searchParams;
+      if (u.hostname === "upload.wikimedia.org") return new Response(Buffer.from([0xff, 0xd8, 1, 2]));
+      if (q.get("generator") === "search") {
+        searches.push(q.get("gsrsearch")!);
+        return Response.json({ query: { pages: [rated("Dragon Bridge fire", "featured|quality"), rated("Marble lion statue", "quality")] } });
+      }
+      if (q.get("generator")) {
+        const crowd = Array.from({ length: 47 }, (_, i) => file(`Street ${i}`));
+        const bridge = [rated("Dragon Bridge parking lot", ""), rated("Dragon Bridge small", "", { width: 900, height: 700 }), rated("Dragon Bridge wide", "")];
+        // Only the bridge is busy enough to fill an answer. The pagoda has one plain photo.
+        return Response.json({ query: { pages: q.get("ggscoord")!.startsWith("16.1") ? [rated("Linh Ung statue", "")] : [...bridge, ...crowd] } });
+      }
+      return Response.json({ query: { pages: [] } });
+    });
+    const stops = guidePlaces(daNang).filter((s) => ["g-linh", "g-bridge"].includes(s.place.providerPlaceId));
+    const { found } = await findPhotos(stops, ["Da Nang"]);
+    expect(searches).toEqual([expect.stringMatching(/^nearcoord:1km,[\d.]+,[\d.]+ incategory:"Quality images\|Featured pictures on Wikimedia Commons"$/)]);
+    expect(found.get("g-bridge")!.map((p) => p.title)).toEqual(["Dragon Bridge fire", "Dragon Bridge wide", "Dragon Bridge small"]);
+    expect((await loadPhotos(found, stops)).cover?.title).toBe("Dragon Bridge fire");
+  });
+});
+
+describe("history and culture", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gives Claude the start of articles about the plan's own sights, not of namesakes", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        query: {
+          pages: [
+            { title: "Linh Ung Pagoda", extract: "A pagoda\n built by fishermen. ".repeat(60), coordinates: [{ lat: 16.1, lon: 108.28 }] },
+            { title: "Han Market", extract: "Somewhere else.", coordinates: [{ lat: 1, lon: 1 }] },
+          ],
+        },
+      }),
+    );
+    const background = await findBackground(guidePlaces(daNang));
+    expect([...background.keys()]).toEqual(["g-linh"]);
+    expect(background.get("g-linh")).toMatch(/^A pagoda built by fishermen\./);
+    expect(background.get("g-linh")!.length).toBeLessThanOrEqual(700);
+    const places = guideInput(daNang, "en", "", background).places;
+    expect(places.filter((p) => p.background).map((p) => p.name)).toEqual(["Linh Ung Pagoda"]);
+  });
+
+  it("writes without them when Wikipedia is down", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("down");
+    });
+    expect((await findBackground(guidePlaces(daNang))).size).toBe(0);
+  });
+
+  it("prints a place's story, and older guides without one still open", () => {
+    const text = zhText();
+    const none = { cover: null, places: new Map() };
+    const stories = buildGuide(daNang, "zh-Hans", text, none).days.flatMap((d) => d.places.map((p) => p.story)).filter(Boolean);
+    expect(stories).toEqual(["相传当地渔民曾在海边发现一尊佛像，便建庙供奉，祈求风平浪静。"]);
+    const old = structuredClone(text) as unknown as { places: Record<string, { story?: string }> };
+    for (const p of Object.values(old.places)) delete p.story;
+    expect(Object.values(GuideText.parse(old).places).every((p) => p.story === "")).toBe(true);
   });
 });
 

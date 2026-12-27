@@ -30,6 +30,7 @@ export interface Labels {
   arrives: (time: string) => string;
   checkHours: string;
   mustTry: string;
+  story: string;
   entryCheck: string;
   /** Puts the original name after the translated one. */
   withOriginal: (name: string, original: string) => string;
@@ -77,6 +78,7 @@ export const LABELS: Record<GuideLang, Labels> = {
     arrives: (t) => `arrives ${t}`,
     checkHours: "check hours",
     mustTry: "Try",
+    story: "The story",
     entryCheck: "Rules change: check the official immigration website before you book.",
     withOriginal: (n, o) => `${n} (${o})`,
     labelled: (l, t) => `${l}: ${t}`,
@@ -120,6 +122,7 @@ export const LABELS: Record<GuideLang, Labels> = {
     arrives: (t) => `${t} 抵达`,
     checkHours: "请先确认营业时间",
     mustTry: "推荐菜",
+    story: "背景故事",
     entryCheck: "规定可能更改，订票前请到官方移民局网站确认。",
     withOriginal: (n, o) => `${n}（${o}）`,
     labelled: (l, t) => `${l}：${t}`,
