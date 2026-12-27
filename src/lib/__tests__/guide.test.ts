@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Trip } from "@/lib/domain/schemas";
 import { breakWord, fontsFor } from "@/lib/guide/fonts";
 import { LABELS } from "@/lib/guide/labels";
-import { buildGuide, flightOrigin, staleness } from "@/lib/guide/model";
+import { buildGuide, flightOrigin, guideVersion, staleness } from "@/lib/guide/model";
 import { MAX_HEIGHT, renderGuide } from "@/lib/guide/pdf";
 import { pickCovers } from "@/lib/covers/pick";
 import { coverChoices, coverSize, findPhotos, type GuidePhoto, loadPhotos, namesPlace, toPhoto } from "@/lib/guide/photos";
@@ -34,6 +34,13 @@ describe("what Claude is asked and what is kept", () => {
     expect(flightOrigin(withTickets([{ from: "Da Nang (DAD)", to: "Kuala Lumpur" }]))).toBe("");
     expect(flightOrigin(withTickets([{ from: "Hanoi", departAt: "2027-11-03T09:00" }]))).toBe("");
     expect(flightOrigin(withTickets([{ from: "Bangkok" }, { from: "Singapore", departAt: "2027-11-01T22:00" }]))).toBe("Singapore");
+  });
+
+  it("gives a PDF a new version when the plan or the text changes", () => {
+    const v = guideVersion(daNang, { en: { title: "A" } });
+    expect(guideVersion(structuredClone(daNang), { en: { title: "A" } })).toBe(v);
+    expect(guideVersion(daNang, { en: { title: "B" } })).not.toBe(v);
+    expect(guideVersion({ ...daNang, plan: { ...daNang.plan!, title: "Changed" } }, { en: { title: "A" } })).not.toBe(v);
   });
 
   it("maps short ids back, drops unknown ones and repeated cards, and survives storage", () => {

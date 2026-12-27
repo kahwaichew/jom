@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PlanStop, Ticket, Trip } from "@/lib/domain/schemas";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { fold, splitNotes } from "@/lib/plan-notes";
@@ -146,6 +147,11 @@ export function flightOrigin(trip: Pick<Trip, "preferences">): string {
   if (!first) return "";
   const from = ` ${fold(first.from)} `;
   return tripLegs(p).some((l) => from.includes(` ${fold(l.city)} `)) ? "" : first.from.trim();
+}
+
+/** Changes with the plan or the guide's text (null for the basic guide), so a PDF made earlier can be told from a current one. */
+export function guideVersion(trip: Pick<Trip, "plan" | "preferences">, text: unknown): string {
+  return createHash("sha1").update(JSON.stringify([trip.plan, trip.preferences, text])).digest("hex");
 }
 
 /** How the stored text compares with the plan now: places with no text yet, and days that changed since. */
