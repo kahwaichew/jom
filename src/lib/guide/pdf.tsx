@@ -222,6 +222,12 @@ function PlaceBlock({ place, color, guide }: { place: GuidePlace; color: string;
         </View>
       </Link>
       {place.about ? <Text style={{ marginTop: 6 }}>{place.about}</Text> : null}
+      {place.story ? (
+        <Text style={{ marginTop: 5 }}>
+          <Text style={s.bold}>{L.labelled(L.story, "")}</Text>
+          {place.story}
+        </Text>
+      ) : null}
       {place.dishes.length > 0 && (
         <Text style={{ marginTop: 3 }}>
           <Text style={s.bold}>{L.labelled(L.mustTry, "")}</Text>

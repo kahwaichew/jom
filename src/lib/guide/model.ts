@@ -37,6 +37,7 @@ export interface GuidePlace {
   id: string;
   name: string;
   about: string;
+  story: string;
   dishes: string[];
   tip: GuideTip | null;
   photos: LoadedPhoto[];
@@ -99,6 +100,7 @@ export function buildGuide(trip: Trip, lang: GuideLang, text: GuideText | null, 
           id,
           name: full(s),
           about: t?.about || s.note,
+          story: t?.story ?? "",
           dishes,
           tip: t?.tip ?? null,
           // A dish photo is captioned in the guide's language.

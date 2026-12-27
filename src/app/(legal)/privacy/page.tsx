@@ -78,7 +78,7 @@ export default function PrivacyPage() {
           <strong>Google</strong> also serves profile pictures. Your browser loads your trip mates&apos; pictures from Google directly, so Google sees your IP address.
         </li>
         <li>
-          <strong>Wikipedia and Wikimedia Commons</strong> supply photos for plan covers and the PDF guide. Jom&apos;s server sends them the names and locations of places in the plan, not who you are. Your browser loads cover photos from them directly, so they see your IP address.
+          <strong>Wikipedia and Wikimedia Commons</strong> supply photos for plan covers and the PDF guide, and background on sights for the guide&apos;s text. Jom&apos;s server sends them the names and locations of places in the plan, not who you are. Your browser loads cover photos from them directly, so they see your IP address.
         </li>
         <li>
           <strong>Resend</strong> sends sign-in emails.
