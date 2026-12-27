@@ -100,7 +100,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-104 | On a phone, tap Share or save to phone. | The PDF opens in WhatsApp or WeChat, or saves to Files, and the links on place names open the map. | must |
 | UAT-105 | Change a stop with an AI edit, then open Guide. | It says the plan changed. A PDF made now already has the new stop, with the plan's own note. | should |
 | UAT-106 | (Member) Open Guide in a trip you joined. | You can make and download the PDF, but not write the guide. | should |
-| UAT-107 | Make a basic PDF without writing a guide. | Free, in English, with the plan's own notes. | should |
+| UAT-107 | Make a basic PDF without writing a guide. Then open Budget and come back to Guide. | Free, in English, with the plan's own notes. The preview and Download still work after coming back, and Write my full guide is still offered. | should |
 
 ## Public plans (Explore, ADR 0032)
 

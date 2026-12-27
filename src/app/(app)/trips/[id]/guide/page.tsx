@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Suspense } from "react";
 import { GuidePanel } from "@/components/trip/GuidePanel";
 import { TripGroupSection } from "@/components/trip/TripGroupSection";
@@ -40,6 +41,7 @@ async function TripGuide({ params }: { params: PageProps<"/trips/[id]/guide">["p
           notSetUp={role === "owner" && !written ? GUIDE_NOT_SET_UP : undefined}
           flightFrom={flightOrigin(trip)}
           from={GUIDE_LANGS.map((l) => written?.[l.id]?.from).find(Boolean) ?? ""}
+          version={createHash("sha1").update(JSON.stringify([trip.plan, trip.preferences, written])).digest("hex")}
           written={Object.fromEntries(GUIDE_LANGS.flatMap((l) => (written?.[l.id] ? [[l.id, { changes: staleness(trip, written[l.id]!), title: written[l.id]!.title }]] : [])))}
         />
       ) : (
