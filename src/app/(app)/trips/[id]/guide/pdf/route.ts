@@ -17,8 +17,9 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/trips
   const { trip } = await loadTrip(id);
   const lang = GuideLang.catch("en").parse(request.nextUrl.searchParams.get("lang"));
   if (trip.status !== "ready" || !trip.plan) return new Response("The plan isn't ready yet.", { status: 409 });
-  const written = await (await guideStore()).all(id);
-  const text = written?.[lang] ?? null;
+  // The basic guide never uses Claude's text, even where a full guide is written.
+  const basic = request.nextUrl.searchParams.get("kind") === "basic";
+  const text = basic ? null : ((await (await guideStore()).all(id))?.[lang] ?? null);
   try {
     const stops = guidePlaces(trip);
     const cities = tripLegs(trip.preferences).map((l) => l.city);
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/trips
         "Content-Disposition": `inline; filename="jom-guide.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`,
         "Cache-Control": "private, no-store",
         // What this PDF was made from. The Guide tab drops it once that changes.
-        "X-Guide-Version": guideVersion(trip, written),
+        "X-Guide-Version": guideVersion(trip, text),
         // The Guide tab then says that trying again later may add photos.
         ...(busy ? { "X-Photos-Busy": "1" } : {}),
       },

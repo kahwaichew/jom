@@ -93,14 +93,14 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 
 | ID | Steps | Expected | Priority |
 |---|---|---|---|
-| UAT-100 | (Owner) Open Guide, pick a language, tap Write my full guide. Try one trip with your flight in it and one without. | The cost (1 AI edit) shows first. When the writing finishes, the PDF is made and shown without another tap: one long page: cover, what to prepare, each day's timetable, every place with an introduction. | must |
+| UAT-100 | (Owner) Open Guide, choose Full, pick a language, tap Write my full guide. Try one trip with your flight in it and one without. | The cost (1 AI edit) shows first. When the writing finishes, the PDF is made and shown without another tap: one long page: cover, what to prepare, each day's timetable, every place with an introduction. | must |
 | UAT-101 | Read the guide against the plan. | Same places, times, tickets and hotel as the plan. Nothing invented. What it says about places and entry rules is right. | must |
 | UAT-102 | Write the guide in 简体中文. | Everything around the original place names is natural Chinese, and no line starts with a comma or full stop. | must |
 | UAT-103 | Look at the photos. | Each shows the place or dish it sits under. Places with no free photo have none. Credits are at the end. | must |
 | UAT-104 | On a phone, tap Share or save to phone. | The PDF opens in WhatsApp or WeChat, or saves to Files, and the links on place names open the map. | must |
 | UAT-105 | Change a stop with an AI edit, then open Guide. | It says the plan changed. A PDF made now already has the new stop, with the plan's own note. | should |
 | UAT-106 | (Member) Open Guide in a trip you joined. | You can make and download the PDF, but not write the guide. | should |
-| UAT-107 | Make a basic PDF without writing a guide. Then open Budget and come back to Guide. | Free, in English, with the plan's own notes. The preview and Download still work after coming back, and Write my full guide is still offered. | should |
+| UAT-107 | In Guide, make the Basic guide, then a Full guide. Switch between Basic, Full and the languages, then open Budget and come back. | Basic is free, in English, with the plan's own notes. Each guide made still shows its own preview and Download every time. | must |
 
 ## Public plans (Explore, ADR 0032)
 

@@ -39,7 +39,7 @@ async function TripGuide({ params }: { params: PageProps<"/trips/[id]/guide">["p
           notSetUp={role === "owner" && !written ? GUIDE_NOT_SET_UP : undefined}
           flightFrom={flightOrigin(trip)}
           from={GUIDE_LANGS.map((l) => written?.[l.id]?.from).find(Boolean) ?? ""}
-          version={guideVersion(trip, written)}
+          versions={{ basic: guideVersion(trip, null), en: guideVersion(trip, written?.en ?? null), "zh-Hans": guideVersion(trip, written?.["zh-Hans"] ?? null) }}
           written={Object.fromEntries(GUIDE_LANGS.flatMap((l) => (written?.[l.id] ? [[l.id, { changes: staleness(trip, written[l.id]!) }]] : [])))}
         />
       ) : (

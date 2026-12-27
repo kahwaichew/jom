@@ -149,9 +149,9 @@ export function flightOrigin(trip: Pick<Trip, "preferences">): string {
   return tripLegs(p).some((l) => from.includes(` ${fold(l.city)} `)) ? "" : first.from.trim();
 }
 
-/** Changes with the plan or any guide text, so a PDF made earlier can be told from a current one. */
-export function guideVersion(trip: Pick<Trip, "plan" | "preferences">, written: unknown): string {
-  return createHash("sha1").update(JSON.stringify([trip.plan, trip.preferences, written])).digest("hex");
+/** Changes with the plan or the guide's text (null for the basic guide), so a PDF made earlier can be told from a current one. */
+export function guideVersion(trip: Pick<Trip, "plan" | "preferences">, text: unknown): string {
+  return createHash("sha1").update(JSON.stringify([trip.plan, trip.preferences, text])).digest("hex");
 }
 
 /** How the stored text compares with the plan now: places with no text yet, and days that changed since. */
