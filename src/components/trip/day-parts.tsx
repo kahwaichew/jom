@@ -1,10 +1,11 @@
 "use client";
 
-import { BedDouble, Bus, Car, CarTaxiFront, ExternalLink, Footprints, LogIn, LogOut, Pin, Star, Utensils } from "lucide-react";
+import { BedDouble, Bus, Car, CarTaxiFront, ExternalLink, Footprints, House, LogIn, LogOut, Pin, Star, Utensils } from "lucide-react";
 import type { PlanStop } from "@/lib/domain/schemas";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { providerIdForCountry } from "@/lib/maps/registry-rules";
 import { directionsUrl, otherWays, type TravelMode } from "@/lib/maps/travel-options";
+import type { HotelTime } from "@/lib/planner/hotel-days";
 import { dayColor } from "./day-colors";
 import { PlaceIcon } from "./PlaceIcon";
 
@@ -86,6 +87,24 @@ export function TravelLeg({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** When to leave the booked hotel, or when the day gets back to it. A thin row, so it reads as the day's edge and not as a stop. */
+export function HotelTimeRow({ kind, time }: { kind: "leave" | "back"; time: HotelTime }) {
+  const Icon = kind === "leave" ? BedDouble : House;
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-lime-soft px-3 py-2 text-sm ring-1 ring-[#dcefa8]">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-forest text-lime" aria-hidden="true">
+        <Icon className="size-3.5" />
+      </span>
+      <p className="min-w-0">
+        <b>{kind === "leave" ? `Head out by ${time.at}` : `Back around ${time.at}`}</b>{" "}
+        <span className="text-xs text-mute">
+          {kind === "leave" ? "from" : "at"} {time.hotel}
+        </span>
+      </p>
     </div>
   );
 }
