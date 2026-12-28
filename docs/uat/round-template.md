@@ -32,6 +32,8 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run.
 | UAT-28 | | | | | | | | |
 | UAT-29 | | | | | | | | |
 | UAT-34 | | | | | | | | |
+| UAT-35 | | | | | | | | |
+| UAT-36 | | | | | | | | |
 | UAT-30 | | | | | | | | |
 | UAT-31 | | | | | | | | |
 | UAT-40 | | | | | | | | |

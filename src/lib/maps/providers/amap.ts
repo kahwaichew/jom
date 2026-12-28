@@ -5,6 +5,7 @@ import { estimateTravel, gcj02ToWgs84, haversineM, wgs84ToGcj02 } from "../geo";
 import { bestMatch, splitBranch } from "../match-name";
 import type {
   FoundPlace,
+  RoadTime,
   MapProvider,
   RouteMode,
   RouteResult,
@@ -45,7 +46,7 @@ const TRANSPORT = "15";
 /** A place found outside the city's own area (a day trip over the border) may be this far from its centre. */
 const MAX_FROM_CITY_M = 200_000;
 /** Amap limits requests per second per key: space them out, and wait when it says so. */
-const GAP_MS = 200;
+const GAP_MS = 350;
 const BUSY_WAIT_MS = 1_100;
 const BUSY_TRIES = 4;
 
@@ -71,10 +72,9 @@ export class AmapProvider implements MapProvider {
     const common = { keywords: oneKeyword(keywords), offset: String(Math.min(input.limit ?? 10, 25)), extensions: "all" };
     let pois: AmapPoi[];
     if (input.near) {
-      const g = wgs84ToGcj02(input.near);
       pois = await this.pois("place/around", {
         ...common,
-        location: `${g.lng.toFixed(6)},${g.lat.toFixed(6)}`,
+        location: gcjText(input.near),
         radius: String(Math.min(input.radiusM ?? 3000, 50_000)),
         // The default is nearest first, which gives whatever is next door.
         sortrule: "weight",
@@ -178,6 +178,27 @@ export class AmapProvider implements MapProvider {
     };
   }
 
+  /** Amap's distance service: many starts to one end in each request, with traffic as it is now. */
+  async driveTimes(pairs: { from: LatLng; to: LatLng }[]): Promise<(RoadTime | null)[]> {
+    const out: (RoadTime | null)[] = pairs.map(() => null);
+    const byEnd = new Map<string, number[]>();
+    pairs.forEach((p, i) => byEnd.set(gcjText(p.to), [...(byEnd.get(gcjText(p.to)) ?? []), i]));
+    for (const [destination, indexes] of byEnd) {
+      const { results } = await this.get<{ results?: { origin_id: string; distance?: string; duration?: string; code?: string }[] }>("distance", {
+        origins: indexes.map((i) => gcjText(pairs[i].from)).join("|"),
+        destination,
+        type: "1",
+      });
+      for (const r of results ?? []) {
+        const i = indexes[Number(r.origin_id) - 1];
+        const seconds = Number(r.duration);
+        if (i === undefined || r.code || !(seconds > 0)) continue;
+        out[i] = { minutes: Math.ceil(seconds / 60), km: Math.round(Number(r.distance) / 100) / 10 };
+      }
+    }
+    return out;
+  }
+
   async geocode(text: string): Promise<LatLng | null> {
     return (await this.locate(text))?.center ?? null;
   }
@@ -200,6 +221,11 @@ export class AmapProvider implements MapProvider {
 function parseGcj(s: string): LatLng {
   const [lng, lat] = s.split(",").map(Number);
   return gcj02ToWgs84({ lat, lng });
+}
+
+function gcjText(p: LatLng): string {
+  const g = wgs84ToGcj02(p);
+  return `${g.lng.toFixed(6)},${g.lat.toFixed(6)}`;
 }
 
 /** Amap reads "|" as "or", and one name can hold one. */

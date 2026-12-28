@@ -4,6 +4,7 @@ import type { LatLng, Place } from "@/lib/domain/schemas";
 import { type PlannerPlace, TripPlannerOutput } from "@/lib/llm/trip-planner";
 import { haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
+import { type Pair, roadKey } from "../road-times";
 import { type CheckContext, checkPlan, type Issue, roughMinutes } from "./check-plan";
 
 /**
@@ -69,7 +70,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "search_places",
     description:
-      "Search the map for more real places in one of the trip's cities, or in an area a day goes to (city: 'Dolomites'), when the input has nothing that fits (for example 'halal dim sum', 'night market', 'vegetarian lunch near Hoi An old town'). Returns up to 6 places with ids you can then use. Use sparingly: each plan allows only a few searches.",
+      "Search the map for more real places in one of the trip's cities, or in an area a day goes to (city: 'Dolomites'), when the input has nothing that fits (for example 'halal dim sum', 'night market', 'vegetarian lunch near Hoi An old town'). Never search for a 'no beef' or 'no pork' restaurant: pick a popular one on the route. Returns up to 6 places with ids you can then use. Use sparingly: each plan allows only a few searches.",
     input_schema: schema(SearchInput),
   },
   {
@@ -81,13 +82,13 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_travel_times",
     description:
-      "Straight-line distance and Jom's rough door-to-door minutes on foot, by public transport, by taxi and driving yourself, between pairs of place ids or booked hotel ids. Rough estimates from distance only: choosing the mode is up to you. Free and instant: batch all the legs you are unsure about into one call.",
+      "Distance and minutes between pairs of place ids or booked hotel ids. byRoad, when present, is the map's real driving route (km and minutes): trust it over straightLineKm, which ignores lakes, rivers and mountains. roughMinutes are Jom's door-to-door estimates on foot, by public transport, by taxi and driving yourself; choosing the mode is up to you. Batch all the legs you are unsure about into one call.",
     input_schema: schema(TravelInput),
   },
   {
     name: "submit_plan",
     description:
-      "Submit the whole trip plan. Jom checks it against hard facts (Google Maps opening hours, overlapping times, travel faster than physically possible, booked tickets, every night covered, valid ids, named places found on the map, dinner every day or a reason, no hours left open without a reason, steps inside long visits) and replies with facts to resolve plus hints. When no facts are left to resolve, the plan is accepted and you are done. Hints never block.",
+      "Submit the whole trip plan. Jom checks it against hard facts (Google Maps opening hours, overlapping times, travel faster than physically possible, booked tickets, every night covered, valid ids, named places found on the map, dinner every day or a reason, no hours left open without a reason, sights and not only meals, dishes that fit the diet, steps inside long visits) and replies with facts to resolve plus hints. When no facts are left to resolve, the plan is accepted and you are done. Hints never block.",
     input_schema: schema(TripPlannerOutput),
     eager_input_streaming: true,
   },
@@ -199,6 +200,22 @@ async function lookupHours(call: ToolCall, world: AgentWorld, used: { lookups: n
   return { content: JSON.stringify(answer) };
 }
 
+function whereIs(id: string, world: AgentWorld): LatLng | null {
+  const p = world.check.places.get(id);
+  if (p) return { lat: p.lat, lng: p.lng };
+  const h = world.check.hotels.find((x) => x.id === id);
+  return h?.lat !== undefined && h.lng !== undefined ? { lat: h.lat, lng: h.lng } : null;
+}
+
+/** The legs a get_travel_times call asks about. */
+export function travelPairs(call: ToolCall, world: AgentWorld): Pair[] {
+  const input = TravelInput.safeParse(call.input);
+  return (input.success ? input.data.pairs : []).flatMap((p) => {
+    const [from, to] = [whereIs(p.from, world), whereIs(p.to, world)];
+    return from && to ? [{ from, to }] : [];
+  });
+}
+
 /**
  * get_travel_times: the straight-line distance and Jom's rough minutes for each
  * way of getting there. It does not pick a mode: that is Claude's choice.
@@ -206,22 +223,21 @@ async function lookupHours(call: ToolCall, world: AgentWorld, used: { lookups: n
 export function travelTimes(call: ToolCall, world: AgentWorld): ToolOutput {
   const input = TravelInput.safeParse(call.input);
   if (!input.success) return invalid(input.error);
-  const at = (id: string) => {
-    const p = world.check.places.get(id);
-    if (p) return { lat: p.lat, lng: p.lng };
-    const h = world.check.hotels.find((x) => x.id === id);
-    return h?.lat !== undefined && h.lng !== undefined ? { lat: h.lat, lng: h.lng } : null;
-  };
+  const at = (id: string) => whereIs(id, world);
   const { slow } = world.check;
   const rows = input.data.pairs.map(({ from, to }) => {
     const a = at(from);
     const b = at(to);
     if (!a || !b) return { from, to, error: `unknown id: ${!a ? from : to}` };
-    const km = haversineM(a, b) / 1000;
+    const line = haversineM(a, b) / 1000;
+    const road = world.check.roads?.get(roadKey({ from: a, to: b }));
+    // The estimates add 30% to a straight line; a longer real road replaces it.
+    const km = Math.max(line, (road?.km ?? 0) / 1.3);
     return {
       from,
       to,
-      straightLineKm: Math.round(km * 10) / 10,
+      straightLineKm: Math.round(line * 10) / 10,
+      ...(road ? { byRoad: { km: road.km, minutes: road.minutes } } : {}),
       roughMinutes: { walk: roughMinutes(km, "walk", slow), transit: roughMinutes(km, "transit"), taxi: roughMinutes(km, "taxi"), drive: roughMinutes(km, "drive") },
     };
   });

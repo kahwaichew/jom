@@ -10,6 +10,9 @@ describe("other ways to travel", () => {
   const mid = { location: { lat: 46.506, lng: 11.362 }, name: "Mid", placeId: "ChIJ_mid_1234567" };
   it("offers public transport plus walking instead of a taxi, never the plan's own mode", () => {
     expect(otherWays(hotel, far, "taxi", "IT", "Bolzano").map((o) => o.mode)).toEqual(["transit"]); // ~6 km: too far to walk
+    // The road goes around a lake: no walk across it, and longer by bus.
+    expect(otherWays(hotel, mid, "taxi", "IT", "Bolzano", 30).map((o) => o.mode)).toEqual(["transit"]);
+    expect(otherWays(hotel, far, "taxi", "IT", "Bolzano", 40)[0].minutes).toBeGreaterThan(otherWays(hotel, far, "taxi", "IT", "Bolzano")[0].minutes);
     expect(otherWays(hotel, mid, "taxi", "IT", "Bolzano").map((o) => o.mode)).toEqual(["walk", "transit"]);
     expect(otherWays(hotel, mid, "transit", "IT", "Bolzano").map((o) => o.mode)).toEqual(["walk"]);
     expect(otherWays(hotel, far, "transit", "IT", "Bolzano")).toEqual([]);

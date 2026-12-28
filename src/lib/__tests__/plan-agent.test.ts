@@ -6,7 +6,8 @@ import { MockPlanWriter } from "@/lib/llm/mock";
 import { AgentTripPlanner, type AgentTrace, DEFAULT_LIMITS, getTripPlanner } from "@/lib/llm/trip-agent";
 import { AnthropicTripPlanner, type PlannerPlace, type TripPlannerOutput } from "@/lib/llm/trip-planner";
 import { FixtureProvider } from "./fixtures/provider";
-import { type CheckContext, checkPlan } from "@/lib/planner/agent/check-plan";
+import { type CheckContext, checkPlan, travelLegs } from "@/lib/planner/agent/check-plan";
+import { roadKey, type Roads } from "@/lib/planner/road-times";
 import type { RunStep } from "@/lib/planner/agent/run-step";
 import { generatePlan } from "@/lib/planner/pipeline";
 import type { Spot } from "@/lib/spots/types";
@@ -189,6 +190,52 @@ describe("plan checker", () => {
     expect(long("17:30", [{ start: "09:00", name: "Shinobazu Pond", kind: "see", note: "" }])).toEqual([]);
   });
 
+  it("reports a day with only places to eat, also a restaurant used as a viewpoint (Dali, Dec 28)", () => {
+    const only = (stops: DraftStop[], over: Partial<TripPlannerOutput["days"][number]> = {}) => {
+      const plan = goodPlan();
+      Object.assign(plan.days[1], { stops, freeTime: "" }, over);
+      return checkPlan(plan, ctx()).filter((i) => i.code === "only_food").map((i) => i.message);
+    };
+    const lunch = stop(soba.providerPlaceId, "Ueno Yabu Soba", "12:00", "13:15", { kind: "meal", category: "food" });
+    // Called a sight by Claude; the map lists it as a restaurant.
+    const view = stop(byName("Asakusa Imahan").providerPlaceId, "Asakusa Imahan", "14:00", "16:30", { category: "food" });
+    expect(only([lunch, view])).toEqual([expect.stringMatching(/Every stop on day 2 is a place to eat/)]);
+    expect(only([lunch, view], { freeTime: "You asked for a food day." })).toEqual([]);
+    expect(only([lunch, stop(ueno.providerPlaceId, "Ueno Park", "14:00", "16:30")])).toEqual([]);
+  });
+
+  it("goes by the map's road times: across the lake is an hour, not 15 minutes (Dali, Dec 28)", () => {
+    const hotels = [{ id: "hotel-1", name: "Lake Inn", lat: 35.7, lng: 139.6 }];
+    const plan = goodPlan();
+    plan.stays = [{ areaName: "Lake Inn", days: [1], avgTravelMin: 15, stayType: "hotel", booked: true, blurb: "" }];
+    plan.days[0].returnMin = 25;
+    plan.days[0].returnMode = "taxi";
+    plan.days[1].stops[0] = { ...plan.days[1].stops[0], travelMin: 25, travelMode: "taxi" };
+    const travel = (c: Partial<CheckContext>) => checkPlan(plan, ctx({ hotels, ...c })).filter((i) => i.code === "impossible_travel");
+    expect(travel({})).toEqual([]);
+    const roads: Roads = new Map(plan.days.flatMap((d) => travelLegs(d, plan, ctx({ hotels }))).map((l) => [roadKey(l), { minutes: 65, km: 38 }]));
+    const found = travel({ roads });
+    expect(found.map((i) => i.message)).toContainEqual(expect.stringMatching(/way back to Lake Inn.*38 km and takes about 65 min; 25 min by taxi is planned/));
+    expect(found.map((i) => i.message)).toContainEqual(expect.stringMatching(/Tokyo National Museum \(day 2\).*from Lake Inn/));
+    // A booked train between the hotel and the first stop: not a road trip.
+    const train = { mode: "train" as const, from: "Kunming", to: "Dali", departAt: "2027-03-16T07:34", arriveAt: "2027-03-16T09:30" };
+    expect(travelLegs(plan.days[1], plan, ctx({ hotels, tickets: [train] })).some((l) => l.fromName === "Lake Inn")).toBe(false);
+  });
+
+  it("reports dishes that clash with the diet, but leaves where to eat to route and popularity for no beef", () => {
+    const diet = (dietary: string[], name: string, dishes: string[] = []) => {
+      const plan = goodPlan();
+      plan.days[1].stops[1] = { ...plan.days[1].stops[1], name, dishes };
+      return checkPlan(plan, ctx({ dietary })).filter((i) => i.code === "diet").map((i) => i.message);
+    };
+    expect(diet(["no-beef"], "云岭清真餐馆", ["Chicken dishes"])).toEqual([]);
+    expect(diet(["no-beef"], "Beef Noodle House", ["Dumplings"])).toEqual([]);
+    expect(diet(["halal"], "Roast Pork House")).toHaveLength(1);
+    expect(diet(["no-beef"], "Noodle House", ["Beef noodles", "Non-beef soup"])).toEqual([expect.stringMatching(/is listed for Beef noodles, and the traveller eats no beef/)]);
+    expect(diet(["halal"], "Noodle House", ["Beef noodles"])).toEqual([]);
+    expect(diet(["vegetarian"], "Noodle House", ["Mushroom hotpot", "Vegetarian duck"])).toEqual([]);
+  });
+
   it("mentions pricey meals on a low budget as a hint", () => {
     const imahan = byName("Asakusa Imahan"); // price level 4
     const plan = goodPlan();
@@ -319,6 +366,46 @@ describe("planning agent", () => {
     expect(plan.days[0].notes).toEqual(["Free time."]);
     // Each name is looked up once, not again when the plan is saved.
     expect(lookups).toEqual(["Made-up Diner", "Real Ramen"]);
+  });
+
+  it("asks the map for road times, tells Claude, and shows the road's minutes in the plan", async () => {
+    const { client, requests } = scriptedClaude([
+      () => [call("get_travel_times", { pairs: [{ from: senso.providerPlaceId, to: ueno.providerPlaceId }] })],
+      () => [call("submit_plan", planOf([day(1, [fixedDays[0].stops[0], { ...fixedDays[0].stops[1], travelMode: "taxi" }]), fixedDays[1]]))],
+      () => [call("revise_days", { days: [day(1, [fixedDays[0].stops[0], { ...fixedDays[0].stops[1], start: "11:10", end: "12:00", travelMode: "taxi", travelMin: 67 }])] })],
+    ]);
+    const asked: number[] = [];
+    const steps: string[] = [];
+    const provider = Object.assign(new FixtureProvider(), {
+      driveTimes: async (pairs: unknown[]) => {
+        asked.push(pairs.length);
+        return pairs.map(() => ({ minutes: 70, km: 40 }));
+      },
+    });
+    const runStep: RunStep = async (id, fn) => (steps.push(id), fn());
+    const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, { ...deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client), runStep), provider });
+    expect(JSON.parse(resultsIn(requests[1])[0])[0].byRoad).toEqual({ km: 40, minutes: 70 });
+    expect(JSON.parse(resultsIn(requests[2])[0]).mustResolve).toEqual([expect.stringMatching(/Ueno Park \(day 1\): the map's driving route from Senso-ji is 40 km and takes about 70 min; 20 min by taxi is planned/)]);
+    expect(plan.days[0].stops[1]).toMatchObject({ travelMin: 70, roadKm: 40, start: "11:10" });
+    // The same leg is asked about once.
+    expect(asked).toEqual([1]);
+    expect(steps).toContain("agent-roads-1");
+  });
+
+  it("looks for places to eat around the booked hotel, not the city's point on the map", async () => {
+    const near: unknown[] = [];
+    class Counting extends FixtureProvider {
+      override async geocode(text: string) {
+        return text.startsWith("Lake Inn") ? { lat: 35.6, lng: 139.5 } : super.geocode(text);
+      }
+      override async searchPlaces(q: Parameters<FixtureProvider["searchPlaces"]>[0]) {
+        if (q.category === "food") near.push(q.near);
+        return super.searchPlaces(q);
+      }
+    }
+    const { client } = scriptedClaude([() => [call("submit_plan", planOf(fixedDays))]]);
+    await generatePlan({ prefs: prefs({ bookedStays: [{ name: "Lake Inn", checkIn: "2027-03-15", checkOut: "2027-03-16" }] }), spotPool: pool }, { ...deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client)), provider: new Counting() });
+    expect(near).toEqual([{ lat: 35.6, lng: 139.5 }]);
   });
 
   it("looks for more places to eat on a long trip, where one list would run out", async () => {

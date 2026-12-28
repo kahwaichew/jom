@@ -30,11 +30,13 @@ const MAX_WALK_MIN = 30;
  * This decides nothing: the plan keeps Claude's pick. Minutes are rough, from
  * distance; the directions link gives real routes and times.
  */
-export function otherWays(from: End, to: End, picked: TravelMode | undefined, country: string, city: string): TravelOption[] {
+export function otherWays(from: End, to: End, picked: TravelMode | undefined, country: string, city: string, roadKm?: number): TravelOption[] {
   if (!picked || picked === "walk") return [];
-  const km = haversineM(from.location, to.location) / 1000;
+  const line = haversineM(from.location, to.location) / 1000;
+  // The estimates add 30% to a straight line for streets. A road far longer than that goes around something: water, a mountain.
+  const km = Math.max(line, (roadKm ?? 0) / 1.3);
   const out: TravelOption[] = [];
-  const walk = roughMinutes(km, "walk");
+  const walk = roughMinutes(km > line * 2 ? km : line, "walk");
   if (walk <= MAX_WALK_MIN) out.push({ mode: "walk", minutes: walk, url: directionsUrl(from, to, "walk", country) });
   if (picked === "taxi" && km >= 0.6 && transitLevel(city, country) !== "poor") {
     out.push({ mode: "transit", minutes: roughMinutes(km, "transit"), url: directionsUrl(from, to, "transit", country) });

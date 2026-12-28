@@ -71,6 +71,21 @@ describe("Amap adapter", () => {
     expect([calls[2].path, calls[2].params.get("sortrule")]).toEqual(["place/around", "weight"]);
   });
 
+  it("reads real driving times, one request for each destination", async () => {
+    const sent: URLSearchParams[] = [];
+    vi.stubGlobal("fetch", async (input: string | URL) => {
+      sent.push(new URL(String(input)).searchParams);
+      return Response.json(sent.length === 1
+        ? { status: "1", results: [{ origin_id: "1", dest_id: "1", distance: "38250", duration: "3900" }, { origin_id: "2", dest_id: "1", distance: "0", duration: "0", info: "x", code: "1" }] }
+        : { status: "1", results: [{ origin_id: "1", dest_id: "1", distance: "4000", duration: "601" }] });
+    });
+    const [oldTown, eastShore, island] = [{ lat: 25.69, lng: 100.16 }, { lat: 25.66, lng: 100.26 }, { lat: 25.9, lng: 100.1 }];
+    const provider = new AmapProvider("k", undefined, { gapMs: 0, busyWaitMs: 0 });
+    const times = await provider.driveTimes([{ from: oldTown, to: eastShore }, { from: eastShore, to: oldTown }, { from: island, to: eastShore }]);
+    expect(times).toEqual([{ minutes: 65, km: 38.3 }, { minutes: 11, km: 4 }, null]);
+    expect(sent.map((p) => [p.get("origins")!.split("|").length, p.get("type")])).toEqual([[2, "1"], [1, "1"]]);
+  });
+
   it("waits and asks again when Amap says it is busy, and reports any other refusal", async () => {
     const answers = [{ status: "0", info: "CUQPS_HAS_EXCEEDED_THE_LIMIT" }, { status: "1", geocodes: [{ location: gcj(KUNMING.lat, KUNMING.lng), citycode: [] , adcode: "530100" }] }, { status: "0", info: "INVALID_USER_KEY" }];
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify(answers.shift())));

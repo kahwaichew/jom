@@ -9,6 +9,7 @@ import { centroid, haversineM, roughMinutes } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
 import type { PipelineInput, PipelineResult } from "./pipeline";
+import { type Roads, withRoadTimes } from "./road-times";
 import { hasDinner, hhmm, insideOf } from "./day-shape";
 import { lookUp, lookupKey, type NamedHit } from "./look-up";
 import { addDays } from "./time";
@@ -54,19 +55,29 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     const centers = await Promise.all(
       tripCities.map(async (leg, i) => (i === 0 ? center : ((await deps.provider.geocode(leg.city, leg.country).catch(() => null)) ?? center))),
     );
-    const food = await Promise.all(
-      tripCities.map((leg, i) =>
-        searchFood(deps, leg.city, leg.country, centers[i], leg.days).catch((e: Error) => {
-          log("food-search-error", { city: leg.city, message: e.message });
-          return [] as Place[];
-        }),
-      ),
-    );
     const legFor = (day: number) => tripCities.findLast((l) => l.firstDay <= day) ?? tripCities[0];
     const hotels = await locateStays(prefs.bookedStays, (s) => {
       const leg = legFor(dayOfDate(s.checkIn));
       return { city: leg.city, country: leg.country, center: centers[tripCities.indexOf(leg)] };
     }, deps.provider);
+    // Places to eat are looked for where the traveller sleeps and goes. A city's own point on the map can
+    // be its government office: Dali's is across the lake from the old town.
+    const food = await Promise.all(
+      tripCities.map(async (leg, i) => {
+        const nights = hotels.filter((h) => h.location && legFor(dayOfDate(h.checkIn)) === leg).map((h) => h.location!);
+        const spots = (input.spotPools?.find((p) => p.city === leg.city && p.country === leg.country)?.spots ?? (tripCities.length === 1 ? input.spotPool : undefined) ?? []).filter((s) => s.kind === "spot").map((s) => s.place.location);
+        const around = apart(nights.length ? nights : [spots.length >= 5 ? middle(spots) : centers[i]]);
+        const lists = await Promise.all(
+          around.map((near) =>
+            searchFood(deps, leg.city, leg.country, near, leg.days).catch((e: Error) => {
+              log("food-search-error", { city: leg.city, message: e.message });
+              return [] as Place[];
+            }),
+          ),
+        );
+        return lists.flat();
+      }),
+    );
     return { centers, food, hotels };
   });
   // The trip's cities and where they are on the map.
@@ -125,11 +136,14 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   const known = new Map(places.map((p) => [p.id, p]));
   // Places Claude names itself, once the agent has asked the map about them. Null: not found.
   const named = new Map<string, NamedHit | null>();
+  const roads: Roads = new Map();
   const world: AgentWorld = {
     check: {
       days,
       places: known,
       named,
+      roads,
+      dietary: prefs.dietary,
       countryOf: (city) => legs.find((l) => l.city === city)?.country ?? prefs.country,
       savedIds: (input.savedPlaces ?? []).map((p) => p.providerPlaceId).filter((id) => known.has(id)),
       hotels: hotelsIn.map((h) => ({ id: h.id, name: h.name, lat: h.lat, lng: h.lng })),
@@ -183,7 +197,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   }));
   const found = new Map([...[...named].flatMap(([key, hit]) => (hit ? [[key, hit] as const] : [])), ...verified.found]);
 
-  const planDays = dates.map((date, i) => {
+  const drafted = dates.map((date, i) => {
     const day = i + 1;
     const leg = legOfDay(day);
     const drafted = output.days.find((d) => d.day === day);
@@ -254,6 +268,12 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     const back = drafted && drafted.returnMin > 0 && day < prefs.days ? { returnMin: Math.round(drafted.returnMin), returnMode: drafted.returnMode } : {};
     return { day, date, theme: drafted?.theme ?? "", city: drafted?.city || leg.city, stops, notes, ...back };
   });
+  // The minutes shown are the road's, also for a leg the checker ran out of turns to fix.
+  const hotelOn = (night: number) => {
+    const stay = output.stays.find((s) => s.booked && s.days.includes(night));
+    return (stay && matchStay(stay.areaName, hotels)?.location) || undefined;
+  };
+  const planDays = await withRoadTimes(drafted, { hotelOn, tickets, roads }, deps.provider, runStep);
   const planned = planDays.filter((d) => d.stops.length > 0).length;
   if (planned < Math.ceil(prefs.days / 2)) throw new Error(`Claude's plan covered only ${planned} of ${prefs.days} days.`);
   const missingSaved = (input.savedPlaces ?? []).filter((p) => !planDays.some((d) => d.stops.some((s) => s.place.providerPlaceId === p.providerPlaceId)));
@@ -304,6 +324,19 @@ const NO_DINNER = "No dinner is planned this evening. Pick a place near your las
 
 /** One search finds at most 20 places, and no place is used twice: past this many days, lunches and dinners need a second one. */
 const ONE_FOOD_SEARCH_DAYS = 5;
+
+/** The middle of a city's spots: the median, so one far-off spot does not move it. */
+function middle(points: LatLng[]): LatLng {
+  const mid = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  return { lat: mid(points.map((p) => p.lat)), lng: mid(points.map((p) => p.lng)) };
+}
+
+/** Up to two points at least 5 km from each other: hotels close together share one search. */
+function apart(points: LatLng[]): LatLng[] {
+  const out: LatLng[] = [];
+  for (const p of points) if (out.length < 2 && out.every((q) => haversineM(p, q) >= 5_000)) out.push(p);
+  return out;
+}
 
 /** Well-rated places to eat around a city, so Claude can choose meals along each day's route. */
 export async function searchFood(deps: Pick<Deps, "provider">, city: string, country: string, near: LatLng, days = 1): Promise<Place[]> {

@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { type Issue } from "@/lib/planner/agent/check-plan";
+import { askRoads, type Pair, TIGHT_DAY, unknownRoads } from "@/lib/planner/road-times";
+import { type Issue, travelLegs } from "@/lib/planner/agent/check-plan";
 import { lookUp, lookupKey } from "@/lib/planner/look-up";
 import { runInline } from "@/lib/planner/agent/run-step";
 import {
@@ -12,6 +13,7 @@ import {
   readSubmit,
   runMapTools,
   type ToolOutput,
+  travelPairs,
   travelTimes,
 } from "@/lib/planner/agent/tools";
 import { costUsd } from "./pricing";
@@ -65,9 +67,9 @@ export type AgentTrace = {
 export const AGENT_SKILL = `${PLANNING_SKILL}
 
 How you work in Jom: you have tools, and you deliver the plan only through them.
-1. Read the inputs and plan in your head. Use a tool only for what the inputs do not already tell you: get_opening_hours for places you intend to use whose hours are missing, get_travel_times for legs you are unsure of (batch them), search_places when nothing in the input fits a need (a halal lunch near day 2's route, a night market). Call several tools in the same turn when you can. Keep lookups few: each round makes the traveller wait.
+1. Read the inputs and plan in your head. Use a tool only for what the inputs do not already tell you: get_opening_hours for places you intend to use whose hours are missing, get_travel_times for the legs you are unsure of, and always for legs near a lake, river, bay or mountain (batch them), search_places when nothing in the input fits a need (a halal lunch near day 2's route, a night market). Call several tools in the same turn when you can. Keep lookups few: each round makes the traveller wait.
 2. Call submit_plan with the whole plan. Do not write the plan as text.
-3. Jom checks it against hard facts and replies. mustResolve lists facts your plan contradicts (a place Google Maps lists as closed that day, overlapping times, travel faster than possible, a stop during a booked train) or parts that are missing from it (a restaurant the map does not have, a day with no dinner or with open hours and no reason, a long visit with no steps inside). How to resolve each one is your decision as the planner. Send only the days that change with revise_days (each in full), plus stays if they change. Repeat until the plan is accepted.
+3. Jom checks it against hard facts and replies. mustResolve lists facts your plan contradicts (a place Google Maps lists as closed that day, overlapping times, travel faster than possible, a stop during a booked train) or parts that are missing from it (a restaurant the map does not have, a day with no dinner or with open hours or only meals and no reason, a long visit with no steps inside). How to resolve each one is your decision as the planner. Send only the days that change with revise_days (each in full), plus stays if they change. Repeat until the plan is accepted.
 4. hints are Jom's rules of thumb (public transport, prices, pace, buffers). They can be wrong. Follow one only if you agree with it; otherwise keep your plan.`;
 
 /** Left at the end of an in-process run for placing the plan on the map and saving it. */
@@ -201,6 +203,21 @@ export class AgentTripPlanner implements TripPlanner {
         }
       }
 
+      // Real driving times for the legs asked about or planned, where the map gives them.
+      const roads = world.check.roads;
+      if (roads && world.provider.driveTimes) {
+        const legs = calls.flatMap((c): Pair[] => {
+          if (c.name === "get_travel_times") return travelPairs(c, world);
+          const read = c.name === "submit_plan" ? readSubmit(c) : c.name === "revise_days" ? readRevise(c, draft) : null;
+          if (!read || !("plan" in read)) return [];
+          return read.plan.days.flatMap((d) => travelLegs(d, read.plan, world.check).filter((l) => l.travelMode !== "walk"));
+        });
+        const ask = unknownRoads(legs, roads);
+        if (ask.length > 0) {
+          for (const [key, road] of await runStep(`agent-roads-${turn}`, () => askRoads(ask, world.provider))) roads.set(key, road);
+        }
+      }
+
       // 3. Plan tools: pure code, in call order.
       let checked = false;
       const results: Anthropic.ToolResultBlockParam[] = calls.map((call) => {
@@ -316,7 +333,7 @@ function withLeftoverNotes(plan: TripPlannerOutput, fix: Issue[]): TripPlannerOu
           return `Check ${name}'s opening hours before you go: it may be closed at the planned time.`;
         });
       if (fix.some((i) => i.day === d.day && (i.code === "overlap" || i.code === "impossible_travel"))) {
-        extra.push("Some times on this day are tight: check how long it takes to get between stops.");
+        extra.push(TIGHT_DAY);
       }
       return extra.length ? { ...d, notes: [...d.notes, ...new Set(extra)] } : d;
     }),

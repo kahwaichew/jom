@@ -57,12 +57,15 @@ export const BUILD_TIMEOUT_MS = 10 * 60 * 1000;
 /** A pool built while the AI was unavailable is rebuilt once it is back, after this long. */
 export const NO_AI_MAX_AGE_MS = 60 * 60 * 1000;
 
+const THIN_POOL = 8;
+
 export function needsBuild(pool: CityPool | null, now = Date.now(), { aiAvailable = false } = {}): boolean {
   if (!pool) return true;
   const age = now - Date.parse(pool.updatedAt);
   if (pool.status === "building") return age > BUILD_TIMEOUT_MS;
   if (pool.status === "failed") return age > BUILD_TIMEOUT_MS;
-  if (aiAvailable && !pool.spots.some((s) => s.source === "ai")) return age > NO_AI_MAX_AGE_MS;
+  // Nearly empty as well: soon, since a trip there would have hardly any sights.
+  if (aiAvailable && !pool.spots.some((s) => s.source === "ai")) return age > (pool.spots.length < THIN_POOL ? BUILD_TIMEOUT_MS : NO_AI_MAX_AGE_MS);
   // Built before the AI added visit lengths and best times: rebuild now, the planner relies on them.
   if (aiAvailable && !pool.spots.some((s) => s.visitMin !== undefined)) return true;
   return age > POOL_MAX_AGE_MS;

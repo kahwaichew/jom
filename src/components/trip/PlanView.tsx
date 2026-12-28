@@ -227,7 +227,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
           {tonightStay && current.returnMin !== undefined && current.stops.length > 0 && current.stops[current.stops.length - 1].kind !== "stay" && (
             <li>
               <TravelLeg
-                stop={{ travelMin: current.returnMin, travelMode: current.returnMode }}
+                stop={{ travelMin: current.returnMin, travelMode: current.returnMode, roadKm: current.returnKm }}
                 label={hotel.back ? undefined : `back to ${stayLabel(tonightStay)}`}
                 from={endOf(current.stops[current.stops.length - 1])}
                 to={{ location: tonightStay.center, name: tonightStay.areaName }}

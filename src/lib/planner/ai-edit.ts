@@ -7,6 +7,8 @@ import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
 import { dishesOf, round, searchFood } from "./ai-plan";
 import { hhmm, insideOf } from "./day-shape";
+import { runInline } from "./agent/run-step";
+import { withRoadTimes } from "./road-times";
 import { lookUp, lookupKey } from "./look-up";
 import { locateHotel, bookedInPlan, matchStay, placeProvider, stayDays, stayNights, stayPlace } from "./booked-stays";
 
@@ -336,7 +338,15 @@ export async function editWithClaude(
     const names = [...notFound].slice(0, 3).join(", ");
     warnings.push(`Jom could not find ${names} on the map, so ${notFound.size > 1 ? "they were" : "it was"} left out of this edit.`);
   }
-  const proposal = Plan.parse({ ...plan, days, stays: newStay ? withStay(plan.stays, newStay, days) : plan.stays, warnings: [...new Set(warnings)] });
+  const stays = newStay ? withStay(plan.stays, newStay, days) : plan.stays;
+  // Only the edited days: the others stay exactly as they were.
+  const timed = await withRoadTimes(
+    days.filter((d) => scope.includes(d.day)),
+    { hotelOn: (night) => stays.find((s) => s.booked && s.days.includes(night))?.center, tickets },
+    deps.provider,
+    runInline,
+  );
+  const proposal = Plan.parse({ ...plan, days: days.map((d) => timed.find((t) => t.day === d.day) ?? d), stays, warnings: [...new Set(warnings)] });
   const changes = output.changes
     .filter((c) => scope.includes(c.day) && !notFound.has(c.name))
     .map((c) => ({ ...c, reason: c.reason.slice(0, 200) }));
