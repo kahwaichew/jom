@@ -7,6 +7,26 @@ const place = (id: string, name: string, types: string[]) => ({
   id, displayName: { text: name }, location: { latitude: 5.98, longitude: 116.07 }, types, primaryType: types[0],
 });
 
+describe("Google road times", () => {
+  const leg = { from: { lat: 35.71, lng: 139.79 }, to: { lat: 35.66, lng: 139.7 } };
+
+  it("are off unless switched on", () => {
+    expect(new GoogleProvider("k").driveTimes).toBeUndefined();
+  });
+
+  it("keeps the times it got and stops asking when the daily limit is reached", async () => {
+    let calls = 0;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async () =>
+      ++calls <= 5 ? Response.json({ routes: [{ duration: "1201s", distanceMeters: 12_340 }] }) : new Response("{}", { status: 429 }),
+    );
+    const times = await new GoogleProvider("k", { roads: true }).driveTimes!(Array.from({ length: 30 }, () => leg));
+    expect(times.slice(0, 5)).toEqual(Array(5).fill({ minutes: 21, km: 12.3 }));
+    expect(times.slice(5)).toEqual(Array(25).fill(null));
+    expect(calls).toBe(10);
+  });
+});
+
 describe("Google place types", () => {
   it("never uses transport or lodging as a stop", () => {
     expect(categoryFromTypes(["ferry_terminal", "tourist_attraction"])).toBeNull();

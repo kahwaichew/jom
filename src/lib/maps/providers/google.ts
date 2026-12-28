@@ -313,7 +313,11 @@ export class GoogleProvider implements MapProvider {
     };
   }
 
-  /** One Compute Routes request per leg, without live traffic (the cheapest kind). */
+  /**
+   * One Compute Routes request per leg, without live traffic (the cheapest kind).
+   * Once Google refuses one (the daily limit is used up, or the API is off), the
+   * rest are not asked: those legs keep Jom's estimates.
+   */
   private async roadTimes(pairs: { from: LatLng; to: LatLng }[]): Promise<(RoadTime | null)[]> {
     const point = (p: LatLng) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
     const one = async ({ from, to }: { from: LatLng; to: LatLng }): Promise<RoadTime | null> => {
@@ -327,8 +331,19 @@ export class GoogleProvider implements MapProvider {
       const seconds = Number.parseFloat(route?.duration ?? "");
       return seconds > 0 ? { minutes: Math.ceil(seconds / 60), km: Math.round((route?.distanceMeters ?? 0) / 100) / 10 } : null;
     };
-    const out: (RoadTime | null)[] = [];
-    for (let i = 0; i < pairs.length; i += 10) out.push(...(await Promise.all(pairs.slice(i, i + 10).map(one))));
+    const out: (RoadTime | null)[] = pairs.map(() => null);
+    let refused = false;
+    for (let i = 0; i < pairs.length && !refused; i += 10) {
+      await Promise.all(
+        pairs.slice(i, i + 10).map(async (pair, j) => {
+          out[i + j] = await one(pair).catch((e: unknown) => {
+            if (!refused) console.error("[google-routes] using estimates", e instanceof Error ? e.message : e);
+            refused = true;
+            return null;
+          });
+        }),
+      );
+    }
     return out;
   }
 

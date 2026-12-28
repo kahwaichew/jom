@@ -22,7 +22,7 @@ After PR 76 the Yunnan plan was fuller, but one day in Dali had three restaurant
 
 ## Which countries
 - **Mainland China (Amap):** on.
-- **Google countries:** written, off by default. Set `JOM_GOOGLE_ROUTES=1` after enabling the Routes API on the key.
+- **Google countries:** off by default in code; Chew agreed on Dec 28 to turn it on with a daily limit. Set `JOM_GOOGLE_ROUTES=1` after enabling the Routes API, allowing it on the key, and limiting Compute Routes to 300 requests a day (10,000 free a month / 31 is 322, less a margin because Google applies limits with a delay). When the limit is reached, the legs already answered keep their real times and the rest use estimates; the plan never fails for it.
 - **South Korea (NAVER):** still estimates.
 
 ## Cost
