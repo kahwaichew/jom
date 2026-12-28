@@ -3,7 +3,7 @@
 - Dates: informal reports Dec 21 and Dec 27, and testers' answers on Dec 28. These came before the planned sessions (Dec 28 to Jan 4), passed on in writing by the facilitator, with no recordings.
 - Build: failures from Dec 21 and Dec 27 were on builds before their fixes. Dec 28 answers were on `main` after PRs 64 to 67.
 - Testers: 4 (iPhone: 2, Android: 1, Windows: 1). Profiles: elders or kids not recorded, multi-city or self-drive 1 (T1), dietary need not recorded. All four agreed to be quoted; names are kept out of this repo.
-  - T1: Chrome on Android. Self-drive Dolomites trip from Bolzano, pasting her own rough plan.
+  - T1: Chrome on Android. Self-drive Dolomites trip from Bolzano, pasting her own rough plan. Her first try (Dec 21) was before Jom had any way to enter planned details such as a car rental or self-drive day trips; the new trip flow (day-by-day outline, bookings of any kind, PR 38 and 39) was built because of her feedback.
   - T2: Chrome on Windows. Owner of a 10-day Tokyo trip for 8 people; wrote the full guide in English and 简体中文.
   - T3: Home Screen app on iPhone. Joined T2's Tokyo trip with his invite link; polls, Ask the group, receipt scan. Also gave earlier feedback on profile pictures.
   - T4: Home Screen app on iPhone. Same Tokyo trip; checked Where to stay and its booking links.
@@ -17,9 +17,9 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 |---|---|---|---|---|---|---|---|---|
 | UAT-01 | – | – | – | – | | | | |
 | UAT-02 | – | – | – | – | | | | |
-| UAT-05 | F |  |  |  | | | Retest | T1, Dec 21, build before PR 38/39: pasted her whole rough plan into the trip-form import. The car rental was dropped and many notes showed in red, so they read as errors (D1, D3). Car rental not yet rechecked on the new flow. |
+| UAT-05 | F |  |  |  | | | Retest | T1, Dec 21, before the new trip flow existed: Jom had no way to enter a car rental or self-drive days, so she pasted her whole rough plan into the trip-form import. The car rental was dropped and many notes showed in red, so they read as errors (D1, D3). Car rental not yet rechecked on the new flow. |
 | UAT-06 | – | – | – | – | | | | |
-| UAT-07 | P |  |  |  | | | 1 of 1 | T1: failed Dec 21 (D2: Bolzano hotel plus self-drive Dolomites days became spots near Bolzano). Retest Dec 28 on the new trip flow: the Dolomites days are right ("fixed after second try"). |
+| UAT-07 | P |  |  |  | | | 1 of 1 | T1: failed Dec 21 (D2: Bolzano hotel plus self-drive Dolomites days became spots near Bolzano). Retest Dec 28 on the new trip flow (built from her feedback): the Dolomites days are right ("fixed after second try"). |
 | UAT-10 |  | P |  |  | | | 1 of 1 | T2, Tokyo group trip: plan usable (rated 4 of 5), but two dinners are missing from the plan (D15). |
 | UAT-11 | – | – | – | – | | | | |
 | UAT-12 | – | – | – | – | | | | |
@@ -27,7 +27,7 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 | UAT-14 | – | – | – | – | | | | |
 | UAT-15 | – | – | – | – | | | | |
 | UAT-16 | – | – | – | – | | | | |
-| UAT-17 | F | P | P | P | | | 3 of 4 | Dec 28 ratings: T1 3 ("I already have my plan, I need another suggestion or more options to choose from", D19); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. |
+| UAT-17 | F | P | P | P | | | 3 of 4 | Dec 28 ratings: T1 3 ("I already have my plan, I need another suggestion or more options to choose from", D19; not yet confirmed whether this rates the plan from her first try or from the new trip flow); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. |
 | UAT-18 | – | – | – | – | | | | |
 | UAT-20 |  |  |  | F | | | 0 of 1 | T4, iPhone Home Screen, Tokyo stay "Shinjuku Station area", 4 to 13 Dec, 8 adults: the Booking.com link filled the dates and guests but the destination became an unrelated listing name ("Koto-ku Area- House with a spacious living room…"), with no properties found (D17). The Agoda link opened Agoda with nothing filled in (D18). Retest after the fix; T4 will then try adding her hotel. |
 | UAT-24 | – | – | – | – | | | | |
