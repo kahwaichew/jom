@@ -10,7 +10,7 @@
 | Must cases with 1 or 2 testers | 16, the rest accepted by the product owner |
 | Must cases not run | 40, accepted by the product owner |
 | Open Critical and High defects | 0 (target 0) |
-| Defects reported | 20: 14 closed after retest, 4 fixed but not retested, 1 withdrawn, 1 partly fixed |
+| Defects reported | 20: 14 closed after a tester's retest, 4 closed after a recheck confirmed by the product owner, 1 withdrawn, 1 partly fixed |
 | Average SUS | Not collected (target ≥ 68) |
 | "Would follow this plan" | 4.0 / 5 (target ≥ 4) |
 | Respected inputs and trust in hours and travel (one combined score) | 4.5 / 5 |
@@ -22,7 +22,6 @@
 | 56 must cases have fewer than 3 testers (40 not run) | – | No public launch now; the round is closed for the portfolio | Run them before any launch, using the solo, pair and follow-up parts in the README |
 | UAT-17 at 75% (T1 rated 3.5) | – | T1 had already planned her trip and stayed with her own plan; average is 4.0 | Re-ask after more testers |
 | SUS and planning-agent metrics not collected | – | Round closed before the follow-up week | Collect in the next round |
-| D3, D4, D14, D18 fixed but not retested by a tester | – | Fixes merged; no launch now | Retest before launch |
 | D13: no photos of each stop | Low | Cost of Google place photos (ADR 0022) | Revisit with the pricing work |
 | Agoda opens the whole city, not the area | – | Product owner's choice (PR 70) | None planned |
 | Testers worry that nearly every action uses a credit | – | Main "what would stop you" finding; no launch yet | Plan spending and the subscription again before launch |

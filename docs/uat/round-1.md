@@ -121,8 +121,8 @@ None of these is a GitHub issue yet, so the Issue column holds a local ID. Sever
 |---|---|---|---|---|---|
 | D1 | UAT-05 | High | Pasted plan lost the car rental: the form had no field for it | Closed (T1 retest passed) | [PR 38](https://github.com/kahwaichew/jom/pull/38), [PR 39](https://github.com/kahwaichew/jom/pull/39) |
 | D2 | UAT-07 | High | Hotel in Bolzano plus self-drive days to the Dolomites became spots near Bolzano | Closed (T1 retest passed) | [PR 38](https://github.com/kahwaichew/jom/pull/38), [PR 39](https://github.com/kahwaichew/jom/pull/39) |
-| D3 | UAT-05 | Medium | Import notes shown in red read as errors | Fixed, not retested (accepted by the product owner) | [PR 39](https://github.com/kahwaichew/jom/pull/39) |
-| D4 | UAT-06 | Medium | "Start date plus days per city" was confusing for travel days, pass-through cities and returning to a city | Fixed, not retested (accepted by the product owner) | [PR 39](https://github.com/kahwaichew/jom/pull/39) |
+| D3 | UAT-05 | Medium | Import notes shown in red read as errors | Closed (recheck confirmed by the product owner, Dec 28) | [PR 39](https://github.com/kahwaichew/jom/pull/39) |
+| D4 | UAT-06 | Medium | "Start date plus days per city" was confusing for travel days, pass-through cities and returning to a city | Closed (recheck confirmed by the product owner, Dec 28) | [PR 39](https://github.com/kahwaichew/jom/pull/39) |
 | D5 | UAT-107 | High | After making the free PDF, there was no way back to write the full guide | Closed (T2 retest passed) | [PR 64](https://github.com/kahwaichew/jom/pull/64) |
 | D6 | UAT-107 | High | PDF preview (and Download) was broken on returning to the Guide tab | Closed (T2 retest passed) | [PR 64](https://github.com/kahwaichew/jom/pull/64) |
 | D7 | UAT-100 | Medium | After writing the full guide, an extra "Make the PDF" tap was needed and its purpose was unclear | Closed (T2 retest passed) | [PR 65](https://github.com/kahwaichew/jom/pull/65) |
@@ -132,11 +132,11 @@ None of these is a GitHub issue yet, so the Issue column holds a local ID. Sever
 | D11 | UAT-71, UAT-120 | High | iPhone Home Screen app: poll creator did not see friends' votes until refreshing | Closed (T3 retest passed) | [PR 67](https://github.com/kahwaichew/jom/pull/67) |
 | D12 | UAT-72, UAT-121 | Low | Suggestion: Ask the group should offer "more time" and "move to another day" | Closed (T3 retest passed) | [PR 67](https://github.com/kahwaichew/jom/pull/67) |
 | D13 | UAT-23 | Low | Had to open Google Maps for every stop to see what it looked like; wanted restaurant ratings and dish photos | Partly fixed: ratings and dish links done, spot photos deferred on cost (ADR 0022) | [PR 36](https://github.com/kahwaichew/jom/pull/36) |
-| D14 | UAT-23 | Medium | Plan gave a taxi where a bus plus a short walk worked, with no way to see that option | Fixed, not retested (accepted by the product owner) | [PR 36](https://github.com/kahwaichew/jom/pull/36) |
+| D14 | UAT-23 | Medium | Plan gave a taxi where a bus plus a short walk worked, with no way to see that option | Closed (recheck confirmed by the product owner, Dec 28) | [PR 36](https://github.com/kahwaichew/jom/pull/36) |
 | D15 | UAT-10, UAT-27 | Medium | Tokyo plan is missing two dinners | Closed (T4 retest passed) | [PR 69](https://github.com/kahwaichew/jom/pull/69) |
 | D16 | UAT-11, UAT-28 | Medium | Spots that take a full day or long hours need more detail | Closed (T4 retest passed) | [PR 69](https://github.com/kahwaichew/jom/pull/69) |
 | D17 | UAT-20 | High | Booking.com link: destination filled with an unrelated listing name instead of the stay area (Shinjuku Station area), so no properties found | Closed (T4 retest passed) | [PR 70](https://github.com/kahwaichew/jom/pull/70), [PR 71](https://github.com/kahwaichew/jom/pull/71) |
-| D18 | UAT-20 | High | Agoda link opens Agoda with no destination, dates or guests filled in | Fixed: Agoda now opens the right city with dates and guests, not the area (accepted); Agoda not separately checked (accepted by the product owner) | [PR 70](https://github.com/kahwaichew/jom/pull/70) |
+| D18 | UAT-20 | High | Agoda link opens Agoda with no destination, dates or guests filled in | Closed (recheck confirmed by the product owner, Dec 28): Agoda opens the right city with dates and guests, not the area (accepted) | [PR 70](https://github.com/kahwaichew/jom/pull/70) |
 | D19 | UAT-17 | – | Withdrawn: T1 had already planned everything and tried Jom to see what other plan was possible. Not a defect or a feature request. | Withdrawn | |
 | D20 | UAT-122 | Medium | After adding a booked hotel, the plan still asked "Booked your hotel?" and suggested where to stay; the "Your stay" card only opened Where to stay; no time to head out or be back | Closed (T4 retest passed) | [PR 72](https://github.com/kahwaichew/jom/pull/72) |
 
@@ -151,6 +151,6 @@ All four agreed to be quoted, anonymously here. Quotes are as relayed by the fac
 ## Decision
 - Round 1 is **closed for the portfolio**, not for a launch (product owner, Dec 28). There is no public launch planned now; spending and the subscription plan will be worked out first.
 - Coverage: 9 of 65 must cases were run by 3 or more testers, and 8 of them passed for at least 80% of testers. UAT-17 ("would follow this plan") was 3 of 4 (75%), with an average of 4.0. 16 must cases have 1 or 2 testers, and the rest were not run. The product owner accepted all of these without further testing; they are recorded as such above, not as passes.
-- Of the 20 defects reported, 14 are closed after a tester's retest, 4 are fixed but not retested (D3, D4, D14, D18; accepted by the product owner), D19 was withdrawn (not a defect), and D13 is partly fixed (spot photos deferred on cost). No Critical or High defect is open. No Critical or High defect is open.
+- Of the 20 defects reported, 14 are closed after a tester's retest, 4 are closed after a recheck confirmed by the product owner (D3, D4, D14, D18), D19 was withdrawn (not a defect), and D13 is partly fixed (spot photos deferred on cost). No Critical or High defect is open. No Critical or High defect is open.
 - Not collected: SUS, planning-agent metrics.
 - Before any public launch: run every must case that has fewer than 3 testers, collect the SUS, and revisit credit use, the main thing that would stop testers using Jom.
