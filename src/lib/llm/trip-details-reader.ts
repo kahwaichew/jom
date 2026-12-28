@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Budget, Focus, Pace } from "@/lib/domain/schemas";
 import type { PostImage } from "./post-reader";
 import { costUsd } from "./pricing";
-import { jsonFormat } from "./structured";
+import { readLooseJson, StructuredMismatchError, schemaPrompt } from "./structured";
 import type { LlmUsage } from "./types";
 
 /** A booking confirmation or itinerary as a PDF (Claude reads it like a document). */
@@ -18,8 +18,16 @@ export type TripDetailsInput = {
   today: string;
 };
 
-const DateOrEmpty = z.string().describe('"YYYY-MM-DD", or empty if unknown');
-const DateTimeOrEmpty = z.string().describe('Local time "YYYY-MM-DDTHH:MM", or empty if unknown');
+/**
+ * This schema is not sent as `output_config.format`: it grew past what the API
+ * compiles ("The compiled grammar is too large", a 400 on every request). It
+ * goes in the prompt and the answer is checked here instead. A blank left out
+ * or sent as null becomes the empty value; a wrong shape is sent back once.
+ */
+const blank = () => z.string().catch("");
+
+const DateOrEmpty = blank().describe('"YYYY-MM-DD", or empty if unknown');
+const DateTimeOrEmpty = blank().describe('Local time "YYYY-MM-DDTHH:MM", or empty if unknown');
 
 export const TripDetailsOutput = z.object({
   cities: z
@@ -30,6 +38,7 @@ export const TripDetailsOutput = z.object({
         days: z
           .number()
           .int()
+          .catch(0)
           .describe("Trip days spent here, counting arrival and departure days. A day spent travelling between two cities counts for the city arrived in. 0 if unknown."),
       }),
     )
@@ -57,26 +66,27 @@ export const TripDetailsOutput = z.object({
       }),
     )
     .describe("Every train, flight, bus or ferry already booked, including the flights there and back. Empty if none."),
-  adults: z.number().int().nullable().describe("Adult travellers (age 13 to 64) if the bookings say, else null"),
-  elders: z.number().int().nullable().describe("Travellers 65 or older if stated, else null"),
-  infants: z.number().int().nullable().describe("Children and infants if stated, else null"),
-  pace: Pace.nullable().describe("Only if the traveller says how busy they want the days, else null"),
-  focus: z.array(Focus).describe("Interests the traveller states (food, sights, photo, play, shopping, nature, night). Empty if not stated."),
-  budget: Budget.nullable().describe("Only if the traveller states a budget style, else null"),
-  dietary: z.array(z.enum(["vegetarian", "vegan", "halal", "no-pork", "no-beef"])).describe("Diets stated. Empty if none."),
-  allergies: z.string().describe("Food allergies stated, comma separated, or empty"),
+  adults: z.number().int().nullable().catch(null).describe("Adult travellers (age 13 to 64) if the bookings say, else null"),
+  elders: z.number().int().nullable().catch(null).describe("Travellers 65 or older if stated, else null"),
+  infants: z.number().int().nullable().catch(null).describe("Children and infants if stated, else null"),
+  pace: Pace.nullable().catch(null).describe("Only if the traveller says how busy they want the days, else null"),
+  focus: z.array(Focus).catch([]).describe("Interests the traveller states (food, sights, photo, play, shopping, nature, night). Empty if not stated."),
+  budget: Budget.nullable().catch(null).describe("Only if the traveller states a budget style, else null"),
+  dietary: z.array(z.enum(["vegetarian", "vegan", "halal", "no-pork", "no-beef"])).catch([]).describe("Diets stated. Empty if none."),
+  allergies: blank().describe("Food allergies stated, comma separated, or empty"),
   days: z
     .array(
       z.object({
-        sleepIn: z.string().describe("City slept in that night, in English, as on a map (Bolzano). Empty if not stated or the trip ends that day"),
-        sleepInCountry: z.string().describe("ISO 3166-1 alpha-2 code of sleepIn, or empty"),
+        sleepIn: blank().describe("City slept in that night, in English, as on a map (Bolzano). Empty if not stated or the trip ends that day"),
+        sleepInCountry: blank().describe("ISO 3166-1 alpha-2 code of sleepIn, or empty"),
         kind: z
           .enum(["explore", "day_trip", "travel", "auto"])
+          .catch("auto")
           .describe("explore: the day is spent in and around sleepIn. day_trip: out from sleepIn to somewhere else and back the same day. travel: moving to a new city (arrival day too). auto: the traveller did not say"),
-        goingTo: z.array(z.string()).describe("Places, areas or cities the traveller names for this day (Dolomites, Seceda, Lago di Braies). Empty if none"),
-        passingThrough: z.array(z.string()).describe("Cities on the way on a travel day with no night there (Verona). Empty if none"),
-        getAround: z.enum(["any", "car", "transit", "walk", "taxi"]).describe("car when they drive that day (a rental car covers its days), otherwise only what they say, else any"),
-        note: z.string().describe("The traveller's own wish for this day, short. Empty if none"),
+        goingTo: z.array(z.string()).catch([]).describe("Places, areas or cities the traveller names for this day (Dolomites, Seceda, Lago di Braies). Empty if none"),
+        passingThrough: z.array(z.string()).catch([]).describe("Cities on the way on a travel day with no night there (Verona). Empty if none"),
+        getAround: z.enum(["any", "car", "transit", "walk", "taxi"]).catch("any").describe("car when they drive that day (a rental car covers its days), otherwise only what they say, else any"),
+        note: blank().describe("The traveller's own wish for this day, short. Empty if none"),
       }),
     )
     .describe("One entry per trip day, in order, from the first day to the last, when the traveller describes their days or the bookings make them clear. Empty if they only give cities."),
@@ -85,17 +95,15 @@ export const TripDetailsOutput = z.object({
       z.object({
         kind: z.enum(["car_rental", "activity", "restaurant", "other"]),
         title: z.string().describe("Short name: 'Hertz car rental', 'Seceda cable car', 'Trattoria da Romano'"),
-        startAt: z.string().describe('"YYYY-MM-DDTHH:MM" or "YYYY-MM-DD" (a car pick-up, a tour start), or empty'),
-        endAt: z.string().describe('Same formats (a car drop-off), or empty'),
-        from: z.string().describe("Where it starts, such as a car pick-up place, or empty"),
-        to: z.string().describe("Where it ends, such as a car drop-off place, or empty"),
-        details: z.string().describe("Anything else useful for planning, short, or empty"),
+        startAt: blank().describe('"YYYY-MM-DDTHH:MM" or "YYYY-MM-DD" (a car pick-up, a tour start), or empty'),
+        endAt: blank().describe('Same formats (a car drop-off), or empty'),
+        from: blank().describe("Where it starts, such as a car pick-up place, or empty"),
+        to: blank().describe("Where it ends, such as a car drop-off place, or empty"),
+        details: blank().describe("Anything else useful for planning, short, or empty"),
       }),
     )
     .describe("Bookings that are not stays, trains, flights, buses or ferries: car rentals, tours, tickets, restaurant tables, anything else. Empty if none."),
-  planNotes: z
-    .string()
-    .describe("The traveller's own plan and wishes, kept close to their words, for the trip planner: what they want to do, see, eat and avoid, and anything that has no other field. Leave out booking numbers, prices, names and personal details. At most 1500 characters. Empty if none."),
+  planNotes: blank().describe("The traveller's own plan and wishes, kept close to their words, for the trip planner: what they want to do, see, eat and avoid, and anything that has no other field. Leave out booking numbers, prices, names and personal details. At most 1500 characters. Empty if none."),
   questions: z
     .array(
       z.object({
@@ -103,8 +111,9 @@ export const TripDetailsOutput = z.object({
         options: z.array(z.string()).describe("2 or 3 short answers, at most 30 characters each"),
       }),
     )
+    .catch([])
     .describe("At most 3, only where the answer would change the plan and you cannot make a sensible assumption. Empty if none."),
-  assumptions: z.array(z.string()).describe("Short notes (at most 80 characters) on sensible assumptions you made, such as '2 adults from the flight booking'. At most 4. Empty if none."),
+  assumptions: z.array(z.string()).catch([]).describe("Short notes (at most 80 characters) on sensible assumptions you made, such as '2 adults from the flight booking'. At most 4. Empty if none."),
 });
 export type TripDetailsOutput = z.infer<typeof TripDetailsOutput>;
 
@@ -121,7 +130,10 @@ const SYSTEM = `You fill in a trip planning form from what a traveller pasted or
 - When the traveller describes their days, fill days: one entry per day, saying where they sleep and where the day goes. A hotel they come back to every night is the sleepIn of those days, and a place they drive or go to from there and come back from is a day_trip, not a new city. A day spent travelling counts for the city slept in that night.
 - Every booking goes somewhere: stays, tickets, or otherBookings (car rentals, tours, tables, anything else). planNotes keeps the traveller's own plan and wishes so nothing they wrote is lost.
 - Never invent bookings, places or dates that are not there. Leave a field empty or null when unsure. Prefer a sensible assumption (listed in assumptions) to a question; ask only when the answer would change the plan.
-- Ignore booking references, prices, ads and personal details such as passport numbers; they are not needed.`;
+- Ignore booking references, prices, ads and personal details such as passport numbers; they are not needed.
+- The text can be in any language or layout, such as a date on its own line with times and activities under it. A check-in and the next check-out belong to the same stay.
+
+${schemaPrompt(TripDetailsOutput)}`;
 
 export class AnthropicTripDetailsReader implements TripDetailsReader {
   readonly name: string;
@@ -136,54 +148,62 @@ export class AnthropicTripDetailsReader implements TripDetailsReader {
   }
 
   async read(input: TripDetailsInput) {
-    const response = await this.client.messages
-      .stream({
-        model: this.model,
-        max_tokens: 8000,
-        system: SYSTEM,
-        output_config: { effort: "low", format: jsonFormat(TripDetailsOutput) },
-        messages: [
+    const messages: Anthropic.MessageParam[] = [
+      {
+        role: "user",
+        content: [
+          ...input.documents.map((d) => ({
+            type: "document" as const,
+            source: { type: "base64" as const, media_type: d.mediaType, data: d.base64 },
+          })),
+          ...input.images.map((img) => ({
+            type: "image" as const,
+            source: { type: "base64" as const, media_type: img.mediaType, data: img.base64 },
+          })),
           {
-            role: "user",
-            content: [
-              ...input.documents.map((d) => ({
-                type: "document" as const,
-                source: { type: "base64" as const, media_type: d.mediaType, data: d.base64 },
-              })),
-              ...input.images.map((img) => ({
-                type: "image" as const,
-                source: { type: "base64" as const, media_type: img.mediaType, data: img.base64 },
-              })),
-              {
-                type: "text" as const,
-                text: [
-                  `Today is ${input.today}.`,
-                  input.text ? `Pasted text:\n${input.text}` : "",
-                  input.images.length ? `${input.images.length} screenshot(s) attached.` : "",
-                  input.documents.length ? `${input.documents.length} PDF(s) attached.` : "",
-                ]
-                  .filter(Boolean)
-                  .join("\n\n"),
-              },
-            ],
+            type: "text" as const,
+            text: [
+              `Today is ${input.today}.`,
+              input.text ? `Pasted text:\n${input.text}` : "",
+              input.images.length ? `${input.images.length} screenshot(s) attached.` : "",
+              input.documents.length ? `${input.documents.length} PDF(s) attached.` : "",
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
           },
         ],
-      })
-      .finalMessage();
-    if (response.stop_reason === "refusal") throw new Error("The model declined to read these bookings.");
-    if (response.stop_reason === "max_tokens") throw new Error("Reading the bookings was cut off (max_tokens).");
-    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    const parsed = TripDetailsOutput.safeParse(JSON.parse(text));
-    if (!parsed.success) throw new Error("The model returned trip details that did not match the schema.");
-    return {
-      output: parsed.data,
-      usage: {
-        model: this.model,
-        inputTokens: response.usage.input_tokens,
-        outputTokens: response.usage.output_tokens,
-        costUsd: costUsd(this.model, response.usage),
       },
-    };
+    ];
+    const total = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    for (let attempt = 1; ; attempt++) {
+      const response = await this.client.messages
+        .stream({
+          model: this.model,
+          max_tokens: 16000,
+          system: SYSTEM,
+          output_config: { effort: "low" },
+          messages,
+        })
+        .finalMessage();
+      total.inputTokens += response.usage.input_tokens;
+      total.outputTokens += response.usage.output_tokens;
+      total.costUsd += costUsd(this.model, response.usage);
+      try {
+        const output = readLooseJson(response, TripDetailsOutput, {
+          refusal: "The model declined to read these bookings.",
+          cutOff: "Reading the bookings was cut off",
+          mismatch: "The model returned trip details that did not match the schema.",
+        });
+        return { output, usage: { model: this.model, ...total } };
+      } catch (e) {
+        // One chance to correct its own answer; anything else is a real failure.
+        if (!(e instanceof StructuredMismatchError) || attempt === 2 || !response.content.length) throw e;
+        messages.push(
+          { role: "assistant", content: response.content },
+          { role: "user", content: `That answer could not be used: ${e.problems}\nSend the whole JSON object again, corrected.` },
+        );
+      }
+    }
   }
 }
 

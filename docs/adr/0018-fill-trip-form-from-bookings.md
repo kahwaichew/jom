@@ -16,3 +16,6 @@ Typing a multi-city trip with hotels, flights and trains into the new-trip form 
 ## Consequences
 - City names come from Claude rather than Google's city search, so a city is taken as written; coverage checks still run before planning.
 - Outbound flights may depart the day before the trip starts, so the ticket "Departs" field now allows the day before the first day.
+
+## Update, 2026-12-28: the schema moved into the prompt
+The day-by-day outline (ADR 0023) made `TripDetailsOutput` the largest schema in the app, and the API now answers every import with a 400, "The compiled grammar is too large". The API publishes no size limit, so trimming fields would be a guess that the next field could break again. The schema now goes in the prompt, code checks the answer, and a wrong shape is sent back to Claude once. The other Claude calls keep structured output; their schemas are smaller.
