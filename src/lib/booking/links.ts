@@ -1,7 +1,9 @@
+import type { LatLng } from "@/lib/domain/schemas";
 import { addDays } from "@/lib/planner/time";
+import { agodaCityUrl } from "./agoda-cities";
 
 export type HotelPartner = "tripcom" | "booking" | "agoda";
-export type BookingLink = { partner: HotelPartner | "klook"; label: string; url: string };
+export type BookingLink = { partner: HotelPartner | "klook"; label: string; url: string; /** Opens the whole city, not the area. */ wholeCity?: boolean };
 
 export type AffiliateIds = Partial<{
   BOOKING_AFFILIATE_ID: string;
@@ -31,33 +33,46 @@ type HotelSearch = {
   country: string;
   city: string;
   area: string;
+  /** The middle of the area on the map. */
+  center: LatLng;
   checkIn: string; // YYYY-MM-DD
   nights: number;
   adults: number;
-  children?: number;
+  /** Under 2 years old. */
+  infants?: number;
 };
 
+/** Two adults to a room, so a group isn't searched for as one huge room. Partners let the traveller change it. */
+const roomsFor = (adults: number) => Math.max(1, Math.ceil(adults / 2));
+
 /**
- * Deep links that open each partner's search with the area, dates and guests
- * filled in, so the traveller lands on the right page in one tap.
+ * Deep links that open each partner's search with the place, dates and guests
+ * filled in. Booking.com searches around the area; Agoda takes only a city.
  * Parameter names follow each partner's public search URLs; confirm against the
  * affiliate docs when each programme is approved.
  */
 export function hotelLinks(s: HotelSearch, ids: AffiliateIds = {}): BookingLink[] {
   const checkOut = addDays(s.checkIn, Math.max(1, s.nights));
   const q = `${s.area}, ${s.city}`;
-  return hotelPartnersFor(s.country).map((partner) => {
+  const rooms = String(roomsFor(s.adults));
+  const infants = s.infants ?? 0;
+  return hotelPartnersFor(s.country).flatMap((partner): BookingLink[] => {
     switch (partner) {
       case "booking": {
         const u = new URL("https://www.booking.com/searchresults.html");
         u.searchParams.set("ss", q);
+        // Without coordinates Booking.com matches the text to a hotel whose name mentions the area.
+        u.searchParams.set("dest_type", "latlong");
+        u.searchParams.set("latitude", s.center.lat.toFixed(6));
+        u.searchParams.set("longitude", s.center.lng.toFixed(6));
         u.searchParams.set("checkin", s.checkIn);
         u.searchParams.set("checkout", checkOut);
         u.searchParams.set("group_adults", String(s.adults));
-        u.searchParams.set("group_children", String(s.children ?? 0));
-        u.searchParams.set("no_rooms", "1");
+        u.searchParams.set("group_children", String(infants));
+        for (let i = 0; i < infants; i++) u.searchParams.append("age", "1");
+        u.searchParams.set("no_rooms", rooms);
         if (ids.BOOKING_AFFILIATE_ID) u.searchParams.set("aid", ids.BOOKING_AFFILIATE_ID);
-        return { partner, label: "Booking.com", url: u.toString() };
+        return [{ partner, label: "Booking.com", url: u.toString() }];
       }
       case "tripcom": {
         const u = new URL("https://www.trip.com/hotels/list");
@@ -65,21 +80,22 @@ export function hotelLinks(s: HotelSearch, ids: AffiliateIds = {}): BookingLink[
         u.searchParams.set("checkIn", s.checkIn.replaceAll("-", "/"));
         u.searchParams.set("checkOut", checkOut.replaceAll("-", "/"));
         u.searchParams.set("adult", String(s.adults));
-        u.searchParams.set("children", String(s.children ?? 0));
+        u.searchParams.set("children", String(infants));
         if (ids.TRIPCOM_ALLIANCE_ID) u.searchParams.set("Allianceid", ids.TRIPCOM_ALLIANCE_ID);
         if (ids.TRIPCOM_SID) u.searchParams.set("SID", ids.TRIPCOM_SID);
-        return { partner, label: "Trip.com", url: u.toString() };
+        return [{ partner, label: "Trip.com", url: u.toString() }];
       }
       case "agoda": {
-        const u = new URL("https://www.agoda.com/search");
-        u.searchParams.set("textToSearch", q);
+        const u = agodaCityUrl(s.city, s.country);
+        if (!u) return [];
         u.searchParams.set("checkIn", s.checkIn);
         u.searchParams.set("los", String(Math.max(1, s.nights)));
+        u.searchParams.set("rooms", rooms);
         u.searchParams.set("adults", String(s.adults));
-        u.searchParams.set("children", String(s.children ?? 0));
-        u.searchParams.set("rooms", "1");
+        u.searchParams.set("children", String(infants));
+        if (infants > 0) u.searchParams.set("childAges", Array(infants).fill("1").join(","));
         if (ids.AGODA_CID) u.searchParams.set("cid", ids.AGODA_CID);
-        return { partner, label: "Agoda", url: u.toString() };
+        return [{ partner, label: "Agoda", url: u.toString(), wholeCity: true }];
       }
     }
   });
