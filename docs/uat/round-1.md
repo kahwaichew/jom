@@ -1,90 +1,98 @@
 # UAT round 1: results
 
-- Dates: informal feedback from Dec 21 to Dec 27, before the planned sessions (Dec 28 to Jan 4). Not counted towards the exit criteria yet.
-- Build: whatever was live on https://jom.global on the day of each report, before the fixes listed below. Retest everything on `main` @ `f7a666f` or later.
-- Testers: 3 so far (iPhone: 1 (T3), others' devices not recorded). Profiles: elders or kids not recorded, multi-city 1 (T1), dietary need not recorded
-  - T1: planned a self-drive Dolomites trip based in Bolzano, pasting her own rough plan (Dec 21)
-  - T2: wrote a full guide in 简体中文 for a 10-day Tokyo group trip (Dec 27)
-  - T3: created a poll in a group trip, using Jom from the iPhone Home Screen; a friend voted from another phone (Dec 27)
-- Facilitator: Chew (feedback passed on in writing; no sessions or recordings)
+- Dates: informal reports Dec 21 and Dec 27, and testers' answers on Dec 28. These came before the planned sessions (Dec 28 to Jan 4), passed on in writing by the facilitator, with no recordings.
+- Build: failures from Dec 21 and Dec 27 were on builds before their fixes. Dec 28 answers were on `main` after PRs 64 to 67.
+- Testers: 4 (iPhone: 2, Android: 1, Windows: 1). Profiles: elders or kids not recorded, multi-city or self-drive 1 (T1), dietary need not recorded. All four agreed to be quoted; names are kept out of this repo.
+  - T1: Chrome on Android. Self-drive Dolomites trip from Bolzano, pasting her own rough plan.
+  - T2: Chrome on Windows. Owner of a 10-day Tokyo trip for 8 people; wrote the full guide in English and 简体中文.
+  - T3: Home Screen app on iPhone. Joined T2's Tokyo trip with his invite link; polls, Ask the group, receipt scan. Also gave earlier feedback on profile pictures.
+  - T4: Home Screen app on iPhone. Same Tokyo trip; checked Where to stay and its booking links.
+- Facilitator: Chew
 - Claude spend this round: not recorded
 
 ## Results by test case
-P = pass, A = pass with assist, F = fail, B = blocked, – = not run. Results come from what testers reported, not from scripted sessions, and every reported result is on a build from before its fix. "Retest" in the pass-rate column means the case must be run again on the current build before it counts. A pass rate is filled in only after that retest.
-
-UAT-108, UAT-120 and UAT-121 were added because of this feedback, so nobody has run them yet.
+P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result from Dec 28 replaces an earlier failure when the tester retested after the fix; the note keeps the history. "Retest" means the only result is from before a fix. Pass rate counts testers with a current result. No must case has 3 testers yet.
 
 | ID | T1 | T2 | T3 | T4 | T5 | T6 | Pass rate | Notes and recording timestamps |
 |---|---|---|---|---|---|---|---|---|
-| UAT-01 | – | – | – | | | | | |
-| UAT-02 | – | – | – | | | | | |
-| UAT-05 | F |  |  | | | | Retest | T1, Dec 21, build before PR 38/39: pasted her whole rough plan into the trip-form import. The car rental was dropped (no field for it) and many notes showed in red, so they read as errors. Fixed by the new trip flow (PR 38, 39): D1, D3. |
-| UAT-06 | – | – | – | | | | | |
-| UAT-07 | F |  |  | | | | Retest | T1, Dec 21, same trip: hotel in Bolzano plus 3 self-drive days to the Dolomites became spots near Bolzano; "days per city" could not say "sleep here, go there". Fixed by the day-by-day outline (PR 38, 39): D2, D4. |
-| UAT-10 | – | – | – | | | | | |
-| UAT-11 | – | – | – | | | | | |
-| UAT-12 | – | – | – | | | | | |
-| UAT-13 | – | – | – | | | | | |
-| UAT-14 | – | – | – | | | | | |
-| UAT-15 | – | – | – | | | | | |
-| UAT-16 | – | – | – | | | | | |
-| UAT-17 | – | – | – | | | | | |
-| UAT-18 | – | – | – | | | | | |
-| UAT-20 | – | – | – | | | | | |
-| UAT-24 | – | – | – | | | | | |
-| UAT-25 | – | – | – | | | | | |
-| UAT-30 | – | – | – | | | | | |
-| UAT-31 | – | – | – | | | | | |
-| UAT-40 | – | – | – | | | | | |
-| UAT-41 | – | – | – | | | | | |
-| UAT-42 | – | – | – | | | | | |
-| UAT-59 | – | – | – | | | | | |
-| UAT-60 | – | – | – | | | | | |
-| UAT-61 | – | – | – | | | | | |
-| UAT-62 | – | – | – | | | | | |
-| UAT-64 | – | – | – | | | | | |
-| UAT-66 | – | – | – | | | | | |
-| UAT-67 | – | – | – | | | | | |
-| UAT-71 |  |  | F | | | | Retest | T3, Dec 27, iPhone Home Screen app, poll creator: did not see her friend's vote until she refreshed. Her own vote showed on the friend's phone at once. Fixed in PR 67 (D11); retest with UAT-120. |
-| UAT-72 |  |  | P | | | | Retest | T3, Dec 27: used Ask the group; asked for "move to another day" and "more time" options (D12). Added in PR 67 with UAT-121, which needs migration 20270101000000_poll_stop_actions.sql. |
-| UAT-73 | – | – | – | | | | | |
-| UAT-75 | – | – | – | | | | | |
-| UAT-76 | – | – | – | | | | | |
-| UAT-80 | – | – | – | | | | | |
-| UAT-81 | – | – | – | | | | | |
-| UAT-82 | – | – | – | | | | | |
-| UAT-83 | – | – | – | | | | | |
-| UAT-84 | – | – | – | | | | | |
-| UAT-89 | – | – | – | | | | | |
-| UAT-90 | – | – | – | | | | | |
-| UAT-91 | – | – | – | | | | | |
-| UAT-93 | – | – | – | | | | | |
-| UAT-100 |  | F |  | | | | Retest | T2, Dec 27, 简体中文 full guide on a Tokyo trip: after the loader finished no PDF showed; he had to tap "Make the PDF" and did not know what it was for (D7). PR 65 makes and shows the PDF as soon as the writing finishes. |
-| UAT-101 | – | – | – | | | | | |
-| UAT-102 | – | – | – | | | | | |
-| UAT-103 |  | P |  | | | | Retest | T2, Dec 27: "the photos look fine", would like more attractive photos (D9). PR 66 puts reviewer-rated Wikimedia photos first and adds "attractive wide cover" to this case. |
-| UAT-104 | – | – | – | | | | | |
-| UAT-107 |  | F |  | | | | Retest | T2, Dec 27: after making the free (basic) PDF he could not get back to the full guide (D5); on returning to the tab the PDF preview was broken (D6); after writing the full guide then the free one, only the free one showed, and the language buttons changed what showed (D8). Fixed in PR 64 and 65 (Basic and Full tabs, each PDF kept). |
-| UAT-108 | – | – | – | | | | | |
-| UAT-110 | – | – | – | | | | | |
-| UAT-111 | – | – | – | | | | | |
-| UAT-112 | – | – | – | | | | | |
-| UAT-113 | – | – | – | | | | | |
-| UAT-114 | – | – | – | | | | | |
-| UAT-117 | – | – | – | | | | | |
-| UAT-120 | – | – | – | | | | | |
+| UAT-01 | – | – | – | – | | | | |
+| UAT-02 | – | – | – | – | | | | |
+| UAT-05 | F |  |  |  | | | Retest | T1, Dec 21, build before PR 38/39: pasted her whole rough plan into the trip-form import. The car rental was dropped and many notes showed in red, so they read as errors (D1, D3). Car rental not yet rechecked on the new flow. |
+| UAT-06 | – | – | – | – | | | | |
+| UAT-07 | P |  |  |  | | | 1 of 1 | T1: failed Dec 21 (D2: Bolzano hotel plus self-drive Dolomites days became spots near Bolzano). Retest Dec 28 on the new trip flow: the Dolomites days are right ("fixed after second try"). |
+| UAT-10 |  | P |  |  | | | 1 of 1 | T2, Tokyo group trip: plan usable (rated 4 of 5), but two dinners are missing from the plan (D15). |
+| UAT-11 | – | – | – | – | | | | |
+| UAT-12 | – | – | – | – | | | | |
+| UAT-13 | – | – | – | – | | | | |
+| UAT-14 | – | – | – | – | | | | |
+| UAT-15 | – | – | – | – | | | | |
+| UAT-16 | – | – | – | – | | | | |
+| UAT-17 | F | P | P | P | | | 3 of 4 | Dec 28 ratings: T1 3 ("I already have my plan, I need another suggestion or more options to choose from", D19); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. |
+| UAT-18 | – | – | – | – | | | | |
+| UAT-20 |  |  |  | F | | | 0 of 1 | T4, iPhone Home Screen, Tokyo stay "Shinjuku Station area", 4 to 13 Dec, 8 adults: the Booking.com link filled the dates and guests but the destination became an unrelated listing name ("Koto-ku Area- House with a spacious living room…"), with no properties found (D17). The Agoda link opened Agoda with nothing filled in (D18). Retest after the fix; T4 will then try adding her hotel. |
+| UAT-24 | – | – | – | – | | | | |
+| UAT-25 | – | – | – | – | | | | |
+| UAT-30 | – | – | – | – | | | | |
+| UAT-31 | – | – | – | – | | | | |
+| UAT-40 | – | – | – | – | | | | |
+| UAT-41 | – | – | – | – | | | | |
+| UAT-42 | – | – | – | – | | | | |
+| UAT-59 | – | – | – | – | | | | |
+| UAT-60 | – | – | – | – | | | | |
+| UAT-61 | – | – | – | – | | | | |
+| UAT-62 | – | – | – | – | | | | |
+| UAT-64 | – | – | – | – | | | | |
+| UAT-66 | – | – | – | – | | | | |
+| UAT-67 | – | – | – | – | | | | |
+| UAT-71 |  |  | P |  | | | 1 of 1 | T3, iPhone Home Screen app, poll creator: failed Dec 27 (D11: friend's vote not shown until refresh). Retest Dec 28 after PR 67: "the poll looks ok now". |
+| UAT-72 |  |  | P |  | | | 1 of 1 | T3, Dec 27: used Ask the group and asked for "more time" and "move to another day" options (D12). Added in PR 67; see UAT-121. |
+| UAT-73 | – | – | – | – | | | | |
+| UAT-75 | – | – | – | – | | | | |
+| UAT-76 | – | – | – | – | | | | |
+| UAT-80 | – | – | – | – | | | | |
+| UAT-81 | – | – | – | – | | | | |
+| UAT-82 | – | – | – | – | | | | |
+| UAT-83 | – | – | – | – | | | | |
+| UAT-84 | – | – | – | – | | | | |
+| UAT-89 | – | – | – | – | | | | |
+| UAT-90 | – | – | – | – | | | | |
+| UAT-91 | – | – | – | – | | | | |
+| UAT-93 |  |  | P |  | | | 1 of 1 | T3, Dec 28: scanned a receipt; "working fine". Item-level accuracy not reported. |
+| UAT-100 |  | F |  |  | | | Retest | T2, Dec 27, 简体中文 full guide on the Tokyo trip: after the loader finished no PDF showed; he had to tap "Make the PDF" and did not know what it was for (D7). Fixed in PR 65; the automatic PDF has not been confirmed in a retest yet. |
+| UAT-101 |  | – |  |  | | |  | T2 has not booked a hotel, so the hotel part can't be checked on his trip. Places, times and tickets against the plan: not reported yet. |
+| UAT-102 |  | P |  |  | | | 1 of 1 | T2, Dec 28: "the Chinese guide looks fine". No check reported on lines starting with punctuation. |
+| UAT-103 |  | P |  |  | | | 1 of 1 | T2: "fine" on Dec 27, wanted more attractive photos (D9). Retest Dec 28 after PR 66: "the new photos look more attractive now". |
+| UAT-104 |  | P |  |  | | | 1 of 1 | T2, Dec 28: shares to WhatsApp and WeChat. Done on Chrome on Windows, not a phone; links on place names not checked. |
+| UAT-107 |  | P |  |  | | | 1 of 1 | T2: failed Dec 27 (D5, D6, D8: full guide unreachable after the free PDF, broken preview on return, free guide hid the full one). Retest Dec 28 after PR 64 and 65: "both guides show now". |
+| UAT-108 |  | – |  |  | | |  | Added from T2's suggestion (D10). Story lines not reported on yet. |
+| UAT-110 | – | – | – | – | | | | |
+| UAT-111 | – | – | – | – | | | | |
+| UAT-112 | – | – | – | – | | | | |
+| UAT-113 | – | – | – | – | | | | |
+| UAT-114 | – | – | – | – | | | | |
+| UAT-117 | – | – | – | – | | | | |
+| UAT-120 |  |  | P |  | | | 1 of 1 | T3, Dec 28, iPhone Home Screen app, after PR 67: votes now show ("the poll looks ok now"). |
 
-**Should** cases: none run as written. UAT-23 (restaurant ratings, dishes and cheaper ways to travel) and UAT-121 (Ask the group with more time and move) were added from T1's and T3's feedback; run them in the follow-up week.
+**Should** cases run:
+
+| ID | T1 | T2 | T3 | T4 | T5 | T6 | Pass rate | Notes |
+|---|---|---|---|---|---|---|---|---|
+| UAT-121 | | | P | | | | 1 of 1 | T3, Dec 28: "Move it to another day works". |
+
+UAT-23 (restaurant ratings, dishes and cheaper ways to travel) was added from T1's Dec 21 feedback and has not been run yet.
 
 ## Questionnaire
-Not collected yet. Send the SUS and the three Jom questions after each tester's follow-up week.
+The SUS has not been collected yet. Send it after each tester's follow-up week. "Would follow plan" is the rating each tester gave on Dec 28.
 
 | Tester | SUS (0 to 100) | Would follow plan (1 to 5) | Respected my inputs (1 to 5) | Trust hours and travel (1 to 5) |
 |---|---|---|---|---|
-| T1 | | | | |
-| T2 | | | | |
-| T3 | | | | |
-| **Average** | | | | |
+| T1 | | 3 | | |
+| T2 | | 4 | | |
+| T3 | | 4 | | |
+| T4 | | 4 | | |
+| **Average** | | 3.75 | | |
+
+The target for "would follow plan" is 4 or more. The current average of 3.75 is below it.
 
 SUS scoring: for odd questions subtract 1 from the answer; for even questions subtract the answer from 5; add them up and multiply by 2.5.
 
@@ -96,30 +104,38 @@ Not collected for these reports. Fill in from the Inngest runs during the sessio
 | | | | | | | | |
 
 ## Defects
-None of these was logged as a GitHub issue at the time, so the Issue column holds a local ID. Severity follows the README. "Fixed, retest" means a fix is merged and the reporting case still needs a retest.
+None of these is a GitHub issue yet, so the Issue column holds a local ID. Severity follows the README.
 
 | Issue | Test case | Severity | Summary | Status | Fixed in |
 |---|---|---|---|---|---|
 | D1 | UAT-05 | High | Pasted plan lost the car rental: the form had no field for it | Fixed, retest | [PR 38](https://github.com/kahwaichew/jom/pull/38), [PR 39](https://github.com/kahwaichew/jom/pull/39) |
-| D2 | UAT-07 | High | Hotel in Bolzano plus self-drive days to the Dolomites became spots near Bolzano | Fixed, retest | [PR 38](https://github.com/kahwaichew/jom/pull/38), [PR 39](https://github.com/kahwaichew/jom/pull/39) |
+| D2 | UAT-07 | High | Hotel in Bolzano plus self-drive days to the Dolomites became spots near Bolzano | Closed (T1 retest passed) | [PR 38](https://github.com/kahwaichew/jom/pull/38), [PR 39](https://github.com/kahwaichew/jom/pull/39) |
 | D3 | UAT-05 | Medium | Import notes shown in red read as errors | Fixed, retest | [PR 39](https://github.com/kahwaichew/jom/pull/39) |
-| D4 | UAT-06 | Medium | "Start date plus days per city" confusing for travel days, pass-through cities and returning to a city | Fixed, retest | [PR 39](https://github.com/kahwaichew/jom/pull/39) |
-| D5 | UAT-107 | High | After making the free PDF, no way back to write the full guide | Fixed, retest | [PR 64](https://github.com/kahwaichew/jom/pull/64) |
-| D6 | UAT-107 | High | PDF preview (and Download) broken on returning to the Guide tab | Fixed, retest | [PR 64](https://github.com/kahwaichew/jom/pull/64) |
+| D4 | UAT-06 | Medium | "Start date plus days per city" was confusing for travel days, pass-through cities and returning to a city | Fixed, retest | [PR 39](https://github.com/kahwaichew/jom/pull/39) |
+| D5 | UAT-107 | High | After making the free PDF, there was no way back to write the full guide | Closed (T2 retest passed) | [PR 64](https://github.com/kahwaichew/jom/pull/64) |
+| D6 | UAT-107 | High | PDF preview (and Download) was broken on returning to the Guide tab | Closed (T2 retest passed) | [PR 64](https://github.com/kahwaichew/jom/pull/64) |
 | D7 | UAT-100 | Medium | After writing the full guide, an extra "Make the PDF" tap was needed and its purpose was unclear | Fixed, retest | [PR 65](https://github.com/kahwaichew/jom/pull/65) |
-| D8 | UAT-107 | Medium | Making the free guide after the full one hid the full one; language buttons changed which buttons showed | Fixed, retest | [PR 65](https://github.com/kahwaichew/jom/pull/65) |
-| D9 | UAT-103 | Low | Photos fine but could be more attractive | Fixed, retest | [PR 66](https://github.com/kahwaichew/jom/pull/66) |
+| D8 | UAT-107 | Medium | Making the free guide after the full one hid the full one; language buttons changed which buttons showed | Closed (T2 retest passed) | [PR 65](https://github.com/kahwaichew/jom/pull/65) |
+| D9 | UAT-103 | Low | Photos fine but could be more attractive | Closed (T2 retest passed) | [PR 66](https://github.com/kahwaichew/jom/pull/66) |
 | D10 | UAT-108 | Low | Suggestion: one or two sentences on a place's history or culture | Fixed, retest | [PR 66](https://github.com/kahwaichew/jom/pull/66) |
-| D11 | UAT-71, UAT-120 | High | iPhone Home Screen app: poll creator did not see friends' votes until refreshing | Fixed, retest | [PR 67](https://github.com/kahwaichew/jom/pull/67) |
-| D12 | UAT-72, UAT-121 | Low | Suggestion: Ask the group should offer "more time" and "move to another day" | Fixed, retest | [PR 67](https://github.com/kahwaichew/jom/pull/67) |
+| D11 | UAT-71, UAT-120 | High | iPhone Home Screen app: poll creator did not see friends' votes until refreshing | Closed (T3 retest passed) | [PR 67](https://github.com/kahwaichew/jom/pull/67) |
+| D12 | UAT-72, UAT-121 | Low | Suggestion: Ask the group should offer "more time" and "move to another day" | Closed (T3 retest passed) | [PR 67](https://github.com/kahwaichew/jom/pull/67) |
 | D13 | UAT-23 | Low | Had to open Google Maps for every stop to see what it looked like; wanted restaurant ratings and dish photos | Partly fixed: ratings and dish links done, spot photos deferred on cost (ADR 0022) | [PR 36](https://github.com/kahwaichew/jom/pull/36) |
 | D14 | UAT-23 | Medium | Plan gave a taxi where a bus plus a short walk worked, with no way to see that option | Fixed, retest | [PR 36](https://github.com/kahwaichew/jom/pull/36) |
+| D15 | UAT-10 | Medium | Tokyo plan is missing two dinners | Open, fix in progress | |
+| D16 | UAT-11 | Medium | Spots that take a full day or long hours need more detail | Open, fix in progress | |
+| D17 | UAT-20 | High | Booking.com link: destination filled with an unrelated listing name instead of the stay area (Shinjuku Station area), so no properties found | Open, fix in progress | |
+| D18 | UAT-20 | High | Agoda link opens Agoda with no destination, dates or guests filled in | Open, fix in progress | |
+| D19 | UAT-17 | Low | A traveller who already has a plan wants suggestions or options to choose from, not one plan | Open, not planned yet | |
 
 ## What testers said
-- Top 3 quotes (with permission): permission not asked yet.
-  - Paraphrased by Chew, not verbatim: T2 said the photos look fine but could be more attractive, and asked for one or two sentences on places with interesting history or culture. T2 asked what the extra PDF button was for.
+All four agreed to be quoted, anonymously here. Quotes are as relayed by the facilitator.
+- T1 (rated 3): "Because I already have my plan, I need another suggestion or more options to choose from only."
+- T2 (rated 4): "There are two dinner missing in the plan." Also "the new photos look more attractive now".
+- T3 (rated 4): "The poll looks ok now. Move it to another day works."
+- T4 (rated 4): "Some spots that take full day or long hours need to be details."
 - "What would stop you using Jom?" themes: not asked yet.
 
 ## Decision
-- Exit criteria met? No. Every reported case needs a retest on the current build, most must cases are not run, and no survey scores exist yet (see [README](README.md#7-exit-criteria-sign-off)).
-- Next step: run the planned round 1 sessions, including retests of UAT-05, 07, 71, 72, 100, 103 and 107, plus first runs of UAT-108, 120 and 121.
+- Exit criteria met? No (see [README](README.md#7-exit-criteria-sign-off)). No must case has 3 testers yet. D17 and D18 (High) are open. "Would follow plan" averages 3.75, under the target of 4. No SUS scores have been collected.
+- Next step: fix D15 to D18, then run the planned sessions. T4 retests Where to stay and adding her hotel. Still to retest: UAT-05 (car rental), UAT-100 (automatic PDF), UAT-108 (story lines).
