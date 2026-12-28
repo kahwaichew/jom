@@ -1,6 +1,7 @@
 import { mapFetch } from "@/lib/maps/fetch";
 import type { LatLng, Place, PlaceCategory } from "@/lib/domain/schemas";
 import { estimateTravel } from "../geo";
+import { SearchLimitError } from "../search-limit";
 import type {
   FoundPlace,
   MapProvider,
@@ -234,10 +235,16 @@ export class GoogleProvider implements MapProvider {
   readonly id = "google" as const;
   /** Real road times cost money past a free amount: off unless given `takeRoutes`, which keeps the daily limit. */
   readonly driveTimes?: MapProvider["driveTimes"];
+  readonly searchesLeft?: MapProvider["searchesLeft"];
+  limitHit = false;
+  /** Counts one search against the daily limit; false when none is left. */
+  private readonly takeSearch?: () => Promise<boolean>;
   constructor(
     private readonly apiKey: string,
-    { takeRoutes }: { takeRoutes?: (wanted: number) => Promise<number> } = {},
+    { takeRoutes, searches }: { takeRoutes?: (wanted: number) => Promise<number>; searches?: { take: () => Promise<boolean>; left: NonNullable<MapProvider["searchesLeft"]> } } = {},
   ) {
+    this.takeSearch = searches?.take;
+    this.searchesLeft = searches?.left;
     if (takeRoutes) {
       this.driveTimes = async (pairs) => {
         if (pairs.length === 0) return [];
@@ -247,6 +254,15 @@ export class GoogleProvider implements MapProvider {
         return pairs.map((_, i) => times[i] ?? null);
       };
     }
+  }
+
+  /** Every paid place request goes through here, counted before asking. Throws SearchLimitError once the day's limit is reached. */
+  private async askPlaces(path: string, init: RequestInit): Promise<Response> {
+    if (this.limitHit || (this.takeSearch && !(await this.takeSearch()))) {
+      this.limitHit = true;
+      throw new SearchLimitError();
+    }
+    return mapFetch(`${PLACES_URL}/${path}`, init);
   }
 
   async searchPlaces(input: SearchPlacesInput): Promise<Place[]> {
@@ -270,7 +286,7 @@ export class GoogleProvider implements MapProvider {
         },
       };
     }
-    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
+    const res = await this.askPlaces("places:searchText", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -294,8 +310,8 @@ export class GoogleProvider implements MapProvider {
   }
 
   async getPlace(providerPlaceId: string): Promise<Place | null> {
-    const res = await mapFetch(
-      `${PLACES_URL}/places/${encodeURIComponent(providerPlaceId)}`,
+    const res = await this.askPlaces(
+      `places/${encodeURIComponent(providerPlaceId)}`,
       {
         headers: {
           "X-Goog-Api-Key": this.apiKey,
@@ -356,7 +372,7 @@ export class GoogleProvider implements MapProvider {
   }
 
   async geocode(text: string, country: string): Promise<LatLng | null> {
-    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
+    const res = await this.askPlaces("places:searchText", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -386,7 +402,7 @@ export class GoogleProvider implements MapProvider {
     country: string,
   ): Promise<FoundPlace | null> {
     const mask = `${FIELD_MASK},places.businessStatus,places.regularOpeningHours.weekdayDescriptions`;
-    const res = await mapFetch(`${PLACES_URL}/places:searchText`, {
+    const res = await this.askPlaces("places:searchText", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

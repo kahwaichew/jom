@@ -45,6 +45,10 @@ export interface MapProvider {
   driveTimes?(pairs: { from: LatLng; to: LatLng }[]): Promise<(RoadTime | null)[]>;
   /** Finds a hotel or homestay by name, the exact branch. Optional: others use geocode. */
   findStay?(name: string, city: string, country: string): Promise<LatLng | null>;
+  /** What is left of Jom's daily limit on place searches. Optional: without it there is no limit (ADR 0041). */
+  searchesLeft?(): Promise<{ left: number; limit: number }>;
+  /** This provider was refused a search by that limit, so something it could not find may well exist. */
+  readonly limitHit?: boolean;
 }
 
 export class ProviderNotConfiguredError extends Error {

@@ -45,3 +45,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0038](0038-dinners-and-long-visits.md) | A plan says where dinner is, and what to do inside a long visit | Accepted |
 | [0039](0039-open-hours-and-chinese-maps.md) | No hours left empty without a reason, and real name search in mainland China | Accepted |
 | [0040](0040-real-road-times.md) | Real road times, days that are more than meals, and honest diet notes | Accepted |
+| [0041](0041-daily-limit-on-place-searches.md) | A daily limit on Google place searches, kept by Jom | Accepted |

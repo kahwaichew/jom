@@ -7,6 +7,7 @@ import { locateStays, matchStay, placeProvider, stayPlace } from "./booked-stays
 import { withEnglishName } from "@/lib/maps/chinese-names";
 import { centroid, haversineM, roughMinutes } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
+import { SEARCH_LIMIT, SearchLimitError } from "@/lib/maps/search-limit";
 import type { Spot } from "@/lib/spots/types";
 import type { PipelineInput, PipelineResult } from "./pipeline";
 import { type Roads, withRoadTimes } from "./road-times";
@@ -50,7 +51,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   const dayOfDate = (d: string) => Math.max(1, dates.filter((x) => x <= d).length);
 
   // Map calls, in one durable step: city centres, places to eat, booked hotels.
-  const { centers, food, hotels } = await runStep("gather-map", async () => {
+  const { centers, food, hotels, limitHit } = await runStep("gather-map", async () => {
     const tripCities = tripLegs(prefs);
     const centers = await Promise.all(
       tripCities.map(async (leg, i) => (i === 0 ? center : ((await deps.provider.geocode(leg.city, leg.country).catch(() => null)) ?? center))),
@@ -78,8 +79,10 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
         return lists.flat();
       }),
     );
-    return { centers, food, hotels };
+    return { centers, food, hotels, limitHit: deps.provider.limitHit };
   });
+  // Said before Claude is paid for a plan without places to eat or the booked hotel.
+  if (limitHit) throw new SearchLimitError();
   // The trip's cities and where they are on the map.
   const legs = tripLegs(prefs).map((leg, i) => ({ ...leg, center: centers[i] }));
   const legOfDay = (day: number) => legs.findLast((l) => l.firstDay <= day) ?? legs[0];
@@ -194,6 +197,8 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   const verified = await runStep("verify-places", async () => ({
     found: [...(await lookUp(unchecked, deps.provider)).entries()],
     stayCentres: await Promise.all(stayQueries.map((q) => (q ? deps.provider.geocode(q.text, q.country).catch(() => null) : Promise.resolve(null)))),
+    // Read last: set by either of the two above. The plan is still good, only some places could not be checked.
+    limitHit: deps.provider.limitHit,
   }));
   const found = new Map([...[...named].flatMap(([key, hit]) => (hit ? [[key, hit] as const] : [])), ...verified.found]);
 
@@ -263,7 +268,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     if (drafted?.freeTime?.trim()) notes.push(drafted.freeTime.trim());
     else if (!stops.some((s) => s.kind !== "stay") && !prefs.tickets.some((t) => [t.departAt, t.arriveAt].some((at) => at?.startsWith(dates[day - 1])))) notes.push(EMPTY_DAY);
     // Said on the day it happens, where the traveller sees it: a gap in the day is never left unexplained.
-    if (notFound.size > 0) notes.push(`Jom could not find ${[...notFound].join(", ")} on the map, so ${notFound.size > 1 ? "they were" : "it was"} left out.`);
+    if (notFound.size > 0) notes.push(`${verified.limitHit ? `${SEARCH_LIMIT} and could not check ${[...notFound].join(", ")}` : `Jom could not find ${[...notFound].join(", ")} on the map`}, so ${notFound.size > 1 ? "they were" : "it was"} left out.`);
     if (stops.length > 0 && !hasDinner(stops)) notes.push(drafted?.noDinner.trim() || NO_DINNER);
     const back = drafted && drafted.returnMin > 0 && day < prefs.days ? { returnMin: Math.round(drafted.returnMin), returnMode: drafted.returnMode } : {};
     return { day, date, theme: drafted?.theme ?? "", city: drafted?.city || leg.city, stops, notes, ...back };

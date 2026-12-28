@@ -4,6 +4,7 @@ import type { EditorStop, TripEditor } from "@/lib/llm/trip-editor";
 import type { PlannerPlace } from "@/lib/llm/trip-planner";
 import { centroid, haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
+import { SEARCH_LIMIT } from "@/lib/maps/search-limit";
 import type { Spot } from "@/lib/spots/types";
 import { dishesOf, round, searchFood } from "./ai-plan";
 import { hhmm, insideOf } from "./day-shape";
@@ -21,6 +22,16 @@ export class EditError extends Error {
     this.name = "EditError";
   }
 }
+
+const EDIT_LIMIT = `${SEARCH_LIMIT}, so it can't look up new places for this trip. Please try again tomorrow.`;
+
+/** Edits that only rearrange the plan need no new places, so they still work once the day's searches are used up. */
+export const needsSearches = (request: EditRequest) => request.kind === "ask" || request.kind === "replace" || request.kind === "add_stay";
+export const editLimitReached = () => new EditError(EDIT_LIMIT);
+
+/** The booked hotel is not on the map, or nobody could look today. */
+export const hotelNotFound = (name: string, provider: MapProvider) =>
+  provider.limitHit ? editLimitReached() : new EditError(`Jom couldn't find ${name} on the map. Try its full name or address.`);
 
 export function findStop(plan: Plan, stopId: string): PlanStop | undefined {
   return plan.days.flatMap((d) => d.stops).find((s) => s.id === stopId);
@@ -128,7 +139,7 @@ export async function editWithClaude(
     const { stay } = request;
     const nights = stayNights(stay, dates);
     const at = await locateHotel(stay.name, legOfDay(nights[0] ?? 1), deps.provider);
-    if (!at) throw new EditError(`Jom couldn't find ${stay.name} on the map. Try its full name or address.`);
+    if (!at) throw hotelNotFound(stay.name, deps.provider);
     newStay = { ...stay, lat: round(at.lat, 5), lng: round(at.lng, 5), nights };
     hotels.unshift({ name: stay.name, location: at });
   }
@@ -333,6 +344,8 @@ export async function editWithClaude(
     throw new EditError(output.summary || "Claude found nothing to change for that request.");
   }
 
+  // Not "not found": nobody looked. The traveller gets the edit back rather than half of it.
+  if (notFound.size > 0 && deps.provider.limitHit) throw editLimitReached();
   const warnings = [...plan.warnings];
   if (notFound.size > 0) {
     const names = [...notFound].slice(0, 3).join(", ");

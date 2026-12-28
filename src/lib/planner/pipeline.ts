@@ -3,6 +3,7 @@ import type { TripPlanner } from "@/lib/llm/trip-planner";
 import type { LlmUsage, PlanWriter } from "@/lib/llm/types";
 import { centroid } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
+import { SEARCH_LIMIT, SearchLimitError } from "@/lib/maps/search-limit";
 import type { Spot } from "@/lib/spots/types";
 import { computeNeeds, type TripNeeds } from "./needs";
 import { dayTripSlots, eligibleSpots, foodSpotSlots, isFoodSpot, pickSpotsByScore } from "./pick";
@@ -47,11 +48,12 @@ export type PipelineInput = {
 };
 
 /** The city's centre. A map that can't place the name itself (Amap, with an English one) may still find sights there. */
-async function findCity({ city, country }: TripPreferences, provider: MapProvider): Promise<LatLng | null> {
+async function findCity({ city, country }: TripPreferences, provider: MapProvider): Promise<LatLng | "limit" | null> {
   const at = await provider.geocode(city, country).catch(() => null);
   if (at) return at;
   const sights = await provider.searchPlaces({ city, country, category: "sight", limit: 10 }).catch(() => []);
-  return sights.length ? centroid(sights.map((p) => p.location)) : null;
+  if (sights.length) return centroid(sights.map((p) => p.location));
+  return provider.limitHit ? "limit" : null;
 }
 
 /** Below this many usable spots, the pool is too thin and the planner searches by category instead. */
@@ -68,6 +70,9 @@ export class PlanningError extends Error {
   }
 }
 
+/** Refunded like any failed plan. A plan made without the map would have gaps nobody can explain. */
+const searchLimitReached = () => new PlanningError(`${SEARCH_LIMIT}, so it couldn't finish this plan. Please try again tomorrow. Your plan was not used up.`);
+
 /**
  * The planning pipeline. Code does the work a database or map API can do;
  * the LLM is called exactly once, at the end, to write the words.
@@ -81,6 +86,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   log("needs", needs);
 
   const center = await (deps.runStep ?? runInline)("find-city", () => findCity(prefs, deps.provider));
+  if (center === "limit") throw searchLimitReached();
   if (!center) throw new PlanningError(`We could not find ${prefs.city} on the map.`);
 
   // Claude plans the whole trip when it is available; the code planner below is the fallback.
@@ -88,6 +94,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
     try {
       return await planWithClaude(input, { ...deps, tripPlanner: deps.tripPlanner }, center);
     } catch (e) {
+      if (e instanceof SearchLimitError) throw searchLimitReached();
       log("trip-planner-error", { message: e instanceof Error ? e.message : String(e) });
       // Claude failed and the code planner takes over: the trip still works, but we want to know.
       reportError(e, { area: "trip-planner" });
@@ -148,6 +155,7 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
     log("reach", { hub, tooFar: tooFar.length });
   }
   if (saved.length + suggested.length + poolSpots.length === 0) {
+    if (deps.provider.limitHit) throw searchLimitReached();
     throw new PlanningError(`Jom does not know enough places in ${prefs.city} yet.`);
   }
 
@@ -204,6 +212,8 @@ export async function generatePlan(input: PipelineInput, deps: PipelineDeps): Pr
   }
   const dayTripIds = new Set(visits.filter((v) => v.dayTrip).map((v) => v.place.providerPlaceId));
   const stays = await withBookedStays(suggestStays(schedule.days, [], { skipPlaceIds: dayTripIds }), prefs, deps.provider);
+  // This planner has only what its searches found.
+  if (deps.provider.limitHit) throw searchLimitReached();
   log("scheduled", { days: schedule.days.length, stops: schedule.days.reduce((s, d) => s + d.stops.length, 0) });
 
   // 5. One LLM call writes titles, notes and blurbs, and checks allergies.
