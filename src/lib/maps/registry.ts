@@ -1,4 +1,5 @@
 import type { MapProvider, ProviderId } from "./types";
+import { chineseWithClaude } from "./chinese-names";
 import { AmapProvider } from "./providers/amap";
 import { GoogleProvider } from "./providers/google";
 import { MockProvider } from "./providers/mock";
@@ -42,7 +43,7 @@ function makeProvider(id: ProviderId, env: Env): MapProvider | null {
         : null;
     case "amap":
       return env.AMAP_WEB_SERVICE_KEY
-        ? new AmapProvider(env.AMAP_WEB_SERVICE_KEY)
+        ? new AmapProvider(env.AMAP_WEB_SERVICE_KEY, env.ANTHROPIC_API_KEY && env.JOM_USE_MOCK_LLM !== "1" ? chineseWithClaude(env.ANTHROPIC_API_KEY) : undefined)
         : null;
     case "naver":
       return env.NAVER_CLIENT_ID && env.NAVER_CLIENT_SECRET

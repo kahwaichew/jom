@@ -8,7 +8,7 @@ export type NamedHit = { place: Place; hours?: string[] };
 
 export const lookupKey = (name: string, city: string) => `${city}\u0000${name}`;
 
-/** Looks up places Claude named itself. Without a name lookup (Amap, NAVER) they cannot be checked. */
+/** Looks up places Claude named itself. Without a name lookup (NAVER) they cannot be checked. */
 export async function lookUp(named: { name: string; leg: { city: string; country: string } }[], provider: MapProvider) {
   const out = new Map<string, NamedHit>();
   if (!provider.findPlace) return out;

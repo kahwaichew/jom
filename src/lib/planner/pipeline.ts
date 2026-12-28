@@ -10,6 +10,7 @@ import { dedupe, passesFilters, scorePlace } from "./rank";
 import { planWithClaude } from "./ai-plan";
 import { type RunStep, runInline } from "./agent/run-step";
 import { buildSchedule, type Candidate } from "./schedule";
+import { locateHotel } from "./booked-stays";
 import { suggestStays } from "./stay";
 import { chooseHub, withinReach } from "./reach";
 import { addDays } from "./time";
@@ -47,7 +48,7 @@ export type PipelineInput = {
 
 /** The city's centre. A map that can't place the name itself (Amap, with an English one) may still find sights there. */
 async function findCity({ city, country }: TripPreferences, provider: MapProvider): Promise<LatLng | null> {
-  const at = await provider.geocode(city, country);
+  const at = await provider.geocode(city, country).catch(() => null);
   if (at) return at;
   const sights = await provider.searchPlaces({ city, country, category: "sight", limit: 10 }).catch(() => []);
   return sights.length ? centroid(sights.map((p) => p.location)) : null;
@@ -348,7 +349,7 @@ async function withBookedStays(stays: StaySuggestion[], prefs: TripPreferences, 
   for (const b of prefs.bookedStays) {
     const days = dates.flatMap((d, i) => (d >= b.checkIn && d < b.checkOut ? [i + 1] : []));
     if (days.length === 0) continue;
-    const center = await provider.geocode(b.name, prefs.country).catch(() => null);
+    const center = await locateHotel(b.name, prefs, provider);
     booked.push({ areaName: b.name, center: center ?? stays[0]?.center ?? { lat: 0, lng: 0 }, avgTravelMin: 0, days, blurb: "You booked this stay.", booked: true });
   }
   const covered = new Set(booked.flatMap((b) => b.days));

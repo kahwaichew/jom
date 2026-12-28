@@ -39,6 +39,8 @@ export interface MapProvider {
     city: string,
     country: string,
   ): Promise<FoundPlace | null>;
+  /** Finds a hotel or homestay by name, the exact branch. Optional: others use geocode. */
+  findStay?(name: string, city: string, country: string): Promise<LatLng | null>;
 }
 
 export class ProviderNotConfiguredError extends Error {

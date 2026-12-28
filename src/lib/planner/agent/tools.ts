@@ -45,6 +45,8 @@ export type MapToolResults = {
 
 /** Per-plan caps on map calls, so one plan can't run up the Google bill. */
 export const MAP_LIMITS = { searches: 4, lookups: 8 };
+/** One more search for each city after the first, up to 8. */
+const searchLimit = (world: AgentWorld) => Math.min(8, MAP_LIMITS.searches + Math.max(0, world.legs.length - 1));
 
 const SearchInput = z.object({ city: z.string().min(1), query: z.string().min(2).max(80) });
 const HoursInput = z.object({ placeIds: z.array(z.string()).min(1).max(10) });
@@ -85,7 +87,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "submit_plan",
     description:
-      "Submit the whole trip plan. Jom checks it against hard facts (Google Maps opening hours, overlapping times, travel faster than physically possible, booked tickets, every night covered, valid ids, named places found on the map, dinner every day or a reason, steps inside long visits) and replies with facts to resolve plus hints. When no facts are left to resolve, the plan is accepted and you are done. Hints never block.",
+      "Submit the whole trip plan. Jom checks it against hard facts (Google Maps opening hours, overlapping times, travel faster than physically possible, booked tickets, every night covered, valid ids, named places found on the map, dinner every day or a reason, no hours left open without a reason, steps inside long visits) and replies with facts to resolve plus hints. When no facts are left to resolve, the plan is accepted and you are done. Hints never block.",
     input_schema: schema(TripPlannerOutput),
     eager_input_streaming: true,
   },
@@ -135,7 +137,7 @@ async function searchArea(name: string, world: AgentWorld): Promise<SearchArea |
 async function search(call: ToolCall, world: AgentWorld, used: { searches: number }, out: MapToolResults, seen: Set<string>): Promise<ToolOutput> {
   const input = SearchInput.safeParse(call.input);
   if (!input.success) return invalid(input.error);
-  if (used.searches + out.searches >= MAP_LIMITS.searches) {
+  if (used.searches + out.searches >= searchLimit(world)) {
     return { content: "No searches left for this plan. Use the places you have, or name a well-known place with an empty placeId.", isError: true };
   }
   out.searches++;
