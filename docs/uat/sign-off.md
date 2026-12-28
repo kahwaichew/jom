@@ -10,7 +10,7 @@
 | Must cases with 1 or 2 testers | 16, the rest accepted by the product owner |
 | Must cases not run | 40, accepted by the product owner |
 | Open Critical and High defects | 0 (target 0) |
-| Defects reported | 20: 15 closed after retest, 4 fixed but not retested, 1 withdrawn, 1 partly fixed |
+| Defects reported | 20: 14 closed after retest, 4 fixed but not retested, 1 withdrawn, 1 partly fixed |
 | Average SUS | Not collected (target ≥ 68) |
 | "Would follow this plan" | 4.0 / 5 (target ≥ 4) |
 | Respected inputs and trust in hours and travel (one combined score) | 4.5 / 5 |

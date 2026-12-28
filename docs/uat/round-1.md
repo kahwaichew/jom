@@ -151,6 +151,6 @@ All four agreed to be quoted, anonymously here. Quotes are as relayed by the fac
 ## Decision
 - Round 1 is **closed for the portfolio**, not for a launch (product owner, Dec 28). There is no public launch planned now; spending and the subscription plan will be worked out first.
 - Coverage: 9 of 65 must cases were run by 3 or more testers, and 8 of them passed for at least 80% of testers. UAT-17 ("would follow this plan") was 3 of 4 (75%), with an average of 4.0. 16 must cases have 1 or 2 testers, and the rest were not run. The product owner accepted all of these without further testing; they are recorded as such above, not as passes.
-- Of the 20 defects reported, 15 are closed after a tester's retest, 4 are fixed but not retested (D3, D4, D14, D18; accepted by the product owner), D19 was withdrawn (not a defect), and D13 is partly fixed (spot photos deferred on cost). No Critical or High defect is open. No Critical or High defect is open.
+- Of the 20 defects reported, 14 are closed after a tester's retest, 4 are fixed but not retested (D3, D4, D14, D18; accepted by the product owner), D19 was withdrawn (not a defect), and D13 is partly fixed (spot photos deferred on cost). No Critical or High defect is open. No Critical or High defect is open.
 - Not collected: SUS, planning-agent metrics.
 - Before any public launch: run every must case that has fewer than 3 testers, collect the SUS, and revisit credit use, the main thing that would stop testers using Jom.
