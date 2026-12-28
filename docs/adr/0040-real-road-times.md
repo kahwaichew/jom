@@ -16,7 +16,8 @@ After PR 76 the Yunnan plan was fuller, but one day in Dali had three restaurant
 - A leg covered by a booked train or flight is not checked as a road trip.
 - **Food** is searched around the booked hotels, otherwise around the middle of the city's spots.
 - **Checker:** a day with 4 free hours or more and only places to eat must be resolved, or say why in `freeTime`.
-- **Diet:** the planning skill says what each diet means and never to call a place safe without knowing. The checker reports dishes and restaurant names that contradict the diet, and halal restaurants for someone who eats no beef. It can't see menus, so no finding does not mean safe.
+- **Places to eat** are chosen by route first and popularity second (Chew's rule). No-beef and no-pork are about ordering: Jom suggests other dishes at a popular place on the route, and never looks for a special restaurant. Halal, vegetarian, vegan and allergies still decide where to eat.
+- **Diet notes:** the skill says what halal means and never to call a place safe without knowing. The checker reports listed dishes that contradict the diet. It can't see menus, so no finding does not mean safe.
 - Spot lists that are nearly empty and were made without the AI are rebuilt after 10 minutes, not an hour.
 
 ## Which countries
@@ -30,6 +31,7 @@ After PR 76 the Yunnan plan was fuller, but one day in Dali had three restaurant
 - Amap place searches have a much smaller free limit, 5,000 a month. Building a new city's spot list uses most of them, about 40 to 100 per city, kept for 30 days (estimate).
 
 ## Limits
+- Amap gives ratings but no review counts, so popularity there is Amap's own order plus what Claude knows.
 - Not run against real Amap or real Claude yet.
 - Amap's time includes the traffic at the moment of planning.
 - At most 150 legs are asked about per plan. If the map does not answer, the plan uses estimates as before.

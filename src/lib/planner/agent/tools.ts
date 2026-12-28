@@ -70,7 +70,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "search_places",
     description:
-      "Search the map for more real places in one of the trip's cities, or in an area a day goes to (city: 'Dolomites'), when the input has nothing that fits (for example 'halal dim sum', 'night market', 'vegetarian lunch near Hoi An old town'). Returns up to 6 places with ids you can then use. Use sparingly: each plan allows only a few searches.",
+      "Search the map for more real places in one of the trip's cities, or in an area a day goes to (city: 'Dolomites'), when the input has nothing that fits (for example 'halal dim sum', 'night market', 'vegetarian lunch near Hoi An old town'). Never search for a 'no beef' or 'no pork' restaurant: pick a popular one on the route. Returns up to 6 places with ids you can then use. Use sparingly: each plan allows only a few searches.",
     input_schema: schema(SearchInput),
   },
   {

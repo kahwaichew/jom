@@ -222,14 +222,15 @@ describe("plan checker", () => {
     expect(travelLegs(plan.days[1], plan, ctx({ hotels, tickets: [train] })).some((l) => l.fromName === "Lake Inn")).toBe(false);
   });
 
-  it("reports meals that clash with the diet, and halal places for someone who eats no beef", () => {
+  it("reports dishes that clash with the diet, but leaves where to eat to route and popularity for no beef", () => {
     const diet = (dietary: string[], name: string, dishes: string[] = []) => {
       const plan = goodPlan();
       plan.days[1].stops[1] = { ...plan.days[1].stops[1], name, dishes };
       return checkPlan(plan, ctx({ dietary })).filter((i) => i.code === "diet").map((i) => i.message);
     };
-    expect(diet(["no-beef"], "云岭清真餐馆", ["Chicken dishes"])).toEqual([expect.stringMatching(/halal kitchens commonly serve beef/)]);
-    expect(diet(["halal", "no-beef"], "云岭清真餐馆")).toEqual([]);
+    expect(diet(["no-beef"], "云岭清真餐馆", ["Chicken dishes"])).toEqual([]);
+    expect(diet(["no-beef"], "Beef Noodle House", ["Dumplings"])).toEqual([]);
+    expect(diet(["halal"], "Roast Pork House")).toHaveLength(1);
     expect(diet(["no-beef"], "Noodle House", ["Beef noodles", "Non-beef soup"])).toEqual([expect.stringMatching(/is listed for Beef noodles, and the traveller eats no beef/)]);
     expect(diet(["halal"], "Noodle House", ["Beef noodles"])).toEqual([]);
     expect(diet(["vegetarian"], "Noodle House", ["Mushroom hotpot", "Vegetarian duck"])).toEqual([]);
