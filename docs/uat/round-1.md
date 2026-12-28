@@ -6,7 +6,7 @@
   - T1: Chrome on Android. Self-drive Dolomites trip from Bolzano, pasting her own rough plan. Her first try (Dec 21) was before Jom had any way to enter planned details such as a car rental or self-drive day trips; the new trip flow (day-by-day outline, bookings of any kind, PR 38 and 39) was built because of her feedback.
   - T2: Chrome on Windows. Owner of a 10-day Tokyo trip for 8 people; wrote the full guide in English and 简体中文.
   - T3: Home Screen app on iPhone. Joined T2's Tokyo trip with his invite link; polls, Ask the group, receipt scan. Also gave earlier feedback on profile pictures.
-  - T4: Home Screen app on iPhone. Same Tokyo trip; checked Where to stay and its booking links.
+  - T4: Home Screen app on iPhone. Same Tokyo trip; checked Where to stay, its booking links, and adding a booked hotel.
 - Facilitator: Chew
 - Claude spend this round: not recorded
 
@@ -20,8 +20,8 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 | UAT-05 | F |  |  |  | | | Retest | T1, Dec 21, before the new trip flow existed: Jom had no way to enter a car rental or self-drive days, so she pasted her whole rough plan into the trip-form import. The car rental was dropped and many notes showed in red, so they read as errors (D1, D3). Car rental not yet rechecked on the new flow. |
 | UAT-06 | – | – | – | – | | | | |
 | UAT-07 | P |  |  |  | | | 1 of 1 | T1: failed Dec 21 (D2: Bolzano hotel plus self-drive Dolomites days became spots near Bolzano). Retest Dec 28 on the new trip flow (built from her feedback): the Dolomites days are right ("fixed after second try"). |
-| UAT-10 |  | P |  |  | | | 1 of 1 | T2, Tokyo group trip: plan usable (rated 4 of 5), but two dinners are missing from the plan (D15). |
-| UAT-11 | – | – | – | – | | | | |
+| UAT-10 |  | P |  |  | | | 1 of 1 | T2, Tokyo group trip: plan usable (rated 4 of 5), but two dinners are missing from the plan (D15, fixed in PR 69; retest with UAT-27). |
+| UAT-11 | – | – | – | – | | | | T4 asked for more detail on full-day and long spots (D16, fixed in PR 69; retest with UAT-28). |
 | UAT-12 | – | – | – | – | | | | |
 | UAT-13 | – | – | – | – | | | | |
 | UAT-14 | – | – | – | – | | | | |
@@ -29,9 +29,11 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 | UAT-16 | – | – | – | – | | | | |
 | UAT-17 | F | P | P | P | | | 3 of 4 | Dec 28 ratings: T1 3 ("I already have my plan, I need another suggestion or more options to choose from", D19; this rates the plan from the new trip flow: she already had her own plan, used Jom to look for new possibilities, and kept mostly to her own plan); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. |
 | UAT-18 | – | – | – | – | | | | |
-| UAT-20 |  |  |  | F | | | 0 of 1 | T4, iPhone Home Screen, Tokyo stay "Shinjuku Station area", 4 to 13 Dec, 8 adults: the Booking.com link filled the dates and guests but the destination became an unrelated listing name ("Koto-ku Area- House with a spacious living room…"), with no properties found (D17). The Agoda link opened Agoda with nothing filled in (D18). Retest after the fix; T4 will then try adding her hotel. |
+| UAT-20 |  |  |  | P | | | 1 of 1 | T4, iPhone Home Screen, Tokyo stay "Shinjuku Station area", 4 to 13 Dec, 8 adults. Failed Dec 28: the Booking.com link filled the dates and guests but the destination became an unrelated listing name ("Koto-ku Area- House with a spacious living room…"), with no properties found (D17); the Agoda link opened with nothing filled in (D18). Retest Dec 28 after PR 70 and 71: Booking.com now searches the station; T4: "everything looks ok". Agoda opens the whole city, not the area (accepted by the product owner). |
 | UAT-24 | – | – | – | – | | | | |
 | UAT-25 | – | – | – | – | | | | |
+| UAT-27 | – | – | – | – | | | | Added from D15 (missing dinners). Not run yet. |
+| UAT-28 | – | – | – | – | | | | Added from D16 (long visits need detail). T4's Dec 28 reply doesn't say whether a new plan was checked: retest. |
 | UAT-30 | – | – | – | – | | | | |
 | UAT-31 | – | – | – | – | | | | |
 | UAT-40 | – | – | – | – | | | | |
@@ -72,6 +74,7 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 | UAT-114 | – | – | – | – | | | | |
 | UAT-117 | – | – | – | – | | | | |
 | UAT-120 |  |  | P |  | | | 1 of 1 | T3, Dec 28, iPhone Home Screen app, after PR 67: votes now show ("the poll looks ok now"). |
+| UAT-122 |  |  |  | P | | | 1 of 1 | T4, Dec 28: after adding the booked hotel, the plan still asked "Booked your hotel?", still suggested where to stay, and showed a "Your stay" card that only opened Where to stay; no head-out or back times (D20). Retest after PR 72: "everything looks ok". |
 
 **Should** cases run:
 
@@ -122,11 +125,12 @@ None of these is a GitHub issue yet, so the Issue column holds a local ID. Sever
 | D12 | UAT-72, UAT-121 | Low | Suggestion: Ask the group should offer "more time" and "move to another day" | Closed (T3 retest passed) | [PR 67](https://github.com/kahwaichew/jom/pull/67) |
 | D13 | UAT-23 | Low | Had to open Google Maps for every stop to see what it looked like; wanted restaurant ratings and dish photos | Partly fixed: ratings and dish links done, spot photos deferred on cost (ADR 0022) | [PR 36](https://github.com/kahwaichew/jom/pull/36) |
 | D14 | UAT-23 | Medium | Plan gave a taxi where a bus plus a short walk worked, with no way to see that option | Fixed, retest | [PR 36](https://github.com/kahwaichew/jom/pull/36) |
-| D15 | UAT-10 | Medium | Tokyo plan is missing two dinners | Open, fix in progress | |
-| D16 | UAT-11 | Medium | Spots that take a full day or long hours need more detail | Open, fix in progress | |
-| D17 | UAT-20 | High | Booking.com link: destination filled with an unrelated listing name instead of the stay area (Shinjuku Station area), so no properties found | Open, fix in progress | |
-| D18 | UAT-20 | High | Agoda link opens Agoda with no destination, dates or guests filled in | Open, fix in progress | |
+| D15 | UAT-10, UAT-27 | Medium | Tokyo plan is missing two dinners | Fixed, retest | [PR 69](https://github.com/kahwaichew/jom/pull/69) |
+| D16 | UAT-11, UAT-28 | Medium | Spots that take a full day or long hours need more detail | Fixed, retest | [PR 69](https://github.com/kahwaichew/jom/pull/69) |
+| D17 | UAT-20 | High | Booking.com link: destination filled with an unrelated listing name instead of the stay area (Shinjuku Station area), so no properties found | Closed (T4 retest passed) | [PR 70](https://github.com/kahwaichew/jom/pull/70), [PR 71](https://github.com/kahwaichew/jom/pull/71) |
+| D18 | UAT-20 | High | Agoda link opens Agoda with no destination, dates or guests filled in | Fixed: Agoda now opens the right city with dates and guests, not the area (accepted); Agoda not separately checked | [PR 70](https://github.com/kahwaichew/jom/pull/70) |
 | D19 | UAT-17 | Low | A traveller who already has her own plan wants suggestions or options to choose from, not one plan; she kept mostly to her own plan | Open, not planned yet (suggested for after launch) | |
+| D20 | UAT-122 | Medium | After adding a booked hotel, the plan still asked "Booked your hotel?" and suggested where to stay; the "Your stay" card only opened Where to stay; no time to head out or be back | Closed (T4 retest passed) | [PR 72](https://github.com/kahwaichew/jom/pull/72) |
 
 ## What testers said
 All four agreed to be quoted, anonymously here. Quotes are as relayed by the facilitator.
@@ -137,5 +141,5 @@ All four agreed to be quoted, anonymously here. Quotes are as relayed by the fac
 - "What would stop you using Jom?" themes: not asked yet.
 
 ## Decision
-- Exit criteria met? No (see [README](README.md#7-exit-criteria-sign-off)). No must case has 3 testers yet. D17 and D18 (High) are open. "Would follow plan" averages 3.75, under the target of 4. No SUS scores have been collected.
-- Next step: fix D15 to D18, then run the planned sessions. T4 retests Where to stay and adding her hotel. Still to retest: UAT-05 (car rental), UAT-100 (automatic PDF), UAT-108 (story lines).
+- Exit criteria met? No (see [README](README.md#7-exit-criteria-sign-off)). No must case has 3 testers yet. No Critical or High defect is open. "Would follow plan" averages 3.75, under the target of 4. No SUS scores have been collected.
+- Next step: run the planned sessions. Still to retest: UAT-05 (car rental), UAT-27 (a dinner every day), UAT-28 (steps inside long visits), UAT-100 (automatic PDF), UAT-108 (story lines).
