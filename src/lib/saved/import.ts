@@ -4,6 +4,7 @@ import type { PostImage, PostReader } from "@/lib/llm/post-reader";
 import { PostReaderOutput } from "@/lib/llm/post-reader";
 import type { LlmUsage } from "@/lib/llm/types";
 import type { MapProvider } from "@/lib/maps/types";
+import { SearchLimitError } from "@/lib/maps/search-limit";
 import type { OpenedPost, PictureLoader, PostOpener } from "./open-post";
 import type { NewSavedPlace, SavedStore } from "./store";
 import { normaliseUrl, type SourceKind } from "./types";
@@ -19,6 +20,8 @@ export type ImportResult = {
   found: NewSavedPlace[];
   /** Places the post names that Jom could not find on the map. */
   notFound: { name: string; city: string }[];
+  /** Places nobody looked for, because the day's map searches are used up. */
+  notChecked: number;
   /** Places whose city the post doesn't say: the traveller picks it. */
   needsCity: ReadPlace[];
   /** Jom could not read the link. With no screenshots either, nothing was read. */
@@ -108,7 +111,7 @@ export async function importPost(
     }
     const images = [...input.images, ...pictures];
     if (!post?.caption && !images.length)
-      return { found: [], notFound: [], needsCity: [], linkUnread, linkBusy, unseen, read: false, linkHash, cached };
+      return { found: [], notFound: [], notChecked: 0, needsCity: [], linkUnread, linkBusy, unseen, read: false, linkHash, cached };
     const res = await deps.reader.read({ post, images });
     extracted = res.output;
     usage = res.usage;
@@ -161,19 +164,28 @@ export async function locateAll(
   places: ReadPlace[],
   from: { ownerId: string; sourceKind: SourceKind; url?: string },
   providerFor: Deps["providerFor"],
-): Promise<Pick<ImportResult, "found" | "notFound">> {
+): Promise<Pick<ImportResult, "found" | "notFound" | "notChecked">> {
   const found: NewSavedPlace[] = [];
   const notFound: ImportResult["notFound"] = [];
+  let notChecked = 0;
   const seen = new Set<string>();
   const results = await Promise.all(
     places.map(async (p) => {
       const country = p.country.toUpperCase();
       const look = async () => locate(providerFor(country), p, country);
-      const place = await look().catch(() => null);
-      return { p, country, place };
+      let limited = false;
+      const place = await look().catch((e: unknown) => {
+        limited = e instanceof SearchLimitError;
+        return null;
+      });
+      return { p, country, place, limited };
     }),
   );
-  for (const { p, country, place } of results) {
+  for (const { p, country, place, limited } of results) {
+    if (limited) {
+      notChecked++;
+      continue;
+    }
     if (!place) {
       notFound.push({ name: p.name, city: p.city });
       continue;
@@ -194,7 +206,7 @@ export async function locateAll(
       sourceKind: from.sourceKind,
     });
   }
-  return { found, notFound };
+  return { found, notFound, notChecked };
 }
 
 async function locate(

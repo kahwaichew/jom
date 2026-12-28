@@ -38,11 +38,16 @@ export function liveProviders(env: Env = process.env): ProviderId[] {
 /** Loaded when needed: it brings the database client, which only the server may load. */
 const takeRoutes = async (wanted: number) => (await import("./route-budget")).takeGoogleRoutes(wanted);
 
+const searches = {
+  take: async () => (await import("./place-budget")).takePlaceSearch(),
+  left: async () => (await import("./place-budget")).placeSearchesLeft(),
+};
+
 function makeProvider(id: ProviderId, env: Env): MapProvider | null {
   switch (id) {
     case "google":
       return env.GOOGLE_MAPS_API_KEY
-        ? new GoogleProvider(env.GOOGLE_MAPS_API_KEY, { takeRoutes: env.JOM_GOOGLE_ROUTES === "1" ? takeRoutes : undefined })
+        ? new GoogleProvider(env.GOOGLE_MAPS_API_KEY, { searches, takeRoutes: env.JOM_GOOGLE_ROUTES === "1" ? takeRoutes : undefined })
         : null;
     case "amap":
       return env.AMAP_WEB_SERVICE_KEY

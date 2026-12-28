@@ -5,6 +5,7 @@ import type { Place } from "@/lib/domain/schemas";
 import { z } from "zod";
 import { getPostReader, PostReaderOutput, type PostImage } from "@/lib/llm/post-reader";
 import { resolveProvider } from "@/lib/maps/registry";
+import { SEARCH_LIMIT } from "@/lib/maps/search-limit";
 import { importPost, locateAll, MAX_PLACES, type ImportResult } from "@/lib/saved/import";
 import { getPostOpener, linkIn, loadPictures, openableUrl } from "@/lib/saved/open-post";
 import {
@@ -118,6 +119,10 @@ export async function importSaved(form: FormData): Promise<ImportState> {
               : `Jom couldn't open that ${kind === "web" ? "" : `${SOURCE_LABEL[kind]} `}post. Add screenshots of it and try again. This didn't use an import.`,
       };
     const added = await store.add(result.found);
+    if (result.notChecked) {
+      refresh();
+      return { error: `${notCheckedMessage(result)} This didn't use an import.` };
+    }
     await store
       .logImport(userId, {
         id: importId,
@@ -145,6 +150,12 @@ export async function importSaved(form: FormData): Promise<ImportState> {
         "Jom couldn't read that post just now. Nothing was used; please try again.",
     };
   }
+}
+
+/** The day's map searches ran out partway. What was found is saved. */
+function notCheckedMessage({ found, notChecked }: Pick<ImportResult, "found" | "notChecked">): string {
+  const places = notChecked === 1 ? "1 place" : `${notChecked} places`;
+  return `${SEARCH_LIMIT}, so ${places} could not be looked up.${found.length ? " The ones it found are in Saved." : ""} Please try again tomorrow.`;
 }
 
 function summary(
@@ -186,6 +197,7 @@ export async function saveToCity(
     );
     const added = await (await savedStore()).add(result.found);
     refresh();
+    if (result.notChecked) return { error: notCheckedMessage(result) };
     return summary(added, result);
   } catch (e) {
     console.error("[import] save to city failed", e);
@@ -229,6 +241,7 @@ export async function searchPlaces(
           .catch(() => [] as Place[]),
       ]);
       const all = [...(one ? [one.place] : []), ...list];
+      if (!all.length && provider.limitHit) return { error: `${SEARCH_LIMIT}. Please try again tomorrow, or add one of your saved places.` };
       return {
         places: [
           ...new Map(all.map((p) => [p.providerPlaceId, p])).values(),

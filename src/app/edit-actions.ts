@@ -5,8 +5,9 @@ import { BookedStay, EditRequest, type Trip, tripLegs } from "@/lib/domain/schem
 import { enqueue } from "@/lib/jobs/queue";
 import { getTripEditor } from "@/lib/llm/trip-editor";
 import { resolveProvider } from "@/lib/maps/registry";
+import { outOfSearches } from "@/lib/maps/search-limit";
 import { locateHotel, stayNights } from "@/lib/planner/booked-stays";
-import { EditError, editScope, stayUnits } from "@/lib/planner/ai-edit";
+import { EditError, editLimitReached, editScope, hotelNotFound, needsSearches, stayUnits } from "@/lib/planner/ai-edit";
 import { type AiAction, confirmCopy, QuotaExceededError, refundUnits, remaining, reserveUnits } from "@/lib/quota/quota";
 import { currentUserId } from "@/lib/session/user";
 import { requestStores } from "@/lib/store";
@@ -35,8 +36,9 @@ async function priceStay(trip: Trip & { plan: NonNullable<Trip["plan"]> }, stay:
   const nights = stayNights(stay, trip.plan.days.map((d) => d.date));
   const legs = tripLegs(trip.preferences);
   const leg = legs.findLast((l) => l.firstDay <= (nights[0] ?? 1)) ?? legs[0];
-  const at = await locateHotel(stay.name, leg, resolveProvider(leg.country));
-  if (!at) throw new EditError(`Jom couldn't find ${stay.name} on the map. Try its full name or address.`);
+  const provider = resolveProvider(leg.country);
+  const at = await locateHotel(stay.name, leg, provider);
+  if (!at) throw hotelNotFound(stay.name, provider);
   return stayUnits(trip.plan, stay, at);
 }
 
@@ -81,6 +83,7 @@ export async function requestEdit(tripId: string, input: unknown): Promise<EditA
   let units = 1;
   try {
     days = editScope(trip.plan, parsed.data);
+    if (needsSearches(parsed.data) && (await outOfSearches(resolveProvider(trip.preferences.country)))) throw editLimitReached();
     if (parsed.data.kind === "add_stay") units = (await priceStay(trip, parsed.data.stay)).units;
   } catch (e) {
     if (e instanceof EditError) return { error: e.message };

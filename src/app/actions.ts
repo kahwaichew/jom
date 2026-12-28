@@ -6,7 +6,8 @@ import { TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import { durableJobsEnabled, enqueue } from "@/lib/jobs/queue";
 import { MAX_TRIP_DAYS, QuotaExceededError } from "@/lib/quota/quota";
 import { isCovered, notCoveredMessage } from "@/lib/maps/coverage";
-import { liveProviders } from "@/lib/maps/registry";
+import { findProvider, liveProviders } from "@/lib/maps/registry";
+import { roomForNewPlan, SEARCH_LIMIT } from "@/lib/maps/search-limit";
 import { currentUserId } from "@/lib/session/user";
 import { supabaseEnv } from "@/lib/supabase/env";
 import { groupStore, requestStores } from "@/lib/store";
@@ -77,6 +78,9 @@ async function startTrip(input: unknown): Promise<CreateTripState | { tripId: st
   if (parsed.data.days > MAX_TRIP_DAYS[tier]) {
     return { error: `${tier === "free" ? "The free plan" : "Your plan"} covers trips of up to ${MAX_TRIP_DAYS[tier]} days.`, fieldErrors: { days: ["Too long"] } };
   }
+  // Checked before the plan is reserved, so a refused trip costs nothing. Only Google has a limit: China is never held up.
+  const room = await Promise.all([...new Set(tripLegs(parsed.data).map((l) => l.country))].map((c) => roomForNewPlan(findProvider(c))));
+  if (room.includes(false)) return { error: `${SEARCH_LIMIT}, so it can't start a new plan. Please try again tomorrow. This didn't use a plan.` };
   try {
     await quota.reserve(userId, "generate_plan", tripId);
   } catch (e) {
