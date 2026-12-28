@@ -16,6 +16,18 @@ export const PAGE_SIZE = 24;
 export const PublicStop = PlanStop.omit({ kind: true, stayAction: true, origin: true, kept: true }).extend({ kind: z.enum(["visit", "meal"]) });
 export type PublicStop = z.infer<typeof PublicStop>;
 
+/** A flight, train or hired car the traveller took. Days count from the trip's first day; an overnight flight can start on day 0. */
+export const PublicTransport = z.object({
+  mode: z.enum(["train", "flight", "bus", "ferry", "car"]),
+  day: z.number().int().min(-30).max(60),
+  from: z.string().max(70).optional(),
+  to: z.string().max(70).optional(),
+  start: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  endDay: z.number().int().min(-30).max(60).optional(),
+  end: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+});
+export type PublicTransport = z.infer<typeof PublicTransport>;
+
 export const PublicPlan = z.object({
   legs: z.array(TripLeg).min(1).max(5),
   country: CountryCode,
@@ -37,8 +49,10 @@ export const PublicPlan = z.object({
     )
     .min(1)
     .max(21),
-  /** Areas Jom suggested. Hotels the traveller booked are never here. */
-  stays: z.array(StaySuggestion.omit({ booked: true })),
+  /** Areas Jom suggested, and (`hotel`) hotels the traveller stayed in when the owner chose to share them. */
+  stays: z.array(StaySuggestion.omit({ booked: true }).extend({ hotel: z.literal(true).optional() })),
+  /** Only when the owner chose to share it. */
+  transport: z.array(PublicTransport).max(20).optional(),
 });
 export type PublicPlan = z.infer<typeof PublicPlan>;
 
@@ -71,6 +85,8 @@ export const PublishInput = z.object({
   authorName: z.string().trim().min(1, "Choose a name to show.").max(40),
   intro: z.string().trim().max(INTRO_MAX).default(""),
   includeTips: z.boolean().default(true),
+  /** Hotels and transport. Off unless the owner ticks it. */
+  includeTravel: z.boolean().default(false),
 });
 export type PublishInput = z.infer<typeof PublishInput>;
 

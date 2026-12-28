@@ -27,8 +27,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Public plans:</strong> only if you choose to share a trip publicly. Anyone, including search engines, can then see its places, order and
-          times, the areas Jom suggested to stay in, and the title, name and introduction you wrote. Your dates, travellers, booked hotels and tickets,
-          allergies, notes, chat and expenses are left out. Your likes are only counted, not listed. Comments show your name on Jom to everyone.
+          times, the areas Jom suggested to stay in, and the title, name and introduction you wrote. Your dates, travellers, allergies, notes,
+          chat and expenses are left out. So are booked hotels and transport, unless you tick the box to include them: then hotel names, and the route and times
+          of day of your journeys, show without dates, prices, booking codes or home addresses. Your likes are only counted, not listed. Comments show your name on Jom to everyone.
         </li>
         <li>
           <strong>Your saved places:</strong> places you import, a short tip, and the link to the post if you give one. Screenshots you upload are read once to

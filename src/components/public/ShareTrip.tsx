@@ -17,21 +17,25 @@ export function ShareTrip({
   tripId,
   initial,
   tipsOn,
-  withTips,
-  withoutTips,
+  travelOn,
+  previews,
+  privateStays,
   published,
 }: {
   tripId: string;
   initial: Details;
   tipsOn: boolean;
-  /** Both made on the server by the same code that publishes, so the preview is exact. */
-  withTips: PublicPlan;
-  withoutTips: PublicPlan;
+  travelOn: boolean;
+  /** Made on the server by the same code that publishes, so the preview is exact. */
+  previews: { tips: boolean; travel: boolean; plan: PublicPlan }[];
+  /** Booked stays that stay private with the travel box ticked: they may be homes. */
+  privateStays: string[];
   published: Published | null;
 }) {
   const [details, setDetails] = useState(initial);
   const [includeTips, setIncludeTips] = useState(tipsOn);
-  const [saved, setSaved] = useState({ ...initial, includeTips: tipsOn });
+  const [includeTravel, setIncludeTravel] = useState(travelOn);
+  const [saved, setSaved] = useState({ ...initial, includeTips: tipsOn, includeTravel: travelOn });
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -40,12 +44,12 @@ export function ShareTrip({
     setDetails((d) => ({ ...d, ...patch }));
     setWarning(null);
   };
-  const changed = !published?.upToDate || includeTips !== saved.includeTips || (["title", "authorName", "intro"] as const).some((k) => details[k].trim() !== saved[k].trim());
+  const changed = !published?.upToDate || includeTips !== saved.includeTips || includeTravel !== saved.includeTravel || (["title", "authorName", "intro"] as const).some((k) => details[k].trim() !== saved[k].trim());
   const publish = (confirmed: boolean) =>
     start(async () => {
       setError(null);
       setWarning(null);
-      const input = { ...details, includeTips };
+      const input = { ...details, includeTips, includeTravel };
       const r = await publishTrip(tripId, input, confirmed);
       if (r.ok) setSaved(input);
       else if ("warn" in r) setWarning(r.error);
@@ -57,6 +61,9 @@ export function ShareTrip({
       setAsking(false);
       setError(r.ok ? null : r.error);
     });
+  const preview = previews.find((p) => p.tips === includeTips && p.travel === includeTravel)!.plan;
+  const withTravel = previews.find((p) => p.travel)!.plan;
+  const hasTravel = Boolean(withTravel.transport) || withTravel.stays.some((s) => s.hotel);
   const field = "mt-1 w-full rounded-[14px] bg-mist px-3 py-2.5 text-sm ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-forest";
 
   return (
@@ -86,10 +93,30 @@ export function ShareTrip({
               />
             </label>
             <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" checked={includeTips} onChange={(e) => setIncludeTips(e.target.checked)} className="mt-0.5 size-5 accent-forest" />
+              <input type="checkbox" checked={includeTips} onChange={(e) => setIncludeTips(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-forest" />
               <span>
                 <b>Include the tips on each stop</b>
                 <span className="block text-xs text-mute">Tips that seem to mention bookings, health, family or dates are left out.</span>
+              </span>
+            </label>
+            <label className={`flex items-start gap-3 text-sm ${hasTravel ? "" : "text-mute"}`}>
+              <input
+                type="checkbox"
+                checked={includeTravel}
+                disabled={!hasTravel && !includeTravel}
+                onChange={(e) => setIncludeTravel(e.target.checked)}
+                className="mt-0.5 size-5 shrink-0 accent-forest"
+              />
+              <span>
+                <b>Include my hotels and transport</b>
+                <span className="block text-xs text-mute">
+                  {hasTravel
+                    ? "Hotel names, and the route and time of day of flights, trains, buses, ferries and hired cars. No dates, prices, booking codes or home addresses. If you haven't travelled yet, sharing after the trip is safer."
+                    : "This trip has no hotel, ticket or hired car that can be shared."}
+                </span>
+                {privateStays.length > 0 && (includeTravel || !hasTravel) && (
+                  <span className="mt-1 block text-xs font-semibold text-coral-text">Kept private, because it may be a home: {privateStays.join(", ")}</span>
+                )}
               </span>
             </label>
           </div>
@@ -99,13 +126,13 @@ export function ShareTrip({
             <li className="flex gap-3">
               <Globe className="mt-0.5 size-5 shrink-0 text-lime-text" />
               <span>
-                <b>Anyone can see</b> the places, their order and times, how to get between them, and areas Jom suggested to stay in. Search engines may show it too.
+                <b>Anyone can see</b> the places, their order and times, how to get between them, and {includeTravel ? "where you stayed and how you travelled" : "areas Jom suggested to stay in"}. Search engines may show it too.
               </span>
             </li>
             <li className="flex gap-3">
               <EyeOff className="mt-0.5 size-5 shrink-0 text-coral-text" />
               <span>
-                <b>Always left out:</b> your dates, who&apos;s going, hotels and tickets you booked, allergies and diet, day notes, chat, budget and guide.
+                <b>Always left out:</b> your dates, who&apos;s going, {includeTravel ? "prices, booking codes and home addresses" : "hotels and tickets you booked"}, allergies and diet, day notes, chat, budget and guide.
               </span>
             </li>
           </ul>
@@ -158,7 +185,7 @@ export function ShareTrip({
         <h2 className="mt-1 text-xl font-extrabold">{details.title || "Untitled plan"}</h2>
         <p className="text-sm text-mute">by {details.authorName || "…"}</p>
         {details.intro && <p className="mt-2 max-w-prose whitespace-pre-line text-sm">{details.intro}</p>}
-        <PublicPlanView plan={includeTips ? withTips : withoutTips} />
+        <PublicPlanView plan={preview} />
       </section>
     </div>
   );

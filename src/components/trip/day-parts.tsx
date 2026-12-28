@@ -1,6 +1,6 @@
 "use client";
 
-import { BedDouble, Bus, Car, CarTaxiFront, ExternalLink, Footprints, House, LogIn, LogOut, Pin, Star, Utensils } from "lucide-react";
+import { BedDouble, Bus, Car, CarTaxiFront, ExternalLink, Footprints, House, LogIn, LogOut, Pin, Plane, Ship, Star, TrainFront, Utensils } from "lucide-react";
 import type { PlanStop } from "@/lib/domain/schemas";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { providerIdForCountry } from "@/lib/maps/registry-rules";
@@ -105,6 +105,33 @@ export function HotelTimeRow({ kind, time }: { kind: "leave" | "back"; time: Hot
           {kind === "leave" ? "from" : "at"} {time.hotel}
         </span>
       </p>
+    </div>
+  );
+}
+
+const RIDE = {
+  train: { Icon: TrainFront, name: "Train" },
+  flight: { Icon: Plane, name: "Flight" },
+  bus: { Icon: Bus, name: "Bus" },
+  ferry: { Icon: Ship, name: "Ferry" },
+  car: { Icon: Car, name: "Hired car" },
+} as const;
+
+/** A train, flight, bus, ferry or hired car in the day's timeline. */
+export function RideCard({ mode, route, detail }: { mode: keyof typeof RIDE; route: string; detail: string }) {
+  const { Icon, name } = RIDE[mode];
+  return (
+    <div className="my-2 flex items-center gap-3 rounded-2xl bg-forest p-3 text-white">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lime text-forest">
+        <Icon className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <b className="block break-words leading-tight">
+          {name}
+          {route && `: ${route}`}
+        </b>
+        <span className="text-xs text-white/75">{detail}</span>
+      </span>
     </div>
   );
 }

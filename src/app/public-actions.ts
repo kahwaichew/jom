@@ -50,13 +50,13 @@ export async function publishTrip(tripId: string, input: unknown, confirmed = fa
     const store = await publicPlanStore();
     const current = await store.byTrip(tripId);
     if (current?.hidden) throw new PublicPlanError("taken_down");
-    const { title, intro, authorName, includeTips } = parsed.data;
+    const { title, intro, authorName, includeTips, includeTravel } = parsed.data;
     // If the group can't be read, stop: its names could end up in public.
     const people = (await (await groupStore()).members(tripId)).filter((m) => m.userId !== userId).map((m) => m.name);
     if (!confirmed && looksPersonal(trip, people, `${title} . ${intro}`)) {
       return { ok: false, warn: true, error: "Your title or introduction may mention something personal, such as a booking, a date or a person. Everyone can read it." };
     }
-    const plan = toPublicPlan(trip, { includeTips, people });
+    const plan = toPublicPlan(trip, { includeTips, includeTravel, people });
     if (!plan) return { ok: false, error: "This plan has no places to share yet." };
     const slug = await store.publish({ tripId, ownerId: userId, title, authorName, intro, plan }, randomBytes(9).toString("base64url"));
     revalidatePath(`/trips/${tripId}/share`);
