@@ -25,9 +25,9 @@ const soba = byName("Ueno Yabu Soba");
 
 type DraftStop = TripPlannerOutput["days"][number]["stops"][number];
 const stop = (placeId: string, name: string, start: string, end: string, extra: Partial<DraftStop> = {}): DraftStop => ({
-  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "walk", note: "", dishes: [], ...extra,
+  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "walk", note: "", dishes: [], inside: [], ...extra,
 });
-const day = (n: number, stops: DraftStop[]): TripPlannerOutput["days"][number] => ({ day: n, theme: "", city: "Tokyo", notes: [], stops, returnMin: 0, returnMode: "walk" });
+const day = (n: number, stops: DraftStop[]): TripPlannerOutput["days"][number] => ({ day: n, theme: "", city: "Tokyo", notes: [], noDinner: "Free evening.", stops, returnMin: 0, returnMode: "walk" });
 const planOf = (days: TripPlannerOutput["days"]): TripPlannerOutput => ({
   title: "Tokyo, 2 days",
   days,
@@ -137,6 +137,34 @@ describe("plan checker", () => {
     const issues = checkPlan(plan, ctx({ tickets }));
     // Lunch ends at 13:30, after the 12:30 cut-off.
     expect(issues.filter((i) => i.code === "ticket_clash").map((i) => i.message)).toEqual([expect.stringMatching(/Ueno Yabu Soba.*train from Tokyo to Kyoto/)]);
+  });
+
+  it("reports a day without dinner unless Claude says why, and counts dinner inside a visit", () => {
+    const noDinner = (d: Partial<TripPlannerOutput["days"][number]>) => {
+      const plan = goodPlan();
+      Object.assign(plan.days[1], { noDinner: "" }, d);
+      return checkPlan(plan, ctx()).filter((i) => i.code === "no_dinner").map((i) => [i.severity, i.day]);
+    };
+    // Lunch at 12:30 is not dinner.
+    expect(noDinner({})).toEqual([["fix", 2]]);
+    expect(noDinner({ noDinner: "Your flight leaves at 17:00." })).toEqual([]);
+    expect(noDinner({ stops: [stop(soba.providerPlaceId, "Ueno Yabu Soba", "18:30", "19:30", { kind: "meal", category: "food" })] })).toEqual([]);
+    const park = (at: string) => [stop(ueno.providerPlaceId, "Ueno Park", "10:00", "19:30", { inside: [{ start: at, name: "Lakeside grill", kind: "eat", note: "" }] })];
+    expect(noDinner({ stops: park("18:00") })).toEqual([]);
+    expect(noDinner({ stops: park("12:00") })).toEqual([["fix", 2]]);
+    // A step after the visit has ended does not count.
+    expect(noDinner({ stops: park("20:30") })).toEqual([["fix", 2]]);
+  });
+
+  it("reports a visit of 3 hours or more with no steps inside", () => {
+    const long = (end: string, inside: DraftStop["inside"] = []) => {
+      const plan = goodPlan();
+      plan.days[0].stops = [stop(ueno.providerPlaceId, "Ueno Park", "09:00", end, { inside })];
+      return checkPlan(plan, ctx()).filter((i) => i.code === "no_steps").map((i) => i.message);
+    };
+    expect(long("11:30")).toEqual([]);
+    expect(long("17:30")).toEqual(["Ueno Park (day 1) takes 8.5 hours, and inside has no steps between 09:00 and 17:30."]);
+    expect(long("17:30", [{ start: "09:00", name: "Shinobazu Pond", kind: "see", note: "" }])).toEqual([]);
   });
 
   it("mentions pricey meals on a low budget as a hint", () => {
@@ -249,6 +277,44 @@ describe("planning agent", () => {
     expect(plan.days[1].stops.at(-1)?.place.name).toBe(imahan.name);
   });
 
+  it("asks the map about a restaurant Claude named, so Claude can replace one that isn't there", async () => {
+    const dinner = (name: string) => day(1, [...fixedDays[0].stops, stop("", name, "18:30", "19:30", { kind: "meal", category: "food", travelMode: "transit", travelMin: 20 })]);
+    const { client, requests } = scriptedClaude([
+      () => [call("submit_plan", planOf([dinner("Made-up Diner"), fixedDays[1]]))],
+      () => [call("revise_days", { days: [dinner("Real Ramen")] })],
+    ]);
+    const lookups: string[] = [];
+    const provider = Object.assign(new FixtureProvider(), {
+      async findPlace(name: string) {
+        lookups.push(name);
+        return name === "Real Ramen" ? { place: { ...soba, providerPlaceId: "ramen", name } } : null;
+      },
+    });
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client);
+    const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, { ...deps(planner), provider });
+    expect(JSON.parse(resultsIn(requests[1])[0]).mustResolve).toEqual([expect.stringMatching(/no place found by the name of Made-up Diner \(day 1\)/)]);
+    expect(plan.days[0].stops.at(-1)?.place.name).toBe("Real Ramen");
+    expect(plan.days[0].notes).toEqual([]);
+    // Each name is looked up once, not again when the plan is saved.
+    expect(lookups).toEqual(["Made-up Diner", "Real Ramen"]);
+  });
+
+  it("looks for more places to eat on a long trip, where one list would run out", async () => {
+    const queries: (string | undefined)[] = [];
+    class Counting extends FixtureProvider {
+      override async searchPlaces(q: Parameters<FixtureProvider["searchPlaces"]>[0]) {
+        if (q.category === "food") queries.push(q.query);
+        return super.searchPlaces(q);
+      }
+    }
+    for (const days of [2, 8]) {
+      const all = Array.from({ length: days }, (_, i) => day(i + 1, [stop(pool[i % 4].place.providerPlaceId, "x", "13:00", "14:00")]));
+      const { client } = scriptedClaude([() => [call("submit_plan", { ...planOf(all) })], () => [call("revise_days", { days: all })], () => [call("revise_days", { days: all })], () => [call("revise_days", { days: all })]]);
+      await generatePlan({ prefs: prefs({ days }), spotPool: pool }, { ...deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client)), provider: new Counting() });
+    }
+    expect(queries).toEqual([undefined, undefined, "dinner restaurants"]);
+  });
+
   it("finds new places with search_places and can use them by id", async () => {
     const { client, requests } = scriptedClaude([
       () => [call("search_places", { city: "Tokyo", query: "soba" })],
@@ -355,10 +421,10 @@ describe("planning agent", () => {
     }
   });
 
-  it("starts no new fix once its time is used up, and doesn't call Claude without time left", async () => {
-    const one = scriptedClaude([() => [call("submit_plan", mondayMuseum)]]);
+  it("tries one fix even when the draft used up its time, then stops; and doesn't call Claude without time left", async () => {
+    const one = scriptedClaude([() => [call("submit_plan", mondayMuseum)], () => [call("revise_days", { days: mondayMuseum.days })]]);
     await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", { ...DEFAULT_LIMITS, maxMs: 0 }, one.client)));
-    expect(one.requests).toHaveLength(1);
+    expect(one.requests).toHaveLength(2);
 
     // The time left is rarely a whole number of ms; the real timer must accept it.
     const some = scriptedClaude([() => [call("submit_plan", planOf(fixedDays))]]);

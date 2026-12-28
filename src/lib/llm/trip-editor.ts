@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import type { BookedStay, Ticket, TripPreferences } from "@/lib/domain/schemas";
+import type { BookedStay, InsideStep, Ticket, TripPreferences } from "@/lib/domain/schemas";
 import { costUsd } from "./pricing";
 import { jsonFormat, readJson } from "./structured";
 import { PLANNING_SKILL, type PlannerPlace, TripPlannerOutput } from "./trip-planner";
@@ -19,6 +19,7 @@ export type EditorStop = {
   travelMode?: string;
   note?: string;
   dishes?: string[];
+  inside?: InsideStep[];
   /** Pinned by the traveller: must stay, at the same time. */
   kept?: boolean;
   saved?: boolean;
@@ -43,7 +44,8 @@ export type TripEditorInput = {
   places: PlannerPlace[];
 };
 
-const PlannedDay = TripPlannerOutput.shape.days.element;
+// An edit rewrites the day's notes, so a reason for no dinner goes straight there.
+const PlannedDay = TripPlannerOutput.shape.days.element.omit({ noDinner: true });
 
 export const TripEditorOutput = z.object({
   days: z.array(PlannedDay).describe("Every editable day, rewritten in full (unchanged stops included), in order. No other days."),
@@ -79,6 +81,8 @@ Editing rules:
 - To add a place, use a place from the current plan (when moving between days) or from places, with its id. You may also name a real, well-known place you are confident exists, with an empty placeId; Jom looks it up on Google Maps and drops it if it is not found.
 - Use each place at most once in the whole trip: a place already used on a day you cannot edit cannot be added.
 - After the change, each day must still be a sensible route with real travel times, open at those times, with meals at meal times and the traveller's pace, as in planning.
+- Keep the inside steps of a visit you do not change. When its times change, fit its steps to the new times. If the traveller asks for more detail about a place, write or improve its inside steps.
+- If a changed day ends up without dinner, say why in its notes.
 - List every change with a short reason the traveller will understand (for example "closer to your other stops", "the cable car queue is shorter in the morning"). If the plan already does what was asked, return the days unchanged, no changes, and say why in the summary.`;
 
 export class AnthropicTripEditor implements TripEditor {
@@ -139,7 +143,7 @@ export class DemoTripEditor implements TripEditor {
     const changes: TripEditorOutput["changes"] = [];
     const toDraft = (s: EditorStop, start = s.start, end = s.end): DraftStop => ({
       placeId: s.placeId, name: s.name, category: s.category as DraftStop["category"], kind: s.kind, stayAction: s.stayAction ?? "none", start, end,
-      travelMin: s.travelMin ?? 0, travelMode: (s.travelMode ?? "walk") as DraftStop["travelMode"], note: s.note ?? "", dishes: s.dishes ?? [],
+      travelMin: s.travelMin ?? 0, travelMode: (s.travelMode ?? "walk") as DraftStop["travelMode"], note: s.note ?? "", dishes: s.dishes ?? [], inside: s.inside ?? [],
     });
     const days = input.plan
       .filter((d) => input.editableDays.includes(d.day))
@@ -149,7 +153,7 @@ export class DemoTripEditor implements TripEditor {
           stops = d.stops.map((s) => toDraft(s));
           const stay = (stayAction: "check_in" | "check_out", start: string, end: string): DraftStop => ({
             placeId: "", name: hotel.name, category: "sight", kind: "stay", stayAction, start, end, travelMin: 15, travelMode: "taxi",
-            note: stayAction === "check_in" ? "Check in and drop your bags." : "Check out and leave your bags at the front desk if needed.", dishes: [],
+            note: stayAction === "check_in" ? "Check in and drop your bags." : "Check out and leave your bags at the front desk if needed.", dishes: [], inside: [],
           });
           if (d.date === hotel.checkIn) {
             stops.push(stay("check_in", "15:00", "15:30"));
@@ -166,7 +170,7 @@ export class DemoTripEditor implements TripEditor {
             const last = stops.filter((s) => s.kind !== "stay").at(-1)?.end ?? "17:00";
             stops.push({
               placeId: adding.id, name: adding.name, category: adding.category as DraftStop["category"], kind: "visit", stayAction: "none",
-              start: addMin(last, 20), end: addMin(last, 80), travelMin: 20, travelMode: "transit", note: "You picked this one.", dishes: [],
+              start: addMin(last, 20), end: addMin(last, 80), travelMin: 20, travelMode: "transit", note: "You picked this one.", dishes: [], inside: [],
             });
             changes.push({ day: d.day, change: "added", name: adding.name, reason: "Added at the end of the day, after your last stop." });
           }

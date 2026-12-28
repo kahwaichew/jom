@@ -39,6 +39,7 @@ export interface GuidePlace {
   about: string;
   story: string;
   dishes: string[];
+  inside: { time: string; name: string; note: string; eat: boolean }[];
   tip: GuideTip | null;
   photos: LoadedPhoto[];
   mapUrl: string;
@@ -102,6 +103,7 @@ export function buildGuide(trip: Trip, lang: GuideLang, text: GuideText | null, 
           about: t?.about || s.note,
           story: t?.story ?? "",
           dishes,
+          inside: (s.inside ?? []).map((x, i) => ({ time: x.start, name: t?.inside[i]?.name || x.name, note: t?.inside[i] ? t.inside[i].note : x.note, eat: x.kind === "eat" })),
           tip: t?.tip ?? null,
           // A dish photo is captioned in the guide's language.
           photos: mine.map((ph) => (ph.caption ? { ...ph, caption: dishes[s.dishes?.indexOf(ph.caption) ?? -1] ?? ph.caption } : ph)),

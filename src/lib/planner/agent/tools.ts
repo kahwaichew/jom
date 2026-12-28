@@ -85,7 +85,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
   {
     name: "submit_plan",
     description:
-      "Submit the whole trip plan. Jom checks it against hard facts (Google Maps opening hours, overlapping times, travel faster than physically possible, booked tickets, every night covered, valid ids) and replies with facts to resolve plus hints. When no facts are left to resolve, the plan is accepted and you are done. Hints never block.",
+      "Submit the whole trip plan. Jom checks it against hard facts (Google Maps opening hours, overlapping times, travel faster than physically possible, booked tickets, every night covered, valid ids, named places found on the map, dinner every day or a reason, steps inside long visits) and replies with facts to resolve plus hints. When no facts are left to resolve, the plan is accepted and you are done. Hints never block.",
     input_schema: schema(TripPlannerOutput),
     eager_input_streaming: true,
   },
@@ -238,7 +238,7 @@ export function checkReply(issues: Issue[]): ToolOutput {
       accepted: false,
       mustResolve,
       hints,
-      about: "mustResolve lists facts the plan contradicts (Google Maps hours, clock times, distances, booked tickets, nights). How to resolve each is your decision. Hints are Jom's rules of thumb and may be wrong: change the plan for a hint only if you agree. Send the changed days with revise_days.",
+      about: "mustResolve lists facts the plan contradicts (Google Maps hours, clock times, distances, booked tickets, nights) or parts it is missing. How to resolve each is your decision. Hints are Jom's rules of thumb and may be wrong: change the plan for a hint only if you agree. Send the changed days with revise_days.",
     }),
   };
 }

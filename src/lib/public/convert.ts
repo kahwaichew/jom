@@ -87,6 +87,7 @@ export function toPublicPlan(trip: Trip, { includeTips, people = [] }: { include
           place: { ...place, tags: [], ...(s.hoursChecked === false ? {} : { opens, closes }) },
           note: includeTips ? safe(s.note) : "",
           dishes: s.dishes,
+          inside: s.inside?.filter((x) => !personal(x.name)).map((x) => ({ ...x, note: includeTips ? safe(x.note) : "" })),
           hoursChecked: s.hoursChecked,
           ...(fromHotel ? {} : { travelMin: s.travelMin, travelMode: s.travelMode }),
         },

@@ -22,6 +22,7 @@ export interface Labels {
   range: (from: string, to: string) => string;
   lunch: string;
   dinner: string;
+  eat: string;
   checkIn: string;
   checkOut: string;
   freeDay: string;
@@ -70,6 +71,7 @@ export const LABELS: Record<GuideLang, Labels> = {
     },
     lunch: "Lunch",
     dinner: "Dinner",
+    eat: "Eat",
     checkIn: "Check in",
     checkOut: "Check out",
     freeDay: "A free day",
@@ -114,6 +116,7 @@ export const LABELS: Record<GuideLang, Labels> = {
     },
     lunch: "午餐",
     dinner: "晚餐",
+    eat: "用餐",
     checkIn: "入住",
     checkOut: "退房",
     freeDay: "自由活动",

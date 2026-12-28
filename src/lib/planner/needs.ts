@@ -3,7 +3,7 @@ import type { Focus, Pace, PlaceCategory, TripPreferences } from "@/lib/domain/s
 /** Visit stops per day, before meals. Meals are added by the scheduler. */
 const VISITS_PER_DAY: Record<Pace, number> = { relaxed: 2, normal: 3, packed: 5 };
 const MEALS_PER_DAY: Record<Pace, ("lunch" | "dinner")[]> = {
-  relaxed: ["lunch"],
+  relaxed: ["lunch", "dinner"],
   normal: ["lunch", "dinner"],
   packed: ["lunch", "dinner"],
 };

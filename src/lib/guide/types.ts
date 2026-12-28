@@ -25,6 +25,8 @@ export const GuidePlaceText = z.object({
   tip: GuideTip.nullable().default(null),
   /** The stop's dishes in the guide's language, same order. */
   dishes: z.array(z.string()).default([]),
+  /** The steps inside a long visit in the guide's language, same order. */
+  inside: z.array(z.object({ name: z.string(), note: z.string() })).default([]),
 });
 export type GuidePlaceText = z.infer<typeof GuidePlaceText>;
 

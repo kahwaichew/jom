@@ -29,7 +29,7 @@ const plan = Plan.parse({
 
 type DraftStop = TripEditorOutput["days"][number]["stops"][number];
 const draft = (placeId: string, name: string, start: string, end: string): DraftStop => ({
-  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "transit", note: `Note ${name}`, dishes: [],
+  placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "transit", note: `Note ${name}`, dishes: [], inside: [],
 });
 const fakeEditor = (make: (input: TripEditorInput) => TripEditorOutput, seen: TripEditorInput[] = []): TripEditor => ({
   name: "fake",
@@ -107,6 +107,21 @@ describe("editWithClaude", () => {
     }));
     const result = await editWithClaude(prefs, plan, { kind: "remove", stopId: "d1-s0" }, [1], deps(editor));
     expect(result.proposal.days[0].stops.map((s) => s.place.name)).toEqual([b.name]);
+  });
+
+  it("adds the steps inside a long visit when asked, and keeps them only while the visit keeps its times", async () => {
+    const steps = [{ start: "09:00", name: "Main hall", kind: "see" as const, note: "Quiet early." }, { start: "12:30", name: "Too late", kind: "eat" as const, note: "" }];
+    const run = (from: Plan, end: string, inside: typeof steps) =>
+      editWithClaude(prefs, from, { kind: "ask", text: "What do we do there?", day: 2 }, [2], deps(fakeEditor(() => ({
+        days: [{ day: 2, theme: "New Tokyo", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], stops: [{ ...draft(c.providerPlaceId, c.name, "09:00", end), inside }] }],
+        changes: [], summary: "Done.",
+      }))));
+    const detailed = (await run(plan, "11:00", steps)).proposal;
+    // The step after the visit ends is left out.
+    expect(detailed.days[1].stops[0].inside).toEqual([steps[0]]);
+    expect((await run(detailed, "12:00", [])).proposal.days[1].stops[0].inside).toBeUndefined();
+    // Nothing else changed, so the old steps stay and the edit is refunded.
+    await expect(run(detailed, "11:00", [])).rejects.toThrow("Done.");
   });
 
   it("fails when nothing changed, so the edit is refunded", async () => {

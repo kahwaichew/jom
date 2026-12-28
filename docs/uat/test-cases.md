@@ -29,6 +29,8 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 | UAT-15 | Plan a multi-city trip with a train ticket between the cities and a booked hotel. | Nothing is planned during the train or in the 30 min before it; the hotel appears as check-in and check-out stops on the right days; each city's days stay in that city. | must |
 | UAT-16 | Plan a trip that includes 2 places you saved first. | Both saved places are in the plan, marked as saved. | must |
 | UAT-17 | Read the plan and decide if you'd follow it. | The tester rates "I would follow this plan" 4 or 5 out of 5. Record why if lower. | must |
+| UAT-27 | Plan 7 days or more in one city and look for dinner on every day. | Every day has a dinner, or its notes say why not (for example an evening flight). Nothing Jom left out goes unmentioned on its day. | must |
+| UAT-28 | Plan a trip with a theme park or another full-day place, then open that day. | The stop lists timed steps inside it: what to start with, highlights and where to eat. The same steps are in the PDF guide. | must |
 | UAT-18 | (Coordinator, during the round) Check the Inngest run and `agent-done` log for each plan. | At least 90% of plans stop as `accepted`; no plan costs more than US$0.30; no plan fails without a refund. | must |
 | UAT-19 | (Coordinator) With `JOM_TRIP_AGENT=0` on a preview, plan the same trip as UAT-10. | Both plans arrive; note which one the tester prefers and why. Record the cost of each. This compares the agent with the one-call planner. | should |
 | UAT-24 | Start a plan, close Jom straight away, and come back in 5 minutes. | The loader said closing is fine; the plan is ready in Your trips. | must |

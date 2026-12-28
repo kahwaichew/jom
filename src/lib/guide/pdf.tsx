@@ -234,6 +234,15 @@ function PlaceBlock({ place, color, guide }: { place: GuidePlace; color: string;
           {place.dishes.join(guide.lang === "zh-Hans" ? "、" : ", ")}
         </Text>
       )}
+      {place.inside.map((x, i) => (
+        <View key={i} wrap={false} style={{ flexDirection: "row", marginTop: i === 0 ? 8 : 4 }}>
+          <Text style={{ width: 40, color, fontWeight: 800 }}>{x.time}</Text>
+          <Text style={{ flex: 1 }}>
+            <Text style={s.bold}>{x.eat ? L.labelled(L.eat, x.name) : x.name}</Text>
+            {x.note ? `  ${x.note}` : ""}
+          </Text>
+        </View>
+      ))}
       <Photos photos={place.photos} />
       {place.tip && <Box kind={place.tip.kind} title={place.tip.kind === "tip" ? L.tip : L.watchOut} lines={[place.tip.text]} />}
     </View>
