@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { ChevronLeft } from "lucide-react";
 import { ShareTrip } from "@/components/public/ShareTrip";
 import { CardSkeleton } from "@/components/ui/Skeleton";
-import { toPublicPlan } from "@/lib/public/convert";
+import { privateStays } from "@/lib/public/bookings";
+import { namesPerson, toPublicPlan } from "@/lib/public/convert";
 import { PUBLIC_NOT_SET_UP } from "@/lib/public/types";
 import { groupStore, publicPlanStore } from "@/lib/store";
 import { loadTrip } from "@/lib/trips/load";
@@ -28,17 +29,23 @@ async function Share({ params }: Pick<PageProps<"/trips/[id]/share">, "params">)
   const groups = await groupStore();
   const [ready, current, members] = await Promise.all([store.ready(), store.byTrip(id), groups.members(id)]);
   const people = members.filter((m) => m.userId !== viewerId).map((m) => m.name);
-  const withTips = toPublicPlan(trip, { includeTips: true, people });
-  const withoutTips = toPublicPlan(trip, { includeTips: false, people });
+  const previews = [true, false].flatMap((tips) =>
+    [true, false].flatMap((travel) => {
+      const plan = toPublicPlan(trip, { includeTips: tips, includeTravel: travel, people });
+      return plan ? [{ tips, travel, plan }] : [];
+    }),
+  );
 
   let body;
   if (!ready) body = <Notice text={PUBLIC_NOT_SET_UP} />;
-  else if (trip.status !== "ready" || !withTips || !withoutTips) body = <Notice text="You can share this trip once its plan has places in it." />;
+  else if (trip.status !== "ready" || previews.length < 4) body = <Notice text="You can share this trip once its plan has places in it." />;
   else if (current?.hidden) body = <Notice text="Jom took this plan down after a report. Only you can see your trip. If you think that's a mistake, send feedback on Me." />;
   else {
     const same = (a: unknown) => JSON.stringify(a) === JSON.stringify(current?.plan);
+    const looksLike = (tips: boolean, travel: boolean) => same(previews.find((p) => p.tips === tips && p.travel === travel)!.plan);
+    const travelOn = Boolean(current?.plan.transport || current?.plan.stays.some((s) => s.hotel));
     // A plan with no tips to share looks the same either way: leave the box ticked.
-    const tipsOn = !current || same(withTips) || !same(withoutTips);
+    const tipsOn = !current || looksLike(true, travelOn) || !looksLike(false, travelOn);
     body = (
       <ShareTrip
         // Start again from the saved details after publishing or taking down.
@@ -50,9 +57,10 @@ async function Share({ params }: Pick<PageProps<"/trips/[id]/share">, "params">)
           intro: current?.intro ?? "",
         }}
         tipsOn={tipsOn}
-        withTips={withTips}
-        withoutTips={withoutTips}
-        published={current ? { slug: current.slug, upToDate: same(withTips) || same(withoutTips) } : null}
+        travelOn={travelOn}
+        previews={previews}
+        privateStays={privateStays(trip.plan!.stays.filter((s) => s.booked).map((s) => ({ name: s.areaName })), namesPerson(people))}
+        published={current ? { slug: current.slug, upToDate: looksLike(true, travelOn) || looksLike(false, travelOn) } : null}
       />
     );
   }

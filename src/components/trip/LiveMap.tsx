@@ -24,12 +24,15 @@ export default function LiveMap({
   plan,
   selectedDay,
   cooperative = false,
+  shared = false,
   onFail,
 }: {
   plan: Plan;
   selectedDay: number | "all";
   /** Page-scroll friendly: ctrl/two-finger to move the map (for maps beside a scrolling list). */
   cooperative?: boolean;
+  /** On a public plan: the booked hotels are the author's, not the reader's. */
+  shared?: boolean;
   onFail: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -40,6 +43,7 @@ export default function LiveMap({
   // Rebuilt only when what it draws changes, not for a new tip or a kept stop.
   const drawn = JSON.stringify(planGeo(plan));
   const geo = useMemo(() => JSON.parse(drawn) as PlanGeo, [drawn]);
+  const sharedRef = useRef(shared);
   const failRef = useRef(onFail);
   useEffect(() => {
     failRef.current = onFail;
@@ -89,7 +93,7 @@ export default function LiveMap({
       // Start with the credit folded to its (i) button; it opens on tap.
       m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       addRoutes(m, geo);
-      pins.current = addPins(m, geo);
+      pins.current = addPins(m, geo, sharedRef.current);
       setReady(m);
     });
     return () => {
@@ -145,7 +149,7 @@ function addRoutes(m: maplibregl.Map, geo: PlanGeo) {
   }
 }
 
-function addPins(m: maplibregl.Map, geo: PlanGeo) {
+function addPins(m: maplibregl.Map, geo: PlanGeo, shared: boolean) {
   const out: Pin[] = [];
   for (const s of geo.stops) {
     const el = document.createElement("button");
@@ -165,11 +169,11 @@ function addPins(m: maplibregl.Map, geo: PlanGeo) {
     el.type = "button";
     el.className = "jom-pin jom-pin-stay";
     el.innerHTML = BED_SVG;
-    el.setAttribute("aria-label", `${s.booked ? "Your stay" : "Stay near"} ${s.name}`);
+    el.setAttribute("aria-label", `${s.booked ? (shared ? "Stayed at" : "Your stay") : "Stay near"} ${s.name}`);
     const nights = s.days.length > 1 ? `Days ${s.days[0]} to ${s.days[s.days.length - 1]}` : `Day ${s.days[0]}`;
     new maplibregl.Marker({ element: el })
       .setLngLat(s.at)
-      .setPopup(popup(`${s.booked ? "Your stay" : "Suggested stay"} · ${nights}`, s.name))
+      .setPopup(popup(`${s.booked ? (shared ? "Stayed here" : "Your stay") : "Suggested stay"} · ${nights}`, s.name))
       .addTo(m);
     out.push({ day: s.days, el });
   }

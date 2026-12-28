@@ -1,6 +1,7 @@
 import { type Plan, type PlanStop, type Trip, TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import { fold } from "@/lib/plan-notes";
 import { addDays } from "@/lib/planner/time";
+import { publicHotel, publicTransport } from "./bookings";
 import { PublicPlan } from "./types";
 
 /**
@@ -54,6 +55,12 @@ function personalCheck(trip: Trip, people: string[]) {
   };
 }
 
+/** Whether text names someone in the group. */
+export const namesPerson = (people: string[]) => {
+  const names = people.map(fold).filter((n) => n.length >= 2);
+  return (text: string) => names.some((n) => mentions(` ${fold(text)} `, n));
+};
+
 /** Whether a title or introduction seems to give something private away, to warn the owner before publishing. */
 export const looksPersonal = (trip: Trip, people: string[], text: string) => personalCheck(trip, people)(text);
 
@@ -61,20 +68,32 @@ export const looksPersonal = (trip: Trip, people: string[], text: string) => per
  * The public copy of a trip's plan. Left out: dates, who is travelling, booked
  * hotels (and journeys to and from them), tickets, other bookings, allergies,
  * day and trip notes, what was a saved place, and tips that seem personal.
+ * With `includeTravel` it also has hotels by name, the way to and from them, and
+ * the route and times of day of flights, trains and hired cars (ADR 0032).
  */
-export function toPublicPlan(trip: Trip, { includeTips, people = [] }: { includeTips: boolean; people?: string[] }): PublicPlan | null {
+export function toPublicPlan(trip: Trip, { includeTips, includeTravel = false, people = [] }: { includeTips: boolean; includeTravel?: boolean; people?: string[] }): PublicPlan | null {
   const { plan, preferences: p } = trip;
   if (!plan) return null;
   const personal = personalCheck(trip, people);
   const safe = (text: string) => (personal(text) ? "" : text);
   const bookedNight = (day: number) => plan.stays.some((s) => s.booked && s.days.includes(day));
   const suggestedNight = (day: number) => plan.stays.some((s) => !s.booked && s.days.includes(day));
+  const someone = namesPerson(people);
+  const hotels = includeTravel
+    ? plan.stays.filter((s) => s.booked).flatMap((s) => {
+        const name = publicHotel(s.areaName, someone);
+        return name ? [{ areaName: name, center: s.center, avgTravelMin: s.avgTravelMin, days: s.days, blurb: "", hotel: true as const }] : [];
+      })
+    : [];
+  // A hotel shared for some of its night's stays only counts if no private stay shares that night.
+  const sharedNight = (day: number) => hotels.some((h) => h.days.includes(day)) && plan.stays.filter((s) => s.booked && s.days.includes(day)).every((s) => publicHotel(s.areaName, someone));
+  const transport = includeTravel ? publicTransport(p, someone) : [];
 
   const days = plan.days.map((d) => {
     const stops = d.stops.flatMap((s, i) => {
       if (s.kind === "stay") return [];
       // Minutes from a booked hotel would help place it on a map.
-      const fromHotel = i === 0 ? bookedNight(d.day - 1) || !suggestedNight(d.day - 1) : d.stops[i - 1].kind === "stay";
+      const fromHotel = i === 0 ? !sharedNight(d.day - 1) && (bookedNight(d.day - 1) || !suggestedNight(d.day - 1)) : d.stops[i - 1].kind === "stay";
       const { opens, closes, ...place } = s.place;
       return [
         {
@@ -99,7 +118,7 @@ export function toPublicPlan(trip: Trip, { includeTips, people = [] }: { include
       theme: safe(d.theme),
       city: d.city,
       stops: stops.map((s, order) => ({ ...s, id: `${d.day}-${order}`, order })),
-      ...(suggestedNight(d.day) && !bookedNight(d.day) && !lastIsStay ? { returnMin: d.returnMin, returnMode: d.returnMode } : {}),
+      ...((sharedNight(d.day) || (suggestedNight(d.day) && !bookedNight(d.day))) && !lastIsStay ? { returnMin: d.returnMin, returnMode: d.returnMode } : {}),
     };
   });
 
@@ -111,7 +130,11 @@ export function toPublicPlan(trip: Trip, { includeTips, people = [] }: { include
     budget: p.budget,
     startWeekday: weekday(p.startDate),
     days,
-    stays: plan.stays.filter((s) => !s.booked).map((s) => ({ areaName: s.areaName, center: s.center, avgTravelMin: s.avgTravelMin, days: s.days, blurb: safe(s.blurb) })),
+    stays: [
+      ...hotels,
+      ...plan.stays.filter((s) => !s.booked).map((s) => ({ areaName: s.areaName, center: s.center, avgTravelMin: s.avgTravelMin, days: s.days, blurb: safe(s.blurb) })),
+    ],
+    ...(transport.length ? { transport } : {}),
   });
   return out.success && countPlaces(out.data) > 0 ? out.data : null;
 }
@@ -138,7 +161,8 @@ export function planFromPublic(pub: PublicPlan, title: string, startDate: string
         return { ...s, origin: "suggested", place: sameWeekdays ? { ...place, opens, closes } : place, hoursChecked: sameWeekdays ? s.hoursChecked : false };
       }),
     })),
-    stays: pub.stays,
+    // A shared hotel becomes a suggestion: the new traveller hasn't booked it. Their transport is their own.
+    stays: pub.stays.map(({ hotel: _hotel, ...s }) => s),
     warnings: [],
   };
 }

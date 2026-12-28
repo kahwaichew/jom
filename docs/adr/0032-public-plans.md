@@ -15,6 +15,15 @@ Phase 5 of the roadmap: travellers share a plan publicly so others can follow it
 - **Badges are worked out, not stored.** Travel badges and passport stamps come from finished trips, from what was planned; Jom doesn't track anyone. Creator badges come from likes and copies and show beside the author's name.
 - **Reports go to Jom.** `plan_reports` is write-only for users, and each report also raises a Sentry event. `hidden` takes a plan down; its owner can't delete and republish it. Comments are limited to 20 an hour per account.
 
+## Update, 2026-12-28: hotels and transport, if the owner ticks a box
+Chew asked for a way to include them without giving away private details.
+- **Off by default**, and plans already public don't change until the owner ticks it and updates.
+- **Hotels** show by name, with the travel times to and from them. What the owner typed can be anything, so only text that names a hotel, hostel or known chain is used, and an address, room, code, price or name after it is cut. Everything else counts as a possible home and stays out, with its travel times; the share page lists it.
+- **Transport** shows route, day number and time of day for flights, trains, buses, ferries and hired cars. An end that looks like a home address is left out. Company, title and details are never read.
+- Shared hotels are marked `hotel`, not `booked`, so the database checks above still refuse a raw booking and no migration is needed.
+- Someone who copies the plan gets the hotel as a suggestion to book, and none of the transport.
+- With the weekday and a flight's times, a reader might guess more about an upcoming trip, so the page suggests sharing after it.
+
 ## Options rejected
 - A `public` flag on `trips` with a read policy: one forgotten field would leak everything.
 - Asking Claude to rewrite tips for the public: costs an AI call per publish, and could still let something through.

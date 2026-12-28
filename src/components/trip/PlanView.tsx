@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { BedDouble, Bus, ChevronRight, Info, Plane, Ship, TrainFront } from "lucide-react";
+import { BedDouble, ChevronRight, Info } from "lucide-react";
 import { quoteStay, requestEdit, toggleKeep } from "@/app/edit-actions";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
@@ -10,7 +10,7 @@ import { shortDate } from "@/lib/format";
 import { splitNotes } from "@/lib/plan-notes";
 import { hotelTimes, openNightsAround, stayOfNight, staysToBook } from "@/lib/planner/hotel-days";
 import { addDays } from "@/lib/planner/time";
-import { DayChip, endOf, HotelTimeRow, isRestaurant, StopCard, TravelLeg } from "./day-parts";
+import { DayChip, endOf, HotelTimeRow, isRestaurant, RideCard, StopCard, TravelLeg } from "./day-parts";
 import { AddPlace, type SavedForTrip } from "./AddPlace";
 import { AddStay, AskGroupMenu, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
 import { dayColor } from "./day-colors";
@@ -320,25 +320,8 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
 
 const stayLabel = (s: Plan["stays"][number]) => (s.booked ? s.areaName : `your stay near ${s.areaName}`);
 
-const TICKET_LABEL = { train: "Train", flight: "Flight", bus: "Bus", ferry: "Ferry" } as const;
-
 /** A booked train, flight, bus or ferry, in the day's timeline. */
 function TicketCard({ ticket }: { ticket: Ticket }) {
-  const Icon = ticket.mode === "flight" ? Plane : ticket.mode === "train" ? TrainFront : ticket.mode === "ferry" ? Ship : Bus;
-  return (
-    <div className="my-2 flex items-center gap-3 rounded-2xl bg-forest p-3 text-white">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lime text-forest">
-        <Icon className="size-5" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <b className="block truncate">
-          {TICKET_LABEL[ticket.mode]}: {ticket.from} to {ticket.to}
-        </b>
-        <span className="text-xs text-white/75">
-          Departs {ticket.departAt.slice(11)}
-          {ticket.arriveAt ? ` · arrives ${ticket.arriveAt.slice(0, 10) === ticket.departAt.slice(0, 10) ? ticket.arriveAt.slice(11) : `${ticket.arriveAt.slice(11)} on ${shortDate(ticket.arriveAt.slice(0, 10))}`}` : ""} · booked
-        </span>
-      </span>
-    </div>
-  );
+  const arrives = ticket.arriveAt && ` · arrives ${ticket.arriveAt.slice(0, 10) === ticket.departAt.slice(0, 10) ? ticket.arriveAt.slice(11) : `${ticket.arriveAt.slice(11)} on ${shortDate(ticket.arriveAt.slice(0, 10))}`}`;
+  return <RideCard mode={ticket.mode} route={`${ticket.from} to ${ticket.to}`} detail={`Departs ${ticket.departAt.slice(11)}${arrives ?? ""} · booked`} />;
 }

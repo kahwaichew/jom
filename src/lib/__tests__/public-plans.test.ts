@@ -6,9 +6,11 @@ import { creatorBadges, finishedTrips, stamps, travelBadges } from "@/lib/badges
 import { isPublicPath } from "@/lib/auth/next-path";
 import { Trip } from "@/lib/domain/schemas";
 import { countPlaces, looksPersonal, planFromPublic, preferencesFromPublic, toPublicPlan } from "@/lib/public/convert";
+import { privateStays, publicEnd, publicHotel, publicTransport } from "@/lib/public/bookings";
+import { rideDetail, rideRoute, ridesOn } from "@/lib/public/rides";
 import { exploreHref, readQuery } from "@/lib/public/explore-query";
 import { MemoryPublicPlanStore } from "@/lib/public/store";
-import { PublicPlan } from "@/lib/public/types";
+import { PublicPlan, PublishInput } from "@/lib/public/types";
 import { daNang } from "./guide-fixture";
 
 const pub = (trip: Trip = daNang, includeTips = true, people: string[] = []) => toPublicPlan(trip, { includeTips, people })!;
@@ -106,6 +108,120 @@ describe("what a public plan leaves out", () => {
     const empty = structuredClone(daNang);
     empty.plan!.days.forEach((d) => (d.stops = []));
     expect(toPublicPlan(empty, { includeTips: true })).toBeNull();
+  });
+});
+
+describe("sharing hotels and transport", () => {
+  /** A hotel on night 1, flights in and out, and a hired car, with private details typed into every field. */
+  function booked(stay = "Seashore Hotel, 12 Vo Nguyen Giap, conf #88XKQ1"): Trip {
+    const t = structuredClone(daNang);
+    t.preferences.bookedStays = [{ name: stay, checkIn: "2027-11-02", checkOut: "2027-11-03" }];
+    t.preferences.tickets = [
+      { mode: "flight", from: "Kuala Lumpur (KUL) T1 AK642", to: "Da Nang", departAt: "2027-11-01T23:50", arriveAt: "2027-11-02T01:30" },
+      { mode: "train", from: "Da Nang", to: "Hue, PNR QWERTY", departAt: "2027-11-03T21:00", arriveAt: "2027-11-04T00:10" },
+      { mode: "flight", from: "Singapore", to: "Kuala Lumpur", departAt: "2027-10-20T10:00", arriveAt: "2027-10-20T11:00" },
+    ];
+    t.preferences.otherBookings = [
+      { kind: "car_rental", title: "Hertz 9XK2 John Tan", startAt: "2027-11-02T09:00", endAt: "2027-11-03T18:00", from: "Da Nang Airport", to: "45 Le Loi Street", details: "US$120, driver John Tan" },
+      { kind: "restaurant", title: "Table for John Tan", startAt: "2027-11-02T19:00", endAt: "", from: "", to: "", details: "" },
+    ];
+    t.plan!.stays = [{ areaName: stay, center: { lat: 16.06, lng: 108.245 }, avgTravelMin: 8, days: [1], blurb: "Mum loved it", booked: true }];
+    t.plan!.days[0].returnMin = 11;
+    t.plan!.days[1].stops[0].travelMin = 13;
+    return t;
+  }
+  const travel = (t: Trip, people: string[] = []) => toPublicPlan(t, { includeTips: true, includeTravel: true, people })!;
+
+  it("is off unless asked for, and then changes nothing", () => {
+    const off = pub(booked());
+    expect(off.transport).toBeUndefined();
+    expect(off.stays).toEqual([]);
+    expect(PublishInput.parse({ title: "a", authorName: "b" }).includeTravel).toBe(false);
+  });
+
+  it("shows the hotel's name, the way to and from it, and rides by day and time", () => {
+    const p = travel(booked());
+    expect(p.stays).toEqual([{ areaName: "Seashore Hotel", center: { lat: 16.06, lng: 108.245 }, avgTravelMin: 8, days: [1], blurb: "", hotel: true }]);
+    expect(p.days[0].returnMin).toBe(11);
+    expect(p.days[1].stops[0].travelMin).toBe(13);
+    expect(p.transport).toEqual([
+      { mode: "flight", day: 0, from: "Kuala Lumpur (KUL)", to: "Da Nang", start: "23:50", endDay: 1, end: "01:30" },
+      { mode: "car", day: 1, from: "Da Nang Airport", start: "09:00", endDay: 2, end: "18:00" },
+      { mode: "train", day: 2, from: "Da Nang", to: "Hue", start: "21:00", endDay: 3, end: "00:10" },
+    ]);
+  });
+
+  it("never has dates, prices, codes, names, home addresses or other bookings", () => {
+    const json = JSON.stringify(travel(booked(), ["John Tan"]));
+    for (const secret of ["2027", "88XKQ1", "Vo Nguyen Giap", "QWERTY", "AK642", "Hertz", "9XK2", "John", "120", "Le Loi", "Mum", "Table", "peanut", "SECRET NOTE", "Singapore"]) expect(json).not.toContain(secret);
+  });
+
+  it("keeps a private home out completely", () => {
+    const t = booked("Mum's flat, 12 Smith Street");
+    const p = travel(t);
+    expect(p.stays).toEqual([]);
+    expect(p.days[0].returnMin).toBeUndefined();
+    expect(p.days[1].stops[0].travelMin).toBeUndefined();
+    expect(JSON.stringify(p)).not.toMatch(/Smith|108\.245/);
+    expect(privateStays(t.preferences.bookedStays)).toEqual(["Mum's flat, 12 Smith Street"]);
+  });
+
+  it.each([
+    ["Hilton Da Nang", "Hilton Da Nang"],
+    ["Hotel 81 Bugis", "Hotel 81 Bugis"],
+    ["Toyoko Inn Shinjuku (2 rooms)", "Toyoko Inn Shinjuku"],
+    ["My Khe Beach Hotel - John Smith", "My Khe Beach Hotel"],
+    ["Novotel Danang room 1204", "Novotel Danang"],
+    ["Seashore Hotel $120/night", "Seashore Hotel"],
+    ["Seashore Hotel 2-5 Nov", "Seashore Hotel"],
+    ["Seashore Hotel for Mei", "Seashore Hotel"],
+    ["Seashore Hotel X9KQ2P", "Seashore Hotel"],
+    ["上海和平饭店", "上海和平饭店"],
+    ["12 Smith St, Hilton", null],
+    ["Hilton Road 12", null],
+    ["Airbnb near Hilton", null],
+    ["Dad's house next to the Marriott", null],
+    ["Sunny apartment in My Khe", null],
+    ["Lakeview villa", null],
+    ["人民路123号", null],
+    ["大理民宿", null],
+    ["Mei's Inn", null],
+  ])("reads %s as %s", (typed, shown) => {
+    expect(publicHotel(typed, (text) => /\bMei\b/.test(text))).toBe(shown);
+  });
+
+  it.each([
+    ["Kuala Lumpur International Airport (KUL)", "Kuala Lumpur International Airport (KUL)"],
+    ["KLIA2", "KLIA2"],
+    ["Hanoi, Vietnam", "Hanoi"],
+    ["Beijing South Railway Station", "Beijing South Railway Station"],
+    ["Home", undefined],
+    ["12 Smith Street", undefined],
+    ["Jalan Ampang 5", undefined],
+    ["Mum's place", undefined],
+  ])("reads the end of a journey %s as %s", (typed, shown) => {
+    expect(publicEnd(typed)).toBe(shown);
+  });
+
+  it("puts rides on the right day, in words without dates", () => {
+    const rides = travel(booked()).transport!;
+    expect(ridesOn(rides, 1).map((r) => [r.at, rideRoute(r.ride), rideDetail(r.ride, 1)])).toEqual([
+      ["01:30", "Kuala Lumpur (KUL) to Da Nang", "Departs 23:50 the day before · arrives 01:30"],
+      ["09:00", "from Da Nang Airport", "Picked up 09:00 · returned 18:00 the next day"],
+    ]);
+    expect(ridesOn(rides, 2).map((r) => rideDetail(r.ride, 2))).toEqual(["Departs 21:00 · arrives 00:10 the next day"]);
+  });
+
+  it("leaves out a car with no day", () => {
+    expect(publicTransport({ startDate: "2027-11-02", days: 2, tickets: [], otherBookings: [{ kind: "car_rental", title: "x", startAt: "", endAt: "", from: "", to: "", details: "" }] })).toEqual([]);
+  });
+
+  it("turns a shared hotel into a suggestion when copied, and leaves the rides behind", () => {
+    const copy = planFromPublic(travel(booked()), "Mine", "2028-03-07");
+    expect(copy.stays[0]).toMatchObject({ areaName: "Seashore Hotel" });
+    expect(copy.stays[0]).not.toHaveProperty("hotel");
+    expect(copy.stays[0].booked).toBeUndefined();
+    expect(JSON.stringify(copy)).not.toContain("Kuala Lumpur");
   });
 });
 
