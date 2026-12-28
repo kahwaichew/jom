@@ -15,71 +15,71 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 
 | ID | T1 | T2 | T3 | T4 | T5 | T6 | Pass rate | Notes and recording timestamps |
 |---|---|---|---|---|---|---|---|---|
-| UAT-01 | – | – | – | – | | | | |
-| UAT-02 | – | – | – | – | | | | |
-| UAT-05 | P |  |  |  |  |  | 1 of 1 | T1, Dec 21, before the new trip flow existed: Jom had no way to enter a car rental or self-drive days, so she pasted her whole rough plan into the trip-form import. The car rental was dropped and many notes showed in red, so they read as errors (D1, D3). Car rental not yet rechecked on the new flow. Retest Dec 28: the car rental shows in a new plan. D1 closed; the red notes (D3) were not mentioned. |
-| UAT-06 | – | – | – | – | | | | |
-| UAT-07 | P |  |  |  | | | 1 of 1 | T1: failed Dec 21 (D2: Bolzano hotel plus self-drive Dolomites days became spots near Bolzano). Retest Dec 28 on the new trip flow (built from her feedback): the Dolomites days are right ("fixed after second try"). |
+| UAT-01 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-02 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-05 | P |  |  |  |  |  | 1 of 1 | T1, Dec 21, before the new trip flow existed: Jom had no way to enter a car rental or self-drive days, so she pasted her whole rough plan into the trip-form import. The car rental was dropped and many notes showed in red, so they read as errors (D1, D3). Car rental not yet rechecked on the new flow. Retest Dec 28: the car rental shows in a new plan. D1 closed; the red notes (D3) were not mentioned. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-06 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-07 | P |  |  |  |  |  | 1 of 1 | T1: failed Dec 21 (D2: Bolzano hotel plus self-drive Dolomites days became spots near Bolzano). Retest Dec 28 on the new trip flow (built from her feedback): the Dolomites days are right ("fixed after second try"). Only 1 tester(s); the rest accepted by the product owner (no launch now). |
 | UAT-10 | P | P | P | P |  |  | 4 of 4 | T2, Tokyo group trip: plan usable (rated 4 of 5), but two dinners are missing from the plan (D15, fixed in PR 69; retest with UAT-27). Dec 28: all four made a new plan for a trip they would really take: worked (brief "worked" report relayed by the facilitator, Dec 28). Not confirmed separately: plan time, closed days. |
-| UAT-11 | – | – | – | – | | | | T4 asked for more detail on full-day and long spots (D16, fixed in PR 69; retest with UAT-28). |
-| UAT-12 | – | – | – | – | | | | |
-| UAT-13 | – | – | – | – | | | | |
-| UAT-14 | – | – | – | – | | | | |
-| UAT-15 | – | – | – | – | | | | |
-| UAT-16 | – | – | – | – | | | | |
-| UAT-17 | F | P | P | P | | | 3 of 4 | Dec 28 ratings: T1 3 ("I already have my plan, I need another suggestion or more options to choose from", D19; this rates the plan from the new trip flow: she already had her own plan, used Jom to look for new possibilities, and kept mostly to her own plan); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. After the fixes (Dec 28) T1 rated 3.5 and T2 4.5; T3 and T4 unchanged at 4. T1 is still under 4, for the same reason. |
-| UAT-18 | – | – | – | – | | | | |
-| UAT-20 |  |  |  | P | | | 1 of 1 | T4, iPhone Home Screen, Tokyo stay "Shinjuku Station area", 4 to 13 Dec, 8 adults. Failed Dec 28: the Booking.com link filled the dates and guests but the destination became an unrelated listing name ("Koto-ku Area- House with a spacious living room…"), with no properties found (D17); the Agoda link opened with nothing filled in (D18). Retest Dec 28 after PR 70 and 71: Booking.com now searches the station; T4: "everything looks ok". Agoda opens the whole city, not the area (accepted by the product owner). |
-| UAT-24 | – | – | – | – | | | | |
-| UAT-25 | – | – | – | – | | | | |
-| UAT-27 | – | – | – | P |  |  | 1 of 1 | Added from D15 (missing dinners). Dec 28, T4 on a new plan: every day has a dinner. D15 closed. |
-| UAT-28 | – | – | – | P |  |  | 1 of 1 | Added from D16 (long visits need detail). Dec 28, T4 on a new plan: long stops list what to do inside. D16 closed. Not confirmed: the same steps in the PDF guide. |
-| UAT-29 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
+| UAT-11 | – | – | – | – |  |  | Not run, accepted by the product owner | T4 asked for more detail on full-day and long spots (D16, fixed in PR 69; retest with UAT-28). Closed without testers: no launch now, round run for the portfolio. |
+| UAT-12 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-13 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-14 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-15 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-16 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-17 | F | P | P | P |  |  | 3 of 4 | Dec 28 ratings: T1 3 (she had already planned everything and tried Jom to see what other plan was possible; she kept mostly to her own plan; this rates the new trip flow); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. After the fixes (Dec 28) T1 rated 3.5 and T2 4.5; T3 and T4 unchanged at 4. T1 is still under 4, for the same reason, so UAT-17 is 3 of 4 (75%), under the 80% bar. |
+| UAT-18 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-20 |  |  |  | P |  |  | 1 of 1 | T4, iPhone Home Screen, Tokyo stay "Shinjuku Station area", 4 to 13 Dec, 8 adults. Failed Dec 28: the Booking.com link filled the dates and guests but the destination became an unrelated listing name ("Koto-ku Area- House with a spacious living room…"), with no properties found (D17); the Agoda link opened with nothing filled in (D18). Retest Dec 28 after PR 70 and 71: Booking.com now searches the station; T4: "everything looks ok". Agoda opens the whole city, not the area (accepted by the product owner). Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-24 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-25 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-27 | – | – | – | P |  |  | 1 of 1 | Added from D15 (missing dinners). Dec 28, T4 on a new plan: every day has a dinner. D15 closed. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-28 | – | – | – | P |  |  | 1 of 1 | Added from D16 (long visits need detail). Dec 28, T4 on a new plan: long stops list what to do inside. D16 closed. Not confirmed: the same steps in the PDF guide. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-29 | – | – | – | – |  |  | Not run, accepted by the product owner | Added Dec 28 from the product owner's Yunnan test. Not run yet. Closed without testers: no launch now, round run for the portfolio. |
 | UAT-30 | P | P | P | P |  |  | 4 of 4 | Dec 28: all four asked Jom to make one day more relaxed: worked (brief "worked" report relayed by the facilitator, Dec 28). |
 | UAT-31 | P | P | P | P |  |  | 4 of 4 | Dec 28: all four replaced a stop, then undid it: worked (brief "worked" report relayed by the facilitator, Dec 28). |
-| UAT-34 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
-| UAT-35 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
-| UAT-36 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
-| UAT-40 | – | – | – | – |  |  |  | Dec 28: all four saved places from a RedNote or Instagram link: worked. Not marked, because the screenshot-only path in this case was not tried. |
-| UAT-41 | – | – | – | – | | | | |
-| UAT-42 | – | – | – | – | | | | |
-| UAT-59 | – | – | – | – | | | | |
+| UAT-34 | – | – | – | – |  |  | Not run, accepted by the product owner | Added Dec 28 from the product owner's Yunnan test. Not run yet. Closed without testers: no launch now, round run for the portfolio. |
+| UAT-35 | – | – | – | – |  |  | Not run, accepted by the product owner | Added Dec 28 from the product owner's Yunnan test. Not run yet. Closed without testers: no launch now, round run for the portfolio. |
+| UAT-36 | – | – | – | – |  |  | Not run, accepted by the product owner | Added Dec 28 from the product owner's Yunnan test. Not run yet. Closed without testers: no launch now, round run for the portfolio. |
+| UAT-40 | – | – | – | – |  |  | Not run, accepted by the product owner | Dec 28: all four saved places from a RedNote or Instagram link: worked. Not marked, because the screenshot-only path in this case was not tried. Closed without testers: no launch now, round run for the portfolio. |
+| UAT-41 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-42 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-59 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
 | UAT-60 | P | P | P | P |  |  | 4 of 4 | Dec 28: all four invited a friend: worked (brief "worked" report relayed by the facilitator, Dec 28). |
-| UAT-61 | – | – | – | – |  |  |  | Dec 28: friends joined from the invites (task 5), but the friend's side was not reported per person. Not marked. |
-| UAT-62 | – | – | – | – | | | | |
-| UAT-64 | – | – | – | – | | | | |
+| UAT-61 | – | – | – | – |  |  | Not run, accepted by the product owner | Dec 28: friends joined from the invites (task 5), but the friend's side was not reported per person. Not marked. Closed without testers: no launch now, round run for the portfolio. |
+| UAT-62 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-64 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
 | UAT-66 | P | P | P | P |  |  | 4 of 4 | Dec 28: all four sent messages in the trip chat: worked (brief "worked" report relayed by the facilitator, Dec 28). Joined and left lines not confirmed separately. |
-| UAT-67 | – | – | – | – | | | | |
-| UAT-71 |  |  | P |  | | | 1 of 1 | T3, iPhone Home Screen app, poll creator: failed Dec 27 (D11: friend's vote not shown until refresh). Retest Dec 28 after PR 67: "the poll looks ok now". |
-| UAT-72 |  |  | P |  | | | 1 of 1 | T3, Dec 27: used Ask the group and asked for "more time" and "move to another day" options (D12). Added in PR 67; see UAT-121. |
-| UAT-73 | – | – | – | – | | | | |
-| UAT-75 | – | – | – | – | | | | |
-| UAT-76 | – | – | – | – | | | | |
+| UAT-67 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-71 |  |  | P |  |  |  | 1 of 1 | T3, iPhone Home Screen app, poll creator: failed Dec 27 (D11: friend's vote not shown until refresh). Retest Dec 28 after PR 67: "the poll looks ok now". Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-72 |  |  | P |  |  |  | 1 of 1 | T3, Dec 27: used Ask the group and asked for "more time" and "move to another day" options (D12). Added in PR 67; see UAT-121. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-73 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-75 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-76 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
 | UAT-80 | P | P | P | P |  |  | 4 of 4 | Dec 28: all four added a shared expense and split it: worked (brief "worked" report relayed by the facilitator, Dec 28). |
-| UAT-81 | – | – | – | – | | | | |
-| UAT-82 | – | – | – | – | | | | |
+| UAT-81 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-82 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
 | UAT-83 | P | P | P | P |  |  | 4 of 4 | Dec 28: all four settled up: worked (brief "worked" report relayed by the facilitator, Dec 28). The double-marking check not confirmed separately. |
-| UAT-84 | – | – | – | – | | | | |
-| UAT-89 | – | – | – | – | | | | |
-| UAT-90 | – | – | – | – |  |  |  | Dec 28: settling up (task 6) went through the ready step for all four, but its details were not reported. Not marked. |
-| UAT-91 | – | – | – | – | | | | |
-| UAT-93 |  |  | P |  | | | 1 of 1 | T3, Dec 28: scanned a receipt; "working fine". Item-level accuracy not reported. |
-| UAT-100 |  | P |  |  |  |  | 1 of 1 | T2, Dec 27, 简体中文 full guide on the Tokyo trip: after the loader finished no PDF showed; he had to tap "Make the PDF" and did not know what it was for (D7). Fixed in PR 65; the automatic PDF has not been confirmed in a retest yet. Retest Dec 28: the full guide's PDF appears by itself. D7 closed. |
-| UAT-101 |  | – |  |  | | |  | T2 has not booked a hotel, so the hotel part can't be checked on his trip. Places, times and tickets against the plan: not reported yet. |
-| UAT-102 |  | P |  |  | | | 1 of 1 | T2, Dec 28: "the Chinese guide looks fine". No check reported on lines starting with punctuation. |
-| UAT-103 |  | P |  |  | | | 1 of 1 | T2: "fine" on Dec 27, wanted more attractive photos (D9). Retest Dec 28 after PR 66: "the new photos look more attractive now". |
-| UAT-104 |  | P |  |  | | | 1 of 1 | T2, Dec 28: shares to WhatsApp and WeChat. Done on Chrome on Windows, not a phone; links on place names not checked. |
-| UAT-107 |  | P |  |  | | | 1 of 1 | T2: failed Dec 27 (D5, D6, D8: full guide unreachable after the free PDF, broken preview on return, free guide hid the full one). Retest Dec 28 after PR 64 and 65: "both guides show now". |
-| UAT-108 |  | P |  |  |  |  | 1 of 1 | Added from T2's suggestion (D10). Dec 28: "The story" lines are true (T2). |
-| UAT-110 | – | – | – | – | | | | |
+| UAT-84 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-89 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-90 | – | – | – | – |  |  | Not run, accepted by the product owner | Dec 28: settling up (task 6) went through the ready step for all four, but its details were not reported. Not marked. Closed without testers: no launch now, round run for the portfolio. |
+| UAT-91 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-93 |  |  | P |  |  |  | 1 of 1 | T3, Dec 28: scanned a receipt; "working fine". Item-level accuracy not reported. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-100 |  | P |  |  |  |  | 1 of 1 | T2, Dec 27, 简体中文 full guide on the Tokyo trip: after the loader finished no PDF showed; he had to tap "Make the PDF" and did not know what it was for (D7). Fixed in PR 65; the automatic PDF has not been confirmed in a retest yet. Retest Dec 28: the full guide's PDF appears by itself. D7 closed. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-101 |  | – |  |  |  |  | Not run, accepted by the product owner | T2 has not booked a hotel, so the hotel part can't be checked on his trip. Places, times and tickets against the plan: not reported yet. Closed without testers: no launch now, round run for the portfolio. |
+| UAT-102 |  | P |  |  |  |  | 1 of 1 | T2, Dec 28: "the Chinese guide looks fine". No check reported on lines starting with punctuation. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-103 |  | P |  |  |  |  | 1 of 1 | T2: "fine" on Dec 27, wanted more attractive photos (D9). Retest Dec 28 after PR 66: "the new photos look more attractive now". Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-104 |  | P |  |  |  |  | 1 of 1 | T2, Dec 28: shares to WhatsApp and WeChat. Done on Chrome on Windows, not a phone; links on place names not checked. Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-107 |  | P |  |  |  |  | 1 of 1 | T2: failed Dec 27 (D5, D6, D8: full guide unreachable after the free PDF, broken preview on return, free guide hid the full one). Retest Dec 28 after PR 64 and 65: "both guides show now". Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-108 |  | P |  |  |  |  | 1 of 1 | Added from T2's suggestion (D10). Dec 28: "The story" lines are true (T2). Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-110 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
 | UAT-111 | P | P | P | P |  |  | 4 of 4 | Dec 28: all four shared a plan publicly and opened the link signed out: worked (brief "worked" report relayed by the facilitator, Dec 28). |
-| UAT-112 | – | – | – | – | | | | |
-| UAT-113 | – | – | – | – | | | | |
-| UAT-114 | – | – | – | – | | | | |
-| UAT-117 | – | – | – | – | | | | |
-| UAT-120 |  |  | P |  | | | 1 of 1 | T3, Dec 28, iPhone Home Screen app, after PR 67: votes now show ("the poll looks ok now"). |
-| UAT-122 |  |  |  | P | | | 1 of 1 | T4, Dec 28: after adding the booked hotel, the plan still asked "Booked your hotel?", still suggested where to stay, and showed a "Your stay" card that only opened Where to stay; no head-out or back times (D20). Retest after PR 72: "everything looks ok". |
-| UAT-123 | – | – | – | – | | | | |
+| UAT-112 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-113 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-114 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-117 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
+| UAT-120 |  |  | P |  |  |  | 1 of 1 | T3, Dec 28, iPhone Home Screen app, after PR 67: votes now show ("the poll looks ok now"). Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-122 |  |  |  | P |  |  | 1 of 1 | T4, Dec 28: after adding the booked hotel, the plan still asked "Booked your hotel?", still suggested where to stay, and showed a "Your stay" card that only opened Where to stay; no head-out or back times (D20). Retest after PR 72: "everything looks ok". Only 1 tester(s); the rest accepted by the product owner (no launch now). |
+| UAT-123 | – | – | – | – |  |  | Not run, accepted by the product owner | Closed without testers: no launch now, round run for the portfolio. |
 
 **Should** cases run:
 
@@ -93,17 +93,17 @@ UAT-23 (restaurant ratings, dishes and cheaper ways to travel) was added from T1
 - Dec 28: the facilitator re-created the Yunnan trip from a pasted timetable after its own fix, and set up the Google usage limits. These are not tester results.
 
 ## Questionnaire
-The SUS has not been collected yet. Send it after each tester's follow-up week. "Would follow plan" is the rating each tester gave on Dec 28.
+The SUS was not collected: the round was closed before the follow-up week (see Decision). The two plan questions were asked on Dec 28. The facilitator asked "respected my inputs" and "trust the hours and travel times" together, and each tester gave one score, recorded once below.
 
-| Tester | SUS (0 to 100) | Would follow plan (1 to 5) | Respected my inputs (1 to 5) | Trust hours and travel (1 to 5) |
-|---|---|---|---|---|
-| T1 | | 3.5 (was 3) | | |
-| T2 | | 4.5 (was 4) | | |
-| T3 | | 4 | | |
-| T4 | | 4 | | |
-| **Average** | | 4.0 (was 3.75) | | |
+| Tester | SUS (0 to 100) | Would follow plan (1 to 5) | Respected inputs and trust hours and travel, one combined score (1 to 5) |
+|---|---|---|---|
+| T1 | not collected | 3.5 (was 3) | 4 |
+| T2 | not collected | 4.5 (was 4) | 5 |
+| T3 | not collected | 4 | 5 |
+| T4 | not collected | 4 | 4 |
+| **Average** | | **4.0** (was 3.75) | **4.5** |
 
-The target for "would follow plan" is 4 or more. After the fixes the average is 4.0 (was 3.75), which meets it. "Respected my inputs" and "trust hours and travel" were asked on Dec 28 but the answers are not in yet. T1's 3 rates the new trip flow: she came with a finished plan of her own, was looking for new possibilities, and stayed mostly with her own plan (D19).
+"Would follow plan" meets the target of 4. T1's 3.5 rates the new trip flow: she came with everything already planned, tried Jom to see what other plan was possible, and stayed mostly with her own.
 
 SUS scoring: for odd questions subtract 1 from the answer; for even questions subtract the answer from 5; add them up and multiply by 2.5.
 
@@ -137,17 +137,20 @@ None of these is a GitHub issue yet, so the Issue column holds a local ID. Sever
 | D16 | UAT-11, UAT-28 | Medium | Spots that take a full day or long hours need more detail | Closed (T4 retest passed) | [PR 69](https://github.com/kahwaichew/jom/pull/69) |
 | D17 | UAT-20 | High | Booking.com link: destination filled with an unrelated listing name instead of the stay area (Shinjuku Station area), so no properties found | Closed (T4 retest passed) | [PR 70](https://github.com/kahwaichew/jom/pull/70), [PR 71](https://github.com/kahwaichew/jom/pull/71) |
 | D18 | UAT-20 | High | Agoda link opens Agoda with no destination, dates or guests filled in | Fixed: Agoda now opens the right city with dates and guests, not the area (accepted); Agoda not separately checked | [PR 70](https://github.com/kahwaichew/jom/pull/70) |
-| D19 | UAT-17 | Low | A traveller who already has her own plan wants suggestions or options to choose from, not one plan; she kept mostly to her own plan | Open, not planned yet (suggested for after launch) | |
+| D19 | UAT-17 | – | Withdrawn: T1 had already planned everything and tried Jom to see what other plan was possible. Not a defect or a feature request. | Withdrawn | |
 | D20 | UAT-122 | Medium | After adding a booked hotel, the plan still asked "Booked your hotel?" and suggested where to stay; the "Your stay" card only opened Where to stay; no time to head out or be back | Closed (T4 retest passed) | [PR 72](https://github.com/kahwaichew/jom/pull/72) |
 
 ## What testers said
 All four agreed to be quoted, anonymously here. Quotes are as relayed by the facilitator.
-- T1 (rated 3): "Because I already have my plan, I need another suggestion or more options to choose from only."
+- T1 (rated 3, then 3.5): "Because I already have my plan, I need another suggestion or more options to choose from only." The facilitator clarified that she meant she wanted to see what other plan she could have, not more options inside Jom.
 - T2 (rated 4): "There are two dinner missing in the plan." Also "the new photos look more attractive now".
 - T3 (rated 4): "The poll looks ok now. Move it to another day works."
 - T4 (rated 4): "Some spots that take full day or long hours need to be details."
-- "What would stop you using Jom?" themes: not asked yet.
+- "What would stop you using Jom?" All four gave nearly the same answer: worry about credit use, because nearly every action seems to cost a credit (AI edit). This is the main finding of the round, for the pricing and subscription work.
 
 ## Decision
-- Exit criteria met? No (see [README](README.md#7-exit-criteria-sign-off)). 9 of 65 must cases have 3 or more testers. No Critical or High defect is open. "Would follow plan" averages 4.0, which meets the target. No SUS scores yet.
-- Next step: cover the must cases with fewer than 3 testers in pair and solo sessions, then send the SUS after a week of use.
+- Round 1 is **closed for the portfolio**, not for a launch (product owner, Dec 28). There is no public launch planned now; spending and the subscription plan will be worked out first.
+- Coverage: 9 of 65 must cases were run by 3 or more testers, and 8 of them passed for at least 80% of testers. UAT-17 ("would follow this plan") was 3 of 4 (75%), with an average of 4.0. 16 must cases have 1 or 2 testers, and the rest were not run. The product owner accepted all of these without further testing; they are recorded as such above, not as passes.
+- Of the 20 defects reported, 18 are closed, D19 was withdrawn (not a defect), and D13 is partly fixed (spot photos deferred on cost). No Critical or High defect is open. No Critical or High defect is open.
+- Not collected: SUS, planning-agent metrics.
+- Before any public launch: run every must case that has fewer than 3 testers, collect the SUS, and revisit credit use, the main thing that would stop testers using Jom.
