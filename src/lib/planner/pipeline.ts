@@ -308,6 +308,7 @@ async function planLegsByCode(input: PipelineInput, deps: PipelineDeps): Promise
       days: leg.days,
       startDate: addDays(prefs.startDate, leg.firstDay - 1),
       legs: [],
+      itinerary: prefs.itinerary.slice(leg.firstDay - 1, leg.firstDay - 1 + leg.days),
       bookedStays: prefs.bookedStays.filter((b) => b.checkOut > addDays(prefs.startDate, leg.firstDay - 1) && b.checkIn < addDays(prefs.startDate, leg.firstDay - 1 + leg.days)),
       tickets: [],
     });

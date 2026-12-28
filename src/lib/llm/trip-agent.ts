@@ -80,7 +80,12 @@ type TurnResult = {
   timedOut?: boolean;
   /** How long the turn took. Stored with the step, so a replay makes the same choices. */
   ms: number;
-  content: Anthropic.ContentBlock[];
+  /**
+   * Claude's answer (Anthropic.ContentBlock[]) as JSON text, not as an object: Inngest
+   * stores step results with their keys sorted, and Claude refuses its earlier
+   * thinking when anything before it, even key order, has changed.
+   */
+  content: string;
   stop_reason: Anthropic.Message["stop_reason"];
   usage: LlmUsage;
 };
@@ -107,7 +112,10 @@ export class AgentTripPlanner implements TripPlanner {
     const runStep = run.runStep ?? runInline;
     const limits = this.limits;
 
-    const messages: Anthropic.MessageParam[] = [{ role: "user", content: JSON.stringify(input) }];
+    // The first message, word for word, as a step of its own: every later turn must
+    // send exactly this text again, also when a resumed job rebuilds `input`.
+    const firstMessage = await runStep("agent-input", async () => JSON.stringify(input));
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: firstMessage }];
     const usage: LlmUsage = { model: this.model, inputTokens: 0, outputTokens: 0, costUsd: 0 };
     const trace: AgentTrace = { turns: 0, claudeMs: 0, toolCalls: {}, fixesPerCheck: [], stop: "turn_limit", leftover: [] };
     const mapUsed = { searches: 0, lookups: 0 };
@@ -150,13 +158,14 @@ export class AgentTripPlanner implements TripPlanner {
       usage.inputTokens += res.usage.inputTokens;
       usage.outputTokens += res.usage.outputTokens;
       usage.costUsd += res.usage.costUsd;
-      messages.push({ role: "assistant", content: res.content });
+      const answer = JSON.parse(res.content) as Anthropic.ContentBlock[];
+      messages.push({ role: "assistant", content: answer });
 
       if (res.stop_reason === "refusal") return finish("refusal");
       // A tool input cut off at max_tokens may still parse: never run that turn's tools.
       if (res.stop_reason === "max_tokens") return finish("max_tokens");
 
-      const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+      const calls = answer.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
       if (calls.length === 0) {
         if (draft) return finish("no_tool_call");
         if (nudged) throw new Error("The planning agent answered without submitting a plan.");
@@ -244,7 +253,7 @@ export class AgentTripPlanner implements TripPlanner {
    */
   private async turn(messages: Anthropic.MessageParam[], effort: "low" | "medium" | "high", maxMs: number): Promise<TurnResult> {
     const started = Date.now();
-    const timedOut = (): TurnResult => ({ timedOut: true, ms: Date.now() - started, content: [], stop_reason: null, usage: { model: this.model, inputTokens: 0, outputTokens: 0, costUsd: 0 } });
+    const timedOut = (): TurnResult => ({ timedOut: true, ms: Date.now() - started, content: "[]", stop_reason: null, usage: { model: this.model, inputTokens: 0, outputTokens: 0, costUsd: 0 } });
     if (maxMs < MIN_TURN_MS) return timedOut();
     const signal = AbortSignal.timeout(Math.floor(maxMs));
     for (let attempt = 0; ; attempt++) {
@@ -264,7 +273,7 @@ export class AgentTripPlanner implements TripPlanner {
         const m = await stream.finalMessage();
         return {
           ms: Date.now() - started,
-          content: m.content,
+          content: JSON.stringify(m.content),
           stop_reason: m.stop_reason,
           usage: {
             model: this.model,

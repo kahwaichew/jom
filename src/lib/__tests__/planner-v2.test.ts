@@ -160,6 +160,14 @@ describe("generatePlan from a spot pool", () => {
       expect(() => multi({ days: 5 })).toThrow(/add up to 4 days/);
     });
 
+    it("still plans by code when Claude fails on a trip with a day-by-day outline (Sentry, Dec 28)", async () => {
+      const day = (city: string, country: string) => ({ sleepIn: { city, country }, kind: "explore" as const, goingTo: [], passingThrough: [], getAround: "any" as const, note: "" });
+      const itinerary = [day("Tokyo", "JP"), day("Tokyo", "JP"), day("Seoul", "KR"), day("Seoul", "KR")];
+      const broken: TripPlanner = { name: "broken", plan: async () => Promise.reject(new Error("400")) };
+      const { plan } = await generatePlan({ prefs: multi({ itinerary }), spotPools }, { provider: new FixtureProvider(), writer: new MockPlanWriter(), tripPlanner: broken });
+      expect(plan.days.map((d) => [d.day, d.city])).toEqual([[1, "Tokyo"], [2, "Tokyo"], [3, "Seoul"], [4, "Seoul"]]);
+    });
+
     it("gives Claude every city, the booked stay and the ticket, and keeps its booked base", async () => {
       const seen: TripPlannerInput[] = [];
       const t = tokyoPool.filter((x) => x.kind === "spot")[0].place;

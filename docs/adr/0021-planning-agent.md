@@ -87,3 +87,6 @@ At these prices, US$20 covers about 150 agent plans at the typical cost. The che
 - The checker is now the single source of truth for what makes a valid plan, and it is unit-tested. New rules go there, and the agent picks them up without prompt changes.
 - AI edits (ADR 0014) still use one call. They can move onto the same tools and checker later.
 - Inngest: about 7 steps per plan instead of 2. The free plan's 50k executions a month still cover several thousand plans.
+
+## Update, 2026-12-28: every turn repeats the same words
+Claude ties its thinking to the exact conversation before it, and answers 400 if that text changes. Inngest gives a step's result back as it was in the run that made it, but with its object keys sorted in every later run, so a resumed job sent the booked hotels (and Claude's own tool calls) in another key order. The first message is now a step of its own (`agent-input`) and Claude's answers are stored as JSON text, so a resumed job sends them unchanged. Anything new that goes into the conversation must come from a step as text, or be built with a fixed key order.

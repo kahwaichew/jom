@@ -2,7 +2,7 @@ import type { PlanProgress, PlanStage, Trip } from "@/lib/domain/schemas";
 
 /** What the plan job is doing during a step, for the loading screen. Step ids are the durable steps of ADR 0021. */
 export function stageOfStep(stepId: string): PlanStage {
-  if (stepId === "agent-turn-1") return "planning";
+  if (stepId === "agent-input" || stepId === "agent-turn-1") return "planning";
   if (stepId.startsWith("agent-")) return "checking";
   if (stepId === "verify-places") return "finishing";
   return "places";
