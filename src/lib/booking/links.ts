@@ -29,10 +29,27 @@ export function hotelPartnersFor(country: string): HotelPartner[] {
   return HOTEL_PARTNERS[country.toUpperCase()] ?? ["booking", "agoda"];
 }
 
+/**
+ * The place a stay is named after, as a hotel site would list it: "Shinjuku
+ * Station area" -> "Shinjuku Station". With the extra words Booking.com finds
+ * no such place and searches the whole city.
+ */
+export function searchName(area: string): string {
+  const name = area
+    .replace(/\s*[([（].*$/, "")
+    .split(/\s*\/\s*|\s+or\s+/i)[0]
+    .replace(/^(?:the\s+)?(?:area\s+)?(?:near|around)\s+/i, "")
+    .replace(/(?<!\bbay)\s+(?:area|neighbou?rhood|surroundings|vicinity)$/i, "")
+    .trim();
+  return name || area;
+}
+
 type HotelSearch = {
   country: string;
   city: string;
   area: string;
+  /** The traveller's own hotel: its name is searched as written. */
+  booked?: boolean;
   /** The middle of the area on the map. */
   center: LatLng;
   checkIn: string; // YYYY-MM-DD
@@ -53,7 +70,8 @@ const roomsFor = (adults: number) => Math.max(1, Math.ceil(adults / 2));
  */
 export function hotelLinks(s: HotelSearch, ids: AffiliateIds = {}): BookingLink[] {
   const checkOut = addDays(s.checkIn, Math.max(1, s.nights));
-  const q = `${s.area}, ${s.city}`;
+  const place = s.booked ? s.area : searchName(s.area);
+  const q = place.toLowerCase().endsWith(s.city.toLowerCase()) ? place : `${place}, ${s.city}`;
   const rooms = String(roomsFor(s.adults));
   const infants = s.infants ?? 0;
   return hotelPartnersFor(s.country).flatMap((partner): BookingLink[] => {
@@ -61,7 +79,7 @@ export function hotelLinks(s: HotelSearch, ids: AffiliateIds = {}): BookingLink[
       case "booking": {
         const u = new URL("https://www.booking.com/searchresults.html");
         u.searchParams.set("ss", q);
-        // Without coordinates Booking.com matches the text to a hotel whose name mentions the area.
+        // Booking.com goes by the text when it knows the place. The coordinates are a hint for when it doesn't.
         u.searchParams.set("dest_type", "latlong");
         u.searchParams.set("latitude", s.center.lat.toFixed(6));
         u.searchParams.set("longitude", s.center.lng.toFixed(6));

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { BedDouble, ExternalLink } from "lucide-react";
 import { TripHeader } from "@/components/trip/TripHeader";
-import { hotelLinks, type AffiliateIds } from "@/lib/booking/links";
+import { hotelLinks, searchName, type AffiliateIds } from "@/lib/booking/links";
 import { tripLegs } from "@/lib/domain/schemas";
 import { loadTrip } from "@/lib/trips/load";
 import { addDays } from "@/lib/planner/time";
@@ -38,6 +38,7 @@ async function Stay({ params }: { params: PageProps<"/trips/[id]/stay">["params"
               country: leg.country,
               city: leg.city,
               area: s.areaName,
+              booked: s.booked,
               center: s.center,
               checkIn: addDays(p.startDate, firstDay - 1),
               nights: lastDay - firstDay + 1,
@@ -81,7 +82,7 @@ async function Stay({ params }: { params: PageProps<"/trips/[id]/stay">["params"
               </div>
               {links.some((l) => l.wholeCity) && !s.booked && (
                 <p className="mt-2 text-xs text-mute">
-                  Agoda opens all of {leg.city}. Look for {s.areaName} there.
+                  Agoda opens all of {leg.city}. Look for {searchName(s.areaName)} there.
                 </p>
               )}
             </section>

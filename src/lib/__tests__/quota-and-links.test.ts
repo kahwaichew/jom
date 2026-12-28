@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hotelLinks, ticketLink } from "@/lib/booking/links";
+import { hotelLinks, searchName, ticketLink } from "@/lib/booking/links";
 import { confirmCopy, MemoryQuotaStore, QuotaExceededError } from "@/lib/quota/quota";
 
 describe("quota", () => {
@@ -43,6 +43,24 @@ describe("booking links", () => {
     expect(q.get("checkout")).toBe("2027-12-13");
     expect(q.get("no_rooms")).toBe("4");
   });
+
+  it("searches Booking.com for the place itself", () => {
+    expect(link(tokyo, "booking")!.searchParams.get("ss")).toBe("Shinjuku Station, Tokyo");
+    expect(link({ ...tokyo, area: "Shinjuku, Tokyo" }, "booking")!.searchParams.get("ss")).toBe("Shinjuku, Tokyo");
+    expect(link({ ...tokyo, area: "Guesthouse near Ueno (annex)", booked: true }, "booking")!.searchParams.get("ss")).toBe("Guesthouse near Ueno (annex), Tokyo");
+  });
+
+  it.each([
+    ["Shinjuku Station area", "Shinjuku Station"],
+    ["Near Hoan Kiem Lake", "Hoan Kiem Lake"],
+    ["The area around Termini Station", "Termini Station"],
+    ["Ueno / Asakusa", "Ueno"],
+    ["Namba (Minami)", "Namba"],
+    ["Le Marais neighbourhood", "Le Marais"],
+    ["Financial District", "Financial District"],
+    ["Elephant and Castle", "Elephant and Castle"],
+    ["San Francisco Bay Area", "San Francisco Bay Area"],
+  ])("names %s as %s", (area, name) => expect(searchName(area)).toBe(name));
 
   it("opens Agoda on the city by its number, with dates and guests", () => {
     const u = link(tokyo, "agoda")!;
