@@ -1,15 +1,13 @@
-import type { BookedStay, OtherBooking, Ticket } from "@/lib/domain/schemas";
+import type { OtherBooking, Ticket } from "@/lib/domain/schemas";
 import type { PublicTransport } from "./types";
 
 /**
- * What travellers type for a booking can be anything: a hotel, a home address,
- * a booking code, a price, a friend's name. These rules publish only what is
- * recognisably a hotel, a city or a station, and cut the rest. When in doubt
- * they leave it out; the share page tells the owner what was left out.
+ * What travellers type into a ticket or a car booking can hold more than a
+ * route: a home address, a booking code, a price, a friend's name. These rules
+ * publish only what reads as a city or a station, and cut the rest.
+ * Stay names are not checked: they show as the owner typed them (Chew, Dec 28).
  */
 
-const LODGING =
-  /\b(hotels?|hostels?|motels?|inn|resorts?|ryokan|aparthotel|riad|backpackers|khách sạn|hilton|marriott|hyatt|ibis|novotel|mercure|sofitel|pullman|sheraton|westin|ritz|radisson|wyndham|ramada|intercontinental|crowne plaza|four seasons|shangri-?la|fairmont|mandarin oriental|citadines|ascott|travelodge|moxy|doubletree|hampton by|aloft|conrad|kempinski|swiss[oô]tel|banyan tree)\b|酒店|宾馆|賓館|旅馆|旅館|饭店|飯店|ホテル|호텔/i;
 /** Somebody's home, or a place described by what is around it. */
 const HOME =
   /\b(airbnb|vrbo|couch ?surf\w*|home ?stays?|homes?|friends?|mum|mom|mother|dad|father|parents?|grandma|grandpa|grandmother|grandfather|grandparents?|aunt\w*|uncle|cousins?|brother|sister|in-laws?|relatives?)\b|民宿|朋友|家里/i;
@@ -39,20 +37,6 @@ const tidy = (text: string) => {
   const words = (at < 0 ? text : text.slice(0, at)).split(/\s+/).filter((w) => !isCode(w));
   return words.join(" ").replace(/[\s\-–—/.&]+$/, "").trim().slice(0, MAX);
 };
-
-/** The hotel's name alone, or null when it could be someone's home. */
-export function publicHotel(typed: string, namesSomeone: (text: string) => boolean = () => false): string | null {
-  const all = parts(typed);
-  const at = all.findIndex((s) => LODGING.test(s));
-  if (at < 0 || all.some((s) => HOME.test(s))) return null;
-  // "12 Smith St, Hilton": an address first. An address after the hotel's name is only cut.
-  if (all.slice(0, at).some((s) => /\d/.test(s) || STREET.test(s) || BESIDE.test(s))) return null;
-  if (BESIDE.test(all[at]) || /^\d/.test(all[at])) return null;
-  // "Hilton Road 12" is a street.
-  if (STREET.test(all[at]) && /\d/.test(all[at])) return null;
-  const name = tidy(all[at]);
-  return LODGING.test(name) && !namesSomeone(name) ? name : null;
-}
 
 /** A city, airport or station from a ticket, or undefined. */
 export function publicEnd(typed: string, namesSomeone: (text: string) => boolean = () => false): string | undefined {
@@ -92,6 +76,3 @@ export function publicTransport(
       return [{ mode, day, ...(from && { from }), ...(to && { to }), ...(time(startAt) && { start: time(startAt) }), ...(endDay !== undefined && { endDay }), ...(time(endAt) && { end: time(endAt) }) }];
     });
 }
-
-/** Booked stays that stay private even when bookings are shared, for the owner's share page. */
-export const privateStays = (stays: Pick<BookedStay, "name">[], namesSomeone?: (text: string) => boolean): string[] => [...new Set(stays.map((s) => s.name).filter((n) => !publicHotel(n, namesSomeone)))];

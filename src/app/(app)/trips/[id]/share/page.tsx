@@ -5,8 +5,7 @@ import { Suspense } from "react";
 import { ChevronLeft } from "lucide-react";
 import { ShareTrip } from "@/components/public/ShareTrip";
 import { CardSkeleton } from "@/components/ui/Skeleton";
-import { privateStays } from "@/lib/public/bookings";
-import { namesPerson, toPublicPlan } from "@/lib/public/convert";
+import { toPublicPlan } from "@/lib/public/convert";
 import { PUBLIC_NOT_SET_UP } from "@/lib/public/types";
 import { groupStore, publicPlanStore } from "@/lib/store";
 import { loadTrip } from "@/lib/trips/load";
@@ -59,7 +58,6 @@ async function Share({ params }: Pick<PageProps<"/trips/[id]/share">, "params">)
         tipsOn={tipsOn}
         travelOn={travelOn}
         previews={previews}
-        privateStays={privateStays(trip.plan!.stays.filter((s) => s.booked).map((s) => ({ name: s.areaName })), namesPerson(people))}
         published={current ? { slug: current.slug, upToDate: looksLike(true, travelOn) || looksLike(false, travelOn) } : null}
       />
     );

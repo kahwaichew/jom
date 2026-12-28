@@ -116,8 +116,8 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 
 | ID | Steps | Expected | Priority |
 |---|---|---|---|
-| UAT-110 | (Owner) On a trip with a booked hotel and a flight, tap Share publicly and read the preview, first with "Include my hotels and transport" unticked, then ticked. | Unticked (the default): no dates, hotel, flight, allergies, group names or day notes anywhere, and no tip mentions them. Ticked: the hotel's name and the flight's route and times of day also show. Still no dates, prices, booking codes, traveller names or home addresses. | must |
-| UAT-123 | (Owner) Add a booked stay that is a home, such as "Mum's flat, 12 Smith Street", and tick the box. | The home isn't in the preview. The page says it is kept private. | must |
+| UAT-110 | (Owner) On a trip with a booked hotel and a flight, tap Share publicly and read the preview, first with "Include my stays and transport" unticked, then ticked. | Unticked (the default): no dates, hotel, flight, allergies, group names or day notes anywhere, and no tip mentions them. Ticked: the hotel's name as you typed it and the flight's route and times of day also show. Still no dates or traveller names. | must |
+| UAT-123 | (Owner) Book a homestay or Airbnb, with its name in any language, and tick the box. | The stay shows with exactly the name you typed. The share page lists it and says everyone will see it. | must |
 | UAT-124 | (Owner) Open Share publicly on a plan published before, tick the box, look at the public page, then tap Update public plan. | The public page changes only after the update. Its link, likes and comments stay. | should |
 | UAT-111 | Publish, then open the link in a private window, signed out. | The same plan as the preview, day by day with its map. The trip itself stays private. | must |
 | UAT-112 | Signed out, tap the heart. | Jom asks you to sign in, then brings you back to the plan. | must |

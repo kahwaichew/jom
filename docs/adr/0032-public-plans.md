@@ -18,7 +18,7 @@ Phase 5 of the roadmap: travellers share a plan publicly so others can follow it
 ## Update, 2026-12-28: hotels and transport, if the owner ticks a box
 Chew asked for a way to include them without giving away private details.
 - **Off by default**, and plans already public don't change until the owner ticks it and updates.
-- **Hotels** show by name, with the travel times to and from them. What the owner typed can be anything, so only text that names a hotel, hostel or known chain is used, and an address, room, code, price or name after it is cut. Everything else counts as a possible home and stays out, with its travel times; the share page lists it.
+- **Stays** show with the name the owner typed, on the map, with the travel times to and from them. The share page lists the names and says everyone will see them as typed. A first version let through only text it recognised as a hotel and held the rest back as a possible home; Chew removed it the same day, because it held back real homestays (民宿, Airbnb names).
 - **Transport** shows route, day number and time of day for flights, trains, buses, ferries and hired cars. An end that looks like a home address is left out. Company, title and details are never read.
 - Shared hotels are marked `hotel`, not `booked`, so the database checks above still refuse a raw booking and no migration is needed.
 - Someone who copies the plan gets the hotel as a suggestion to book, and none of the transport.

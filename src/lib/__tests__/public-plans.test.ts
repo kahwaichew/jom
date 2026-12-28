@@ -6,7 +6,7 @@ import { creatorBadges, finishedTrips, stamps, travelBadges } from "@/lib/badges
 import { isPublicPath } from "@/lib/auth/next-path";
 import { Trip } from "@/lib/domain/schemas";
 import { countPlaces, looksPersonal, planFromPublic, preferencesFromPublic, toPublicPlan } from "@/lib/public/convert";
-import { privateStays, publicEnd, publicHotel, publicTransport } from "@/lib/public/bookings";
+import { publicEnd, publicTransport } from "@/lib/public/bookings";
 import { rideDetail, rideRoute, ridesOn } from "@/lib/public/rides";
 import { exploreHref, readQuery } from "@/lib/public/explore-query";
 import { MemoryPublicPlanStore } from "@/lib/public/store";
@@ -113,7 +113,7 @@ describe("what a public plan leaves out", () => {
 
 describe("sharing hotels and transport", () => {
   /** A hotel on night 1, flights in and out, and a hired car, with private details typed into every field. */
-  function booked(stay = "Seashore Hotel, 12 Vo Nguyen Giap, conf #88XKQ1"): Trip {
+  function booked(stay = "Seashore Hotel"): Trip {
     const t = structuredClone(daNang);
     t.preferences.bookedStays = [{ name: stay, checkIn: "2027-11-02", checkOut: "2027-11-03" }];
     t.preferences.tickets = [
@@ -151,43 +151,16 @@ describe("sharing hotels and transport", () => {
     ]);
   });
 
-  it("never has dates, prices, codes, names, home addresses or other bookings", () => {
+  it("never has dates, or prices, codes, names and home addresses from tickets and other bookings", () => {
     const json = JSON.stringify(travel(booked(), ["John Tan"]));
-    for (const secret of ["2027", "88XKQ1", "Vo Nguyen Giap", "QWERTY", "AK642", "Hertz", "9XK2", "John", "120", "Le Loi", "Mum", "Table", "peanut", "SECRET NOTE", "Singapore"]) expect(json).not.toContain(secret);
+    for (const secret of ["2027", "QWERTY", "AK642", "Hertz", "9XK2", "John", "120", "Le Loi", "Mum", "Table", "peanut", "SECRET NOTE", "Singapore"]) expect(json).not.toContain(secret);
   });
 
-  it("keeps a private home out completely", () => {
-    const t = booked("Mum's flat, 12 Smith Street");
-    const p = travel(t);
-    expect(p.stays).toEqual([]);
-    expect(p.days[0].returnMin).toBeUndefined();
-    expect(p.days[1].stops[0].travelMin).toBeUndefined();
-    expect(JSON.stringify(p)).not.toMatch(/Smith|108\.245/);
-    expect(privateStays(t.preferences.bookedStays)).toEqual(["Mum's flat, 12 Smith Street"]);
-  });
-
-  it.each([
-    ["Hilton Da Nang", "Hilton Da Nang"],
-    ["Hotel 81 Bugis", "Hotel 81 Bugis"],
-    ["Toyoko Inn Shinjuku (2 rooms)", "Toyoko Inn Shinjuku"],
-    ["My Khe Beach Hotel - John Smith", "My Khe Beach Hotel"],
-    ["Novotel Danang room 1204", "Novotel Danang"],
-    ["Seashore Hotel $120/night", "Seashore Hotel"],
-    ["Seashore Hotel 2-5 Nov", "Seashore Hotel"],
-    ["Seashore Hotel for Mei", "Seashore Hotel"],
-    ["Seashore Hotel X9KQ2P", "Seashore Hotel"],
-    ["上海和平饭店", "上海和平饭店"],
-    ["12 Smith St, Hilton", null],
-    ["Hilton Road 12", null],
-    ["Airbnb near Hilton", null],
-    ["Dad's house next to the Marriott", null],
-    ["Sunny apartment in My Khe", null],
-    ["Lakeview villa", null],
-    ["人民路123号", null],
-    ["大理民宿", null],
-    ["Mei's Inn", null],
-  ])("reads %s as %s", (typed, shown) => {
-    expect(publicHotel(typed, (text) => /\bMei\b/.test(text))).toBe(shown);
+  it.each(["一雁书·YAN望青山·露台观景美宿(大理古城店)", "意境云·Viewing snow|360°日照金山度假美宿", "Sunny apartment by Mei, My Khe"])("shows a homestay exactly as typed: %s", (name) => {
+    const p = travel(booked(name), ["Mei"]);
+    expect(p.stays.map((s) => s.areaName)).toEqual([name]);
+    expect(p.days[0].returnMin).toBe(11);
+    expect(JSON.stringify(pub(booked(name)))).not.toContain(name);
   });
 
   it.each([

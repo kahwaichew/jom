@@ -19,7 +19,6 @@ export function ShareTrip({
   tipsOn,
   travelOn,
   previews,
-  privateStays,
   published,
 }: {
   tripId: string;
@@ -28,8 +27,6 @@ export function ShareTrip({
   travelOn: boolean;
   /** Made on the server by the same code that publishes, so the preview is exact. */
   previews: { tips: boolean; travel: boolean; plan: PublicPlan }[];
-  /** Booked stays that stay private with the travel box ticked: they may be homes. */
-  privateStays: string[];
   published: Published | null;
 }) {
   const [details, setDetails] = useState(initial);
@@ -63,7 +60,8 @@ export function ShareTrip({
     });
   const preview = previews.find((p) => p.tips === includeTips && p.travel === includeTravel)!.plan;
   const withTravel = previews.find((p) => p.travel)!.plan;
-  const hasTravel = Boolean(withTravel.transport) || withTravel.stays.some((s) => s.hotel);
+  const stayNames = [...new Set(withTravel.stays.filter((s) => s.hotel).map((s) => s.areaName))];
+  const hasTravel = Boolean(withTravel.transport) || stayNames.length > 0;
   const field = "mt-1 w-full rounded-[14px] bg-mist px-3 py-2.5 text-sm ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-forest";
 
   return (
@@ -108,14 +106,16 @@ export function ShareTrip({
                 className="mt-0.5 size-5 shrink-0 accent-forest"
               />
               <span>
-                <b>Include my hotels and transport</b>
+                <b>Include my stays and transport</b>
                 <span className="block text-xs text-mute">
                   {hasTravel
-                    ? "Hotel names, and the route and time of day of flights, trains, buses, ferries and hired cars. No dates, prices, booking codes or home addresses. If you haven't travelled yet, sharing after the trip is safer."
-                    : "This trip has no hotel, ticket or hired car that can be shared."}
+                    ? "The names and map positions of your stays, and the route and time of day of flights, trains, buses, ferries and hired cars. Your dates stay private. If you haven't travelled yet, sharing after the trip is safer."
+                    : "This trip has no booked stay, ticket or hired car that can be shared."}
                 </span>
-                {privateStays.length > 0 && (includeTravel || !hasTravel) && (
-                  <span className="mt-1 block text-xs font-semibold text-coral-text">Kept private, because it may be a home: {privateStays.join(", ")}</span>
+                {includeTravel && stayNames.length > 0 && (
+                  <span className="mt-1 block text-xs font-semibold text-forest">
+                    Everyone will see these stays exactly as you typed them. Untick the box if one is a private home: {stayNames.join(", ")}
+                  </span>
                 )}
               </span>
             </label>
@@ -132,7 +132,7 @@ export function ShareTrip({
             <li className="flex gap-3">
               <EyeOff className="mt-0.5 size-5 shrink-0 text-coral-text" />
               <span>
-                <b>Always left out:</b> your dates, who&apos;s going, {includeTravel ? "prices, booking codes and home addresses" : "hotels and tickets you booked"}, allergies and diet, day notes, chat, budget and guide.
+                <b>Always left out:</b> your dates, who&apos;s going, {includeTravel ? "anything you paid" : "stays and tickets you booked"}, allergies and diet, day notes, chat, budget and guide.
               </span>
             </li>
           </ul>

@@ -49,7 +49,7 @@ export const PublicPlan = z.object({
     )
     .min(1)
     .max(21),
-  /** Areas Jom suggested, and (`hotel`) hotels the traveller stayed in when the owner chose to share them. */
+  /** Areas Jom suggested, and (`hotel`) stays the traveller booked, when the owner chose to share them. */
   stays: z.array(StaySuggestion.omit({ booked: true }).extend({ hotel: z.literal(true).optional() })),
   /** Only when the owner chose to share it. */
   transport: z.array(PublicTransport).max(20).optional(),
@@ -85,7 +85,7 @@ export const PublishInput = z.object({
   authorName: z.string().trim().min(1, "Choose a name to show.").max(40),
   intro: z.string().trim().max(INTRO_MAX).default(""),
   includeTips: z.boolean().default(true),
-  /** Hotels and transport. Off unless the owner ticks it. */
+  /** Booked stays and transport. Off unless the owner ticks it. */
   includeTravel: z.boolean().default(false),
 });
 export type PublishInput = z.infer<typeof PublishInput>;

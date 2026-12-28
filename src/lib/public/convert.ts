@@ -1,7 +1,7 @@
 import { type Plan, type PlanStop, type Trip, TripPreferences, tripLegs } from "@/lib/domain/schemas";
 import { fold } from "@/lib/plan-notes";
 import { addDays } from "@/lib/planner/time";
-import { publicHotel, publicTransport } from "./bookings";
+import { publicTransport } from "./bookings";
 import { PublicPlan } from "./types";
 
 /**
@@ -68,7 +68,7 @@ export const looksPersonal = (trip: Trip, people: string[], text: string) => per
  * The public copy of a trip's plan. Left out: dates, who is travelling, booked
  * hotels (and journeys to and from them), tickets, other bookings, allergies,
  * day and trip notes, what was a saved place, and tips that seem personal.
- * With `includeTravel` it also has hotels by name, the way to and from them, and
+ * With `includeTravel` it also has booked stays as the owner named them, the way to and from them, and
  * the route and times of day of flights, trains and hired cars (ADR 0032).
  */
 export function toPublicPlan(trip: Trip, { includeTips, includeTravel = false, people = [] }: { includeTips: boolean; includeTravel?: boolean; people?: string[] }): PublicPlan | null {
@@ -79,14 +79,11 @@ export function toPublicPlan(trip: Trip, { includeTips, includeTravel = false, p
   const bookedNight = (day: number) => plan.stays.some((s) => s.booked && s.days.includes(day));
   const suggestedNight = (day: number) => plan.stays.some((s) => !s.booked && s.days.includes(day));
   const someone = namesPerson(people);
+  // Named as the owner typed them: homestays can't be told apart from homes, so the share page lists them for the owner to check.
   const hotels = includeTravel
-    ? plan.stays.filter((s) => s.booked).flatMap((s) => {
-        const name = publicHotel(s.areaName, someone);
-        return name ? [{ areaName: name, center: s.center, avgTravelMin: s.avgTravelMin, days: s.days, blurb: "", hotel: true as const }] : [];
-      })
+    ? plan.stays.filter((s) => s.booked).map((s) => ({ areaName: s.areaName, center: s.center, avgTravelMin: s.avgTravelMin, days: s.days, blurb: "", hotel: true as const }))
     : [];
-  // A hotel shared for some of its night's stays only counts if no private stay shares that night.
-  const sharedNight = (day: number) => hotels.some((h) => h.days.includes(day)) && plan.stays.filter((s) => s.booked && s.days.includes(day)).every((s) => publicHotel(s.areaName, someone));
+  const sharedNight = (day: number) => hotels.some((h) => h.days.includes(day));
   const transport = includeTravel ? publicTransport(p, someone) : [];
 
   const days = plan.days.map((d) => {
