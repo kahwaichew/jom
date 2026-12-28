@@ -27,7 +27,7 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 | UAT-14 | – | – | – | – | | | | |
 | UAT-15 | – | – | – | – | | | | |
 | UAT-16 | – | – | – | – | | | | |
-| UAT-17 | F | P | P | P | | | 3 of 4 | Dec 28 ratings: T1 3 ("I already have my plan, I need another suggestion or more options to choose from", D19; not yet confirmed whether this rates the plan from her first try or from the new trip flow); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. |
+| UAT-17 | F | P | P | P | | | 3 of 4 | Dec 28 ratings: T1 3 ("I already have my plan, I need another suggestion or more options to choose from", D19; this rates the plan from the new trip flow: she already had her own plan, used Jom to look for new possibilities, and kept mostly to her own plan); T2 4 (two dinners missing, D15); T3 4; T4 4 (full-day and long spots need more detail, D16). T2, T3 and T4 rated the same Tokyo trip. |
 | UAT-18 | – | – | – | – | | | | |
 | UAT-20 |  |  |  | F | | | 0 of 1 | T4, iPhone Home Screen, Tokyo stay "Shinjuku Station area", 4 to 13 Dec, 8 adults: the Booking.com link filled the dates and guests but the destination became an unrelated listing name ("Koto-ku Area- House with a spacious living room…"), with no properties found (D17). The Agoda link opened Agoda with nothing filled in (D18). Retest after the fix; T4 will then try adding her hotel. |
 | UAT-24 | – | – | – | – | | | | |
@@ -92,7 +92,7 @@ The SUS has not been collected yet. Send it after each tester's follow-up week. 
 | T4 | | 4 | | |
 | **Average** | | 3.75 | | |
 
-The target for "would follow plan" is 4 or more. The current average of 3.75 is below it.
+The target for "would follow plan" is 4 or more. The current average of 3.75 is below it. T1's 3 rates the new trip flow: she came with a finished plan of her own, was looking for new possibilities, and stayed mostly with her own plan (D19).
 
 SUS scoring: for odd questions subtract 1 from the answer; for even questions subtract the answer from 5; add them up and multiply by 2.5.
 
@@ -126,7 +126,7 @@ None of these is a GitHub issue yet, so the Issue column holds a local ID. Sever
 | D16 | UAT-11 | Medium | Spots that take a full day or long hours need more detail | Open, fix in progress | |
 | D17 | UAT-20 | High | Booking.com link: destination filled with an unrelated listing name instead of the stay area (Shinjuku Station area), so no properties found | Open, fix in progress | |
 | D18 | UAT-20 | High | Agoda link opens Agoda with no destination, dates or guests filled in | Open, fix in progress | |
-| D19 | UAT-17 | Low | A traveller who already has a plan wants suggestions or options to choose from, not one plan | Open, not planned yet | |
+| D19 | UAT-17 | Low | A traveller who already has her own plan wants suggestions or options to choose from, not one plan; she kept mostly to her own plan | Open, not planned yet (suggested for after launch) | |
 
 ## What testers said
 All four agreed to be quoted, anonymously here. Quotes are as relayed by the facilitator.
