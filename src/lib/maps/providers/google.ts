@@ -232,13 +232,21 @@ type GooglePlace = {
  */
 export class GoogleProvider implements MapProvider {
   readonly id = "google" as const;
-  /** Real road times cost money and need the Routes API on the key: off unless JOM_GOOGLE_ROUTES=1. */
+  /** Real road times cost money past a free amount: off unless given `takeRoutes`, which keeps the daily limit. */
   readonly driveTimes?: MapProvider["driveTimes"];
   constructor(
     private readonly apiKey: string,
-    { roads = false } = {},
+    { takeRoutes }: { takeRoutes?: (wanted: number) => Promise<number> } = {},
   ) {
-    if (roads) this.driveTimes = (pairs) => this.roadTimes(pairs);
+    if (takeRoutes) {
+      this.driveTimes = async (pairs) => {
+        if (pairs.length === 0) return [];
+        // Counted before asking, so the limit holds even if this job stops halfway.
+        const allowed = await takeRoutes(pairs.length);
+        const times = await this.roadTimes(pairs.slice(0, allowed));
+        return pairs.map((_, i) => times[i] ?? null);
+      };
+    }
   }
 
   async searchPlaces(input: SearchPlacesInput): Promise<Place[]> {
