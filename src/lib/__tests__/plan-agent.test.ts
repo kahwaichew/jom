@@ -457,7 +457,7 @@ describe("planning agent", () => {
     };
     const first = scriptedClaude(script());
     const a = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, first.client), recording));
-    expect([...stored.keys()]).toEqual(["find-city", "gather-map", "agent-turn-1", "agent-tools-1", "agent-turn-2", "agent-turn-3", "verify-places"]);
+    expect([...stored.keys()]).toEqual(["find-city", "gather-map", "agent-input", "agent-turn-1", "agent-tools-1", "agent-turn-2", "agent-turn-3", "verify-places"]);
 
     // Replay: every step comes from the store. A Claude call would throw.
     const replaying: RunStep = async (id) => {
@@ -468,6 +468,44 @@ describe("planning agent", () => {
     const b = await generatePlan({ prefs: prefs(), spotPool: pool }, deps(new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, none.client), replaying));
     expect(none.requests).toHaveLength(0);
     expect(b.plan).toEqual(a.plan);
+  });
+
+  it("sends Claude the same words on every turn when Inngest resumes with sorted keys (Sentry, Dec 28)", async () => {
+    // Inngest gives a step's own result back in the run that made it, but later runs get
+    // it from its store, where object keys are sorted. Claude answers 400 when the text
+    // before its earlier thinking differs in any way.
+    const sorted = (v: unknown): unknown =>
+      Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v;
+    const stored = new Map<string, unknown>();
+    const { client, requests } = scriptedClaude(script());
+    const planner = new AgentTripPlanner("key", "claude-sonnet-5-5", "medium", DEFAULT_LIMITS, client);
+    const stay = { name: "Hotel Gracery", checkIn: "2027-03-15", checkOut: "2027-03-16" };
+    const PAUSED = Symbol("paused");
+    let result: unknown = PAUSED;
+    let runs = 0;
+    while (result === PAUSED && ++runs < 10) {
+      let pause = () => {};
+      const paused = new Promise<typeof PAUSED>((resolve) => (pause = () => resolve(PAUSED)));
+      let left = 4; // steps this run may do before it stops and is resumed
+      const runStep: RunStep = async (id, fn) => {
+        if (stored.has(id)) return structuredClone(stored.get(id)) as never;
+        if (left-- === 0) {
+          pause();
+          return new Promise<never>(() => {});
+        }
+        const out = await fn();
+        stored.set(id, sorted(JSON.parse(JSON.stringify(out ?? null))));
+        return out;
+      };
+      result = await Promise.race([generatePlan({ prefs: prefs({ bookedStays: [stay] }), spotPool: pool }, deps(planner, runStep)), paused]);
+    }
+    expect(result).not.toBe(PAUSED);
+    expect(runs).toBeGreaterThan(1);
+    expect(requests).toHaveLength(3);
+    for (let i = 1; i < requests.length; i++) {
+      const before = requests[i - 1].messages;
+      expect(JSON.stringify(requests[i].messages.slice(0, before.length))).toBe(JSON.stringify(before));
+    }
   });
 });
 
