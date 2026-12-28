@@ -4,7 +4,8 @@ import type { AgentWorld } from "./agent/tools";
 import { type RunStep, runInline } from "./agent/run-step";
 import { placeNotes } from "@/lib/plan-notes";
 import { locateStays, matchStay, placeProvider, stayPlace } from "./booked-stays";
-import { centroid, haversineM } from "@/lib/maps/geo";
+import { withEnglishName } from "@/lib/maps/chinese-names";
+import { centroid, haversineM, roughMinutes } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
 import type { PipelineInput, PipelineResult } from "./pipeline";
@@ -62,7 +63,10 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
       ),
     );
     const legFor = (day: number) => tripCities.findLast((l) => l.firstDay <= day) ?? tripCities[0];
-    const hotels = await locateStays(prefs.bookedStays, (s) => legFor(dayOfDate(s.checkIn)).country, deps.provider);
+    const hotels = await locateStays(prefs.bookedStays, (s) => {
+      const leg = legFor(dayOfDate(s.checkIn));
+      return { city: leg.city, country: leg.country, center: centers[tripCities.indexOf(leg)] };
+    }, deps.provider);
     return { centers, food, hotels };
   });
   // The trip's cities and where they are on the map.
@@ -169,7 +173,8 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     .filter((n) => !named.get(lookupKey(n.name, n.leg.city)));
   const stayQueries = output.stays.map((s) => {
     const leg = legOfDay(s.days.find((d) => d >= 1 && d <= prefs.days) ?? 1);
-    return s.booked && matchStay(s.areaName, hotels)?.location ? null : { text: s.booked ? s.areaName : `${s.areaName}, ${leg.city}`, country: leg.country };
+    // A booked hotel was looked for already; asking again could only find another one.
+    return s.booked && matchStay(s.areaName, hotels) ? null : { text: s.booked ? s.areaName : `${s.areaName}, ${leg.city}`, country: leg.country };
   });
   // Map calls, in one durable step: places Claude named itself, and where each stay is.
   const verified = await runStep("verify-places", async () => ({
@@ -185,11 +190,16 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
     const stops: PlanStop[] = [];
     const used = new Set<string>();
     const notFound = new Set<string>();
+    const noPin: string[] = [];
     for (const s of drafted?.stops ?? []) {
       if (s.kind === "stay") {
         // Check-in and check-out at a booked hotel; one Claude made up is dropped.
         const hotel = matchStay(s.name, hotels);
-        if (!hotel?.location || s.stayAction === "none") continue;
+        if (!hotel || s.stayAction === "none") continue;
+        if (!hotel.location) {
+          noPin.push(`${s.stayAction === "check_in" ? "Check in at" : "Check out of"} ${hotel.name} around ${hhmm(s.start)}. Jom could not find it on the map, so it is not shown there.`);
+          continue;
+        }
         const place = stayPlace(hotel.name, hotel.location, placeProvider(deps.provider.id));
         stops.push({
           id: `d${day}-s${stops.length}`,
@@ -209,7 +219,7 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
       }
       const known = byId.get(s.placeId);
       const hit = known ? null : found.get(lookupKey(s.name, leg.city));
-      const place = known?.place ?? (hit ? { ...hit.place, category: s.category } : null);
+      const place = known?.place ?? (hit ? { ...withEnglishName(hit.place, s.name), category: s.category } : null);
       if (!place) {
         notFound.add(s.name);
         continue;
@@ -234,7 +244,10 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
         hoursChecked: s.kind === "visit" ? Boolean(known?.hours ?? hit?.hours ?? place.opens) : undefined,
       });
     }
-    const notes = [...(drafted?.notes ?? [])];
+    walkNextDoor(stops);
+    const notes = [...(drafted?.notes ?? []), ...noPin];
+    if (drafted?.freeTime?.trim()) notes.push(drafted.freeTime.trim());
+    else if (!stops.some((s) => s.kind !== "stay") && !prefs.tickets.some((t) => [t.departAt, t.arriveAt].some((at) => at?.startsWith(dates[day - 1])))) notes.push(EMPTY_DAY);
     // Said on the day it happens, where the traveller sees it: a gap in the day is never left unexplained.
     if (notFound.size > 0) notes.push(`Jom could not find ${[...notFound].join(", ")} on the map, so ${notFound.size > 1 ? "they were" : "it was"} left out.`);
     if (stops.length > 0 && !hasDinner(stops)) notes.push(drafted?.noDinner.trim() || NO_DINNER);
@@ -273,6 +286,20 @@ export async function planWithClaude(input: PipelineInput, deps: Deps, center: L
   return { plan, usage };
 }
 
+/** Closer than this is walked, whatever the plan says: "15 min by taxi" to the place next door is a slip, not a choice. */
+const NEXT_DOOR_KM = 0.3;
+
+function walkNextDoor(stops: PlanStop[]) {
+  stops.forEach((s, i) => {
+    if (i === 0 || s.travelMode === "walk") return;
+    const km = haversineM(stops[i - 1].place.location, s.place.location) / 1000;
+    if (km > NEXT_DOOR_KM) return;
+    s.travelMode = "walk";
+    s.travelMin = roughMinutes(km, "walk");
+  });
+}
+
+const EMPTY_DAY = "Nothing is planned for this day yet. Ask Jom to fill it.";
 const NO_DINNER = "No dinner is planned this evening. Pick a place near your last stop, or ask Jom to add one.";
 
 /** One search finds at most 20 places, and no place is used twice: past this many days, lunches and dinners need a second one. */

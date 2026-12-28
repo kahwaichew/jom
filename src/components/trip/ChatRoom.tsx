@@ -519,7 +519,7 @@ function PlaceCard({ place, country, canAdd, onAdd }: { place: Place; country: s
         <span className="min-w-0">
           <span className="block truncate text-sm font-extrabold">
             {place.name}
-            {place.localName && <span className="font-medium text-mute"> {place.localName}</span>}
+            {place.localName && place.localName !== place.name && <span className="font-medium text-mute"> {place.localName}</span>}
           </span>
           {place.area && <span className="block truncate text-xs text-mute">{place.area}</span>}
         </span>

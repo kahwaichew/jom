@@ -8,7 +8,7 @@ import type { Spot } from "@/lib/spots/types";
 import { dishesOf, round, searchFood } from "./ai-plan";
 import { hhmm, insideOf } from "./day-shape";
 import { lookUp, lookupKey } from "./look-up";
-import { bookedInPlan, matchStay, placeProvider, stayDays, stayNights, stayPlace } from "./booked-stays";
+import { locateHotel, bookedInPlan, matchStay, placeProvider, stayDays, stayNights, stayPlace } from "./booked-stays";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -125,7 +125,7 @@ export async function editWithClaude(
   if (request.kind === "add_stay") {
     const { stay } = request;
     const nights = stayNights(stay, dates);
-    const at = await deps.provider.geocode(stay.name, legOfDay(nights[0] ?? 1).country).catch(() => null);
+    const at = await locateHotel(stay.name, legOfDay(nights[0] ?? 1), deps.provider);
     if (!at) throw new EditError(`Jom couldn't find ${stay.name} on the map. Try its full name or address.`);
     newStay = { ...stay, lat: round(at.lat, 5), lng: round(at.lng, 5), nights };
     hotels.unshift({ name: stay.name, location: at });

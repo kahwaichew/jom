@@ -3,6 +3,7 @@ import type { LlmUsage } from "@/lib/llm/types";
 import type { MapProvider } from "@/lib/maps/types";
 import type { SpotSuggester, SpotSuggestion } from "./suggester";
 import type { Spot } from "./types";
+import { withEnglishName } from "@/lib/maps/chinese-names";
 import { reportError } from "@/lib/observability/report";
 
 /**
@@ -57,13 +58,14 @@ export async function buildSpotPool(
     let dropped = 0;
     for (let i = 0; i < suggestions.length; i += LOOKUPS_AT_ONCE) {
       const batch = suggestions.slice(i, i + LOOKUPS_AT_ONCE);
-      const found = await Promise.all(batch.map((s) => findPlace(s.name, city, country).catch(() => null)));
+      const found = await Promise.all(batch.map((s) => findPlace(provider.id === "amap" ? (s.localName ?? s.name) : s.name, city, country).catch(() => null)));
       batch.forEach((s, j) => {
         const hit = found[j];
         if (!hit) return void dropped++;
         const visitMin = clampVisit(s.visitMinutes, s.length);
         const tags = [...hit.place.tags, ...(s.length === "full_day" ? ["full-day"] : s.length === "half_day" ? ["half-day"] : [])];
-        const place = { ...hit.place, localName: hit.place.localName ?? s.localName, durationMin: visitMin, tags };
+        const named = withEnglishName(hit.place, s.name);
+        const place = { ...named, localName: named.localName ?? s.localName, durationMin: visitMin, tags };
         const spot: Spot = { kind: s.kind, place, why: s.why, source: "ai", hours: hit.hours, visitMin, length: s.length, bestTime: s.bestTime, pairsWith: s.pairsWith.slice(0, 3) };
         if (!add(spot)) dropped++;
       });

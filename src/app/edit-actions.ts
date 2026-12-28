@@ -5,7 +5,7 @@ import { BookedStay, EditRequest, type Trip, tripLegs } from "@/lib/domain/schem
 import { enqueue } from "@/lib/jobs/queue";
 import { getTripEditor } from "@/lib/llm/trip-editor";
 import { resolveProvider } from "@/lib/maps/registry";
-import { stayNights } from "@/lib/planner/booked-stays";
+import { locateHotel, stayNights } from "@/lib/planner/booked-stays";
 import { EditError, editScope, stayUnits } from "@/lib/planner/ai-edit";
 import { type AiAction, confirmCopy, QuotaExceededError, refundUnits, remaining, reserveUnits } from "@/lib/quota/quota";
 import { currentUserId } from "@/lib/session/user";
@@ -35,7 +35,7 @@ async function priceStay(trip: Trip & { plan: NonNullable<Trip["plan"]> }, stay:
   const nights = stayNights(stay, trip.plan.days.map((d) => d.date));
   const legs = tripLegs(trip.preferences);
   const leg = legs.findLast((l) => l.firstDay <= (nights[0] ?? 1)) ?? legs[0];
-  const at = await resolveProvider(leg.country).geocode(stay.name, leg.country).catch(() => null);
+  const at = await locateHotel(stay.name, leg, resolveProvider(leg.country));
   if (!at) throw new EditError(`Jom couldn't find ${stay.name} on the map. Try its full name or address.`);
   return stayUnits(trip.plan, stay, at);
 }

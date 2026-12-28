@@ -150,7 +150,7 @@ export function StopCard({
         <div className="flex items-start gap-2">
           <h3 className="min-w-0 flex-1 font-bold leading-tight">
             {stop.kind === "stay" && (stop.stayAction === "check_out" ? "Check out: " : "Check in: ")}
-            {stop.place.name} {stop.place.localName && <span className="font-semibold">{stop.place.localName}</span>}
+            {stop.place.name} {stop.place.localName && stop.place.localName !== stop.place.name && <span className="font-semibold">{stop.place.localName}</span>}
           </h3>
           {menu}
         </div>

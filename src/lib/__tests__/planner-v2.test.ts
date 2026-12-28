@@ -115,8 +115,8 @@ describe("generatePlan from a spot pool", () => {
     const planner = fakePlanner((input) => ({
       title: "Tokyo, 2 days",
       days: [
-        { day: 1, theme: "Cable cars and views", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: ["Book the cable car ahead."], noDinner: "", stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
-        { day: 2, theme: "Old town", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], noDinner: "", stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
+        { day: 1, theme: "Cable cars and views", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: ["Book the cable car ahead."], noDinner: "", freeTime: "", stops: [stop("bana", "Ba Na Hills", "08:30", "17:00", { note: "Go early" }), stop("", "Real Ramen", "18:00", "19:00", { kind: "meal", category: "food", travelMode: "transit" })] },
+        { day: 2, theme: "Old town", returnMin: 0, returnMode: "walk", city: "Tokyo", notes: [], noDinner: "", freeTime: "", stops: [stop(sights[1].providerPlaceId, sights[1].name, "09:00", "10:30"), stop("", "Made-up Diner", "12:00", "13:00", { kind: "meal", category: "food" }), stop(sights[2].providerPlaceId, sights[2].name, "13:20", "15:00")] },
       ],
       stays: [{ areaName: "Shinjuku", days: [1, 2], avgTravelMin: 20, stayType: "hotel", booked: false, blurb: "Central" }],
       warnings: [`Book ${input.places.find((p) => p.id === "bana")!.name} cable car tickets ahead.`],
@@ -175,7 +175,7 @@ describe("generatePlan from a spot pool", () => {
       const planner = fakePlanner((input) => ({
         title: "Tokyo and Seoul, 4 days",
         days: input.days.map((d) => ({
-          day: d.day, theme: "", noDinner: "Free evening.", city: d.city, notes: d.day === 3 ? ["Flight HND to GMP at 09:00."] : [], returnMin: d.day === 1 ? 25 : 0, returnMode: "transit" as const,
+          day: d.day, theme: "", noDinner: "Free evening.", freeTime: "", city: d.city, notes: d.day === 3 ? ["Flight HND to GMP at 09:00."] : [], returnMin: d.day === 1 ? 25 : 0, returnMode: "transit" as const,
           stops: [
             ...(d.day === 1 ? [stop("", "Hotel Gracery Shinjuku", "09:00", "09:20", { kind: "stay", stayAction: "check_in", note: "Drop your bags." })] : []),
             ...(d.day === 1 ? [stop("", "Made-up Inn", "21:00", "21:10", { kind: "stay", stayAction: "check_in" })] : []),

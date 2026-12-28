@@ -22,6 +22,8 @@ export const IN_PROCESS_BUDGET_MS = 280_000;
 
 /** Longest wait for a city's spot list. Past it, Claude plans from its own knowledge and map searches. */
 const POOL_WAIT_MS = 100_000;
+/** The durable runner has 300 s for this step alone, and several new cities can queue for the map. */
+const POOL_WAIT_DURABLE_MS = 180_000;
 
 /** The in-process job ran out of time. */
 export class PlanTimeoutError extends Error {
@@ -100,7 +102,7 @@ export async function gatherPlanInputs(tripId: string, runner: PlanProgress["run
     legs.map(async (leg) => ({
       city: leg.city,
       country: leg.country,
-      spots: await within(POOL_WAIT_MS, ensureCityPool(leg, { store: cityPoolStore() })).catch((e: unknown) => {
+      spots: await within(runner === "durable" ? POOL_WAIT_DURABLE_MS : POOL_WAIT_MS, ensureCityPool(leg, { store: cityPoolStore() })).catch((e: unknown) => {
         log("pool unavailable", { city: leg.city, error: e instanceof Error ? e.message : e });
         return [];
       }),

@@ -43,3 +43,4 @@ New decisions get the next number. A changed decision gets a new ADR that supers
 | [0036](0036-cloud-browser-for-rednote.md) | RedNote links open in a cloud browser | Accepted |
 | [0037](0037-read-the-posts-pictures.md) | Jom always reads a post's pictures | Accepted |
 | [0038](0038-dinners-and-long-visits.md) | A plan says where dinner is, and what to do inside a long visit | Accepted |
+| [0039](0039-open-hours-and-chinese-maps.md) | No hours left empty without a reason, and real name search in mainland China | Accepted |

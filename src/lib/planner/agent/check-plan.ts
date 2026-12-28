@@ -18,7 +18,7 @@ import { type TransitLevel, transitLevel } from "../transport";
  *   day. A place closed that day, two stops at the same time, travel faster than
  *   any car could go, a stop during a booked train, a night with nowhere to
  *   sleep. Or a part of the plan that is not there: a restaurant the map can't
- *   find (it would be dropped), a day with no dinner and no reason given, a
+ *   find (it would be dropped), a day with no dinner or with hours left empty and no reason given, a
  *   visit of hours with nothing said about it. The agent must resolve these before the plan is accepted.
  * - hint: a rule of thumb (public transport, prices, pace, how late a day ends,
  *   station buffers). Jom's rules of thumb can be wrong, so hints never block,
@@ -44,6 +44,7 @@ export type Issue = {
     | "not_on_map"
     | "no_dinner"
     | "no_steps"
+    | "open_hours"
     // hint: rules of thumb
     | "other_city"
     | "saved_missing"
@@ -172,6 +173,12 @@ function checkDay(day: DraftDay, info: CheckContext["days"][number], ctx: CheckC
   checkTickets(day, info, ctx.tickets, issues);
   if (!hasDinner(day.stops) && !day.noDinner.trim()) {
     issues.push({ severity: "fix", code: "no_dinner", day: d, message: `Day ${d} has no dinner (no meal from 16:30 on), and noDinner gives no reason.` });
+  }
+
+  const open = longestOpenTime(day, info, ctx);
+  const most = ctx.pace === "relaxed" || ctx.slow ? 240 : 180;
+  if (open && open.to - open.from >= most && !(day.freeTime ?? "").trim()) {
+    issues.push({ severity: "fix", code: "open_hours", day: d, message: `Day ${d} has nothing planned from ${hhmm(open.from)} to ${hhmm(open.to)} (${Math.round((open.to - open.from) / 6) / 10} hours), and freeTime gives no reason.` });
   }
 
   // Rules of thumb about the shape of the day.
@@ -315,6 +322,39 @@ function checkTickets(day: DraftDay, info: CheckContext["days"][number], tickets
       }
     }
   }
+}
+
+/**
+ * The longest stretch between 09:00 and 18:00 with no stop, travel or booked
+ * ticket in it. Before the traveller sets out on the first day, and after they
+ * leave on the last, is not open time.
+ */
+function longestOpenTime(day: DraftDay, info: CheckContext["days"][number], ctx: CheckContext): { from: number; to: number } | null {
+  const busy: [number, number][] = [];
+  const onTheWay: [number, number][] = [];
+  for (const t of ctx.tickets) {
+    const [departDate, departTime] = t.departAt.split("T");
+    const [arriveDate, arriveTime] = t.arriveAt?.split("T") ?? [];
+    if (departDate !== info.date && arriveDate !== info.date) continue;
+    const [before, after] = t.mode === "flight" ? [180, 90] : [45, 30];
+    onTheWay.push([departDate === info.date ? toMin(departTime) - before : 0, arriveDate === info.date ? toMin(arriveTime) + after : 24 * 60]);
+  }
+  for (const s of day.stops) {
+    if (HHMM.test(s.start) && HHMM.test(s.end)) busy.push([toMin(s.start) - s.travelMin, toMin(s.end)]);
+  }
+  let from = 9 * 60;
+  let to = 18 * 60;
+  const byTime = [...busy, ...onTheWay].sort((a, b) => a[0] - b[0]);
+  if (info.day === 1 && byTime.length > 0) from = Math.max(from, onTheWay.length ? Math.min(...onTheWay.map((x) => x[1])) : byTime[0][0]);
+  if (info.day === ctx.days.length && byTime.length > 0) to = Math.min(to, onTheWay.length ? Math.max(...onTheWay.map((x) => x[0])) : Math.max(...byTime.map((x) => x[1])));
+  let best: { from: number; to: number } | null = null;
+  let at = from;
+  for (const [a, b] of [...byTime, [to, to] as const]) {
+    const end = Math.min(a, to);
+    if (end > at && (!best || end - at > best.to - best.from)) best = { from: at, to: end };
+    at = Math.max(at, b);
+  }
+  return best;
 }
 
 /** Where a stop is: a known place, or a booked hotel. */

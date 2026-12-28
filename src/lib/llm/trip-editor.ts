@@ -45,7 +45,7 @@ export type TripEditorInput = {
 };
 
 // An edit rewrites the day's notes, so a reason for no dinner goes straight there.
-const PlannedDay = TripPlannerOutput.shape.days.element.omit({ noDinner: true });
+const PlannedDay = TripPlannerOutput.shape.days.element.omit({ noDinner: true, freeTime: true });
 
 export const TripEditorOutput = z.object({
   days: z.array(PlannedDay).describe("Every editable day, rewritten in full (unchanged stops included), in order. No other days."),

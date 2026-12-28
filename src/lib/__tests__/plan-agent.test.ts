@@ -27,7 +27,7 @@ type DraftStop = TripPlannerOutput["days"][number]["stops"][number];
 const stop = (placeId: string, name: string, start: string, end: string, extra: Partial<DraftStop> = {}): DraftStop => ({
   placeId, name, category: "sight", kind: "visit", stayAction: "none", start, end, travelMin: 10, travelMode: "walk", note: "", dishes: [], inside: [], ...extra,
 });
-const day = (n: number, stops: DraftStop[]): TripPlannerOutput["days"][number] => ({ day: n, theme: "", city: "Tokyo", notes: [], noDinner: "Free evening.", stops, returnMin: 0, returnMode: "walk" });
+const day = (n: number, stops: DraftStop[]): TripPlannerOutput["days"][number] => ({ day: n, theme: "", city: "Tokyo", notes: [], noDinner: "Free evening.", freeTime: "Free time.", stops, returnMin: 0, returnMode: "walk" });
 const planOf = (days: TripPlannerOutput["days"]): TripPlannerOutput => ({
   title: "Tokyo, 2 days",
   days,
@@ -154,6 +154,28 @@ describe("plan checker", () => {
     expect(noDinner({ stops: park("12:00") })).toEqual([["fix", 2]]);
     // A step after the visit has ended does not count.
     expect(noDinner({ stops: park("20:30") })).toEqual([["fix", 2]]);
+  });
+
+  it("reports hours left open unless Claude says why (Chew's Yunnan plan, Dec 28)", () => {
+    const open = (over: Partial<TripPlannerOutput["days"][number]>, c: Partial<CheckContext> = {}, n = 2) => {
+      const plan = goodPlan();
+      Object.assign(plan.days[n - 1], { freeTime: "" }, over);
+      return checkPlan(plan, ctx(c)).filter((i) => i.code === "open_hours" && i.day === n).map((i) => i.message);
+    };
+    const meal = (start: string, end: string) => stop(soba.providerPlaceId, "Ueno Yabu Soba", start, end, { kind: "meal", category: "food" });
+    const threeDays = { days: [...ctx().days, { day: 3, date: "2027-03-17", weekday: "Wednesday", city: "Tokyo" }] };
+    // A day in the middle of the trip with nothing on it, and one with only lunch and dinner.
+    expect(open({ stops: [] }, threeDays)).toEqual(["Day 2 has nothing planned from 09:00 to 18:00 (9 hours), and freeTime gives no reason."]);
+    expect(open({ stops: [meal("12:30", "13:30"), stop("", "Dinner", "20:00", "21:00", { kind: "meal" })] }, threeDays)[0]).toMatch(/from 13:30 to 18:00/);
+    expect(open({ stops: [], freeTime: "You asked for a rest day." }, threeDays)).toEqual([]);
+    expect(open({ stops: [stop(ueno.providerPlaceId, "Ueno Park", "09:30", "12:00"), meal("12:30", "13:30"), stop(museum.providerPlaceId, "Tokyo National Museum", "14:00", "17:00")] }, threeDays)).toEqual([]);
+    // Hours on a booked train are not open; the afternoon after it is.
+    const train = { mode: "train" as const, from: "Kunming", to: "Dali", departAt: "2027-03-16T08:34", arriveAt: "2027-03-16T10:48" };
+    expect(open({ stops: [meal("12:30", "13:30")] }, { ...threeDays, tickets: [train] })[0]).toMatch(/from 13:30 to 18:00/);
+    // Before landing on the first day and after leaving on the last is not open time.
+    const flight = (date: string, from: string, to: string) => ({ mode: "flight" as const, from: "KUL", to: "KMG", departAt: `${date}T${from}`, arriveAt: `${date}T${to}` });
+    expect(open({ stops: [] }, { tickets: [flight("2027-03-15", "13:05", "17:00")] }, 1)).toEqual([]);
+    expect(open({ stops: [] }, { tickets: [flight("2027-03-16", "13:00", "17:00")] }, 2)).toEqual([]);
   });
 
   it("reports a visit of 3 hours or more with no steps inside", () => {
@@ -294,7 +316,7 @@ describe("planning agent", () => {
     const { plan } = await generatePlan({ prefs: prefs(), spotPool: pool }, { ...deps(planner), provider });
     expect(JSON.parse(resultsIn(requests[1])[0]).mustResolve).toEqual([expect.stringMatching(/no place found by the name of Made-up Diner \(day 1\)/)]);
     expect(plan.days[0].stops.at(-1)?.place.name).toBe("Real Ramen");
-    expect(plan.days[0].notes).toEqual([]);
+    expect(plan.days[0].notes).toEqual(["Free time."]);
     // Each name is looked up once, not again when the plan is saved.
     expect(lookups).toEqual(["Made-up Diner", "Real Ramen"]);
   });

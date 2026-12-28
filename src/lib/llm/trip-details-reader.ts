@@ -48,7 +48,7 @@ export const TripDetailsOutput = z.object({
   stays: z
     .array(
       z.object({
-        name: z.string().describe("Hotel or homestay name; for an Airbnb or apartment without a name, its address"),
+        name: z.string().describe("Hotel or homestay name, copied exactly as written with its branch in brackets, never translated or explained; for an Airbnb or apartment without a name, its address"),
         city: z.string().describe("City in English"),
         checkIn: DateOrEmpty,
         checkOut: DateOrEmpty,
@@ -129,6 +129,9 @@ const SYSTEM = `You fill in a trip planning form from what a traveller pasted or
 - Count the travellers from passenger and guest names or counts. Only fill pace, focus, budget, diet and allergies when the traveller says so; never guess them.
 - When the traveller describes their days, fill days: one entry per day, saying where they sleep and where the day goes. A hotel they come back to every night is the sleepIn of those days, and a place they drive or go to from there and come back from is a day_trip, not a new city. A day spent travelling counts for the city slept in that night.
 - Every booking goes somewhere: stays, tickets, or otherBookings (car rentals, tours, tables, anything else). planNotes keeps the traveller's own plan and wishes so nothing they wrote is lost.
+- Copy hotel, restaurant and place names exactly as written, in their own script, with the branch in brackets: 云栖酒店(昆明车站北广场站) stays exactly that. Only cities and stations are given in English.
+- sleepIn is where that night's hotel is, which is not always where the day was spent: a stop on the way goes in passingThrough. Judge by the hotel's name and by where the next morning starts (a night before 玉龙雪山 is in Lijiang). When the city is still unclear, ask.
+- A meal at a named restaurant is an otherBookings entry of kind restaurant with its time. A check-in or check-out time goes in that day's note, for example 'Check in 18:30'.
 - Never invent bookings, places or dates that are not there. Leave a field empty or null when unsure. Prefer a sensible assumption (listed in assumptions) to a question; ask only when the answer would change the plan.
 - Ignore booking references, prices, ads and personal details such as passport numbers; they are not needed.
 - The text can be in any language or layout, such as a date on its own line with times and activities under it. A check-in and the next check-out belong to the same stay.
