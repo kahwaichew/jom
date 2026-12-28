@@ -1,6 +1,6 @@
 /**
  * Picks the map listing a name means. Chains list every branch under one name
- * ("格菲酒店(昆明车站北广场店)", "格菲酒店(昆明翠湖店)"), so the branch in
+ * ("云栖酒店(昆明车站北广场店)", "云栖酒店(昆明翠湖店)"), so the branch in
  * brackets counts: another branch is another place, never "close enough".
  */
 
@@ -9,7 +9,7 @@ const MIN_BRANCH = 0.3;
 
 const clean = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-/** "格菲酒店(昆明车站北广场店)" -> the name before the brackets, and the branch in them. */
+/** "云栖酒店(昆明车站北广场店)" -> the name before the brackets, and the branch in them. */
 export function splitBranch(name: string): { base: string; branch: string } {
   const m = name.normalize("NFKC").match(/^([^(]+)\(([^)]*)\)?/);
   return m ? { base: m[1].trim(), branch: m[2].trim() } : { base: name.trim(), branch: "" };
