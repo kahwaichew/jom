@@ -8,7 +8,9 @@ import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import type { PendingEdit, Plan, PlanStop, Ticket } from "@/lib/domain/schemas";
 import { shortDate } from "@/lib/format";
 import { splitNotes } from "@/lib/plan-notes";
-import { DayChip, endOf, isRestaurant, StopCard, TravelLeg } from "./day-parts";
+import { hotelTimes, openNightsAround, stayOfNight, staysToBook } from "@/lib/planner/hotel-days";
+import { addDays } from "@/lib/planner/time";
+import { DayChip, endOf, HotelTimeRow, isRestaurant, StopCard, TravelLeg } from "./day-parts";
 import { AddPlace, type SavedForTrip } from "./AddPlace";
 import { AddStay, AskGroupMenu, AskJom, EditBanner, type PaidEdit, StopMenu, UndoButton } from "./AiEdit";
 import { dayColor } from "./day-colors";
@@ -85,10 +87,16 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
   const busy = Boolean(edit && edit.status !== "failed");
   const current = plan.days.find((d) => d.day === day) ?? plan.days[0];
   const leg = legs.findLast((l) => l.firstDay <= current.day) ?? legs[0];
-  // Where the day starts (last night's stay) and ends (tonight's). The card shows tonight's, or last night's on the last day.
-  const morningStay = plan.stays.find((s) => s.days.includes(current.day - 1));
-  const tonightStay = plan.stays.find((s) => s.days.includes(current.day));
-  const stay = tonightStay ?? morningStay ?? plan.stays[0];
+  // Where the day starts (last night's stay) and ends (tonight's).
+  const morningStay = stayOfNight(plan, current.day - 1);
+  const tonightStay = stayOfNight(plan, current.day);
+  const hotel = hotelTimes(plan, current.day, tickets);
+  // Hotel prompts show only on days whose night isn't booked yet.
+  const openNights = openNightsAround(plan, current.day);
+  const suggested = staysToBook(plan);
+  const toBook = suggested.find((s) => s.days.includes(current.day));
+  // The map drops a suggestion once every night it was for is booked.
+  const mapPlan: Plan = { ...plan, stays: plan.stays.filter((s) => s.booked || suggested.some((x) => x.areaName === s.areaName)) };
   const notes = splitNotes(plan);
   const dayNotes = notes.byDay.get(current.day) ?? [];
   const multiCity = new Set(plan.days.map((d) => d.city).filter(Boolean)).size > 1;
@@ -127,7 +135,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
     return (
       <div className="mt-4 grid gap-3">
         {dayChips}
-        <PlanMap plan={plan} selectedDay={day} providerLabel={providerLabel} className="h-[68dvh] min-h-80 md:h-auto md:aspect-[4/3]" />
+        <PlanMap plan={mapPlan} selectedDay={day} providerLabel={providerLabel} className="h-[68dvh] min-h-80 md:h-auto md:aspect-[4/3]" />
       </div>
     );
   }
@@ -146,9 +154,18 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
           </span>
         </div>
 
-        {editConfirm && !previewing && <AddStay dates={plan.days.map((d) => d.date)} day={current.day} disabled={busy || quoting} onAdd={addStay} />}
+        {editConfirm && !previewing && openNights.length > 0 && (
+          <AddStay
+            key={openNights[0]}
+            dates={plan.days.map((d) => d.date)}
+            from={plan.days[openNights[0] - 1].date}
+            to={addDays(plan.days[openNights[openNights.length - 1] - 1].date, 1)}
+            disabled={busy || quoting}
+            onAdd={addStay}
+          />
+        )}
 
-        {stay && (
+        {toBook && (
           <Link
             href={`/trips/${tripId}/stay`}
             className="flex items-center gap-3 rounded-2xl bg-lime-soft p-3 ring-1 ring-[#dcefa8]"
@@ -157,11 +174,10 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
               <BedDouble className="size-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <b className="block">{stay.booked ? `Your stay: ${stay.areaName}` : `Stay near ${stay.areaName}`}</b>
+              <b className="block">Stay near {toBook.areaName}</b>
               <span className="text-xs text-mute">
-                {stay.booked && !stay.avgTravelMin
-                  ? `Booked · nights of Day ${stay.days[0]}${stay.days.length > 1 ? ` to ${stay.days[stay.days.length - 1]}` : ""}`
-                  : `About ${stay.avgTravelMin} min to your Day ${stay.days[0]} to ${stay.days[stay.days.length - 1]} stops`}
+                About {toBook.avgTravelMin} min to your Day {toBook.days[0]}
+                {toBook.days.length > 1 ? ` to ${toBook.days[toBook.days.length - 1]}` : ""} stops
               </span>
             </span>
             <ChevronRight className="size-5 text-mute" />
@@ -169,6 +185,11 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
         )}
 
         <ol className="grid gap-0">
+          {hotel.leave && (
+            <li>
+              <HotelTimeRow kind="leave" time={hotel.leave} />
+            </li>
+          )}
           {current.stops.map((s, i) => {
             const prev = current.stops[i - 1];
             const here = ticketsBefore(s.start).filter((t) => !prev || t.departAt.slice(11) > prev.start);
@@ -178,7 +199,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
                 {i === 0 && here.length === 0 && s.kind !== "stay" && morningStay && s.travelMin !== undefined && (
                   <TravelLeg
                     stop={s}
-                    label={`from ${stayLabel(morningStay)}`}
+                    label={hotel.leave ? undefined : `from ${stayLabel(morningStay)}`}
                     from={{ location: morningStay.center, name: morningStay.areaName }}
                     to={endOf(s)}
                     country={legCountry}
@@ -207,12 +228,17 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
             <li>
               <TravelLeg
                 stop={{ travelMin: current.returnMin, travelMode: current.returnMode }}
-                label={`back to ${stayLabel(tonightStay)}`}
+                label={hotel.back ? undefined : `back to ${stayLabel(tonightStay)}`}
                 from={endOf(current.stops[current.stops.length - 1])}
                 to={{ location: tonightStay.center, name: tonightStay.areaName }}
                 country={legCountry}
                 city={current.city ?? leg?.city}
               />
+            </li>
+          )}
+          {hotel.back && (
+            <li>
+              <HotelTimeRow kind="back" time={hotel.back} />
             </li>
           )}
           {dayTickets
@@ -285,7 +311,7 @@ export function PlanView({ tripId, plan: fromServer, country, ticketLinks, provi
 
       <aside className="hidden xl:block">
         <div className="sticky top-6">
-          <PlanMap plan={plan} selectedDay={current.day} providerLabel={providerLabel} cooperative className="aspect-square" />
+          <PlanMap plan={mapPlan} selectedDay={current.day} providerLabel={providerLabel} cooperative className="aspect-square" />
         </div>
       </aside>
     </div>

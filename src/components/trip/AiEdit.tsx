@@ -305,8 +305,8 @@ export function UndoButton({ tripId, disabled }: { tripId: string; disabled: boo
   );
 }
 
-/** "Booked your hotel?": the traveller adds a hotel booked after planning. Uses 5 AI edits (Claude re-plans those days). */
-export function AddStay({ dates, day, disabled, onAdd }: { dates: string[]; day: number; disabled: boolean; onAdd: (edit: PaidEdit) => void }) {
+/** "Booked your hotel?": the traveller adds a hotel booked after planning, for the open nights (from, to = the dates to suggest). Uses 1 or 5 AI edits. */
+export function AddStay({ dates, from, to, disabled, onAdd }: { dates: string[]; from: string; to: string; disabled: boolean; onAdd: (edit: PaidEdit) => void }) {
   const [open, setOpen] = useState(false);
   const last = dates[dates.length - 1];
   const nextDay = (d: string) => {
@@ -315,8 +315,8 @@ export function AddStay({ dates, day, disabled, onAdd }: { dates: string[]; day:
     return x.toISOString().slice(0, 10);
   };
   const [name, setName] = useState("");
-  const [checkIn, setCheckIn] = useState(dates[day - 1] ?? dates[0]);
-  const [checkOut, setCheckOut] = useState(last > (dates[day - 1] ?? dates[0]) ? last : nextDay(last));
+  const [checkIn, setCheckIn] = useState(from);
+  const [checkOut, setCheckOut] = useState(to);
   const ready = name.trim().length >= 2 && checkOut > checkIn;
   if (!open) {
     return (
