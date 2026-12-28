@@ -232,13 +232,21 @@ type GooglePlace = {
  */
 export class GoogleProvider implements MapProvider {
   readonly id = "google" as const;
-  /** Real road times cost money and need the Routes API on the key: off unless JOM_GOOGLE_ROUTES=1. */
+  /** Real road times cost money past a free amount: off unless given `takeRoutes`, which keeps the daily limit. */
   readonly driveTimes?: MapProvider["driveTimes"];
   constructor(
     private readonly apiKey: string,
-    { roads = false } = {},
+    { takeRoutes }: { takeRoutes?: (wanted: number) => Promise<number> } = {},
   ) {
-    if (roads) this.driveTimes = (pairs) => this.roadTimes(pairs);
+    if (takeRoutes) {
+      this.driveTimes = async (pairs) => {
+        if (pairs.length === 0) return [];
+        // Counted before asking, so the limit holds even if this job stops halfway.
+        const allowed = await takeRoutes(pairs.length);
+        const times = await this.roadTimes(pairs.slice(0, allowed));
+        return pairs.map((_, i) => times[i] ?? null);
+      };
+    }
   }
 
   async searchPlaces(input: SearchPlacesInput): Promise<Place[]> {
@@ -313,7 +321,11 @@ export class GoogleProvider implements MapProvider {
     };
   }
 
-  /** One Compute Routes request per leg, without live traffic (the cheapest kind). */
+  /**
+   * One Compute Routes request per leg, without live traffic (the cheapest kind).
+   * Once Google refuses one (the daily limit is used up, or the API is off), the
+   * rest are not asked: those legs keep Jom's estimates.
+   */
   private async roadTimes(pairs: { from: LatLng; to: LatLng }[]): Promise<(RoadTime | null)[]> {
     const point = (p: LatLng) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
     const one = async ({ from, to }: { from: LatLng; to: LatLng }): Promise<RoadTime | null> => {
@@ -327,8 +339,19 @@ export class GoogleProvider implements MapProvider {
       const seconds = Number.parseFloat(route?.duration ?? "");
       return seconds > 0 ? { minutes: Math.ceil(seconds / 60), km: Math.round((route?.distanceMeters ?? 0) / 100) / 10 } : null;
     };
-    const out: (RoadTime | null)[] = [];
-    for (let i = 0; i < pairs.length; i += 10) out.push(...(await Promise.all(pairs.slice(i, i + 10).map(one))));
+    const out: (RoadTime | null)[] = pairs.map(() => null);
+    let refused = false;
+    for (let i = 0; i < pairs.length && !refused; i += 10) {
+      await Promise.all(
+        pairs.slice(i, i + 10).map(async (pair, j) => {
+          out[i + j] = await one(pair).catch((e: unknown) => {
+            if (!refused) console.error("[google-routes] using estimates", e instanceof Error ? e.message : e);
+            refused = true;
+            return null;
+          });
+        }),
+      );
+    }
     return out;
   }
 
