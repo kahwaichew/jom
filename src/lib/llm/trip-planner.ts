@@ -115,7 +115,7 @@ export const TripPlannerOutput = z.object({
   ),
   stays: z.array(
     z.object({
-      areaName: z.string().describe("A neighbourhood or landmark to stay near, as on Google Maps"),
+      areaName: z.string().describe("One neighbourhood, station or landmark to stay near, by its plain name on Google Maps, such as \"Shinjuku Station\". No added words like \"area\" or \"near\"."),
       days: z.array(z.number().int()).describe("The nights' days this base covers"),
       avgTravelMin: z.number().int().describe("Typical one-way minutes from this base to those days' stops"),
       stayType: z.enum(["hotel", "homestay", "resort", "hostel"]),
