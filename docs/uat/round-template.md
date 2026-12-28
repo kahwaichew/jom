@@ -28,6 +28,8 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run.
 | UAT-20 | | | | | | | | |
 | UAT-24 | | | | | | | | |
 | UAT-25 | | | | | | | | |
+| UAT-27 | | | | | | | | |
+| UAT-28 | | | | | | | | |
 | UAT-30 | | | | | | | | |
 | UAT-31 | | | | | | | | |
 | UAT-40 | | | | | | | | |
@@ -68,6 +70,7 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run.
 | UAT-114 | | | | | | | | |
 | UAT-117 | | | | | | | | |
 | UAT-120 | | | | | | | | |
+| UAT-122 | | | | | | | | |
 
 Add rows for the **should** cases you ran.
 
