@@ -31,11 +31,11 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run.
 | UAT-27 | | | | | | | | |
 | UAT-28 | | | | | | | | |
 | UAT-29 | | | | | | | | |
+| UAT-30 | | | | | | | | |
+| UAT-31 | | | | | | | | |
 | UAT-34 | | | | | | | | |
 | UAT-35 | | | | | | | | |
 | UAT-36 | | | | | | | | |
-| UAT-30 | | | | | | | | |
-| UAT-31 | | | | | | | | |
 | UAT-40 | | | | | | | | |
 | UAT-41 | | | | | | | | |
 | UAT-42 | | | | | | | | |
@@ -73,9 +73,9 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run.
 | UAT-113 | | | | | | | | |
 | UAT-114 | | | | | | | | |
 | UAT-117 | | | | | | | | |
-| UAT-123 | | | | | | | | |
 | UAT-120 | | | | | | | | |
 | UAT-122 | | | | | | | | |
+| UAT-123 | | | | | | | | |
 
 Add rows for the **should** cases you ran.
 
