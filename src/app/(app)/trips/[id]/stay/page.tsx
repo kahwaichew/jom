@@ -3,6 +3,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { BedDouble, ExternalLink } from "lucide-react";
 import { TripHeader } from "@/components/trip/TripHeader";
 import { hotelLinks, type AffiliateIds } from "@/lib/booking/links";
+import { tripLegs } from "@/lib/domain/schemas";
 import { loadTrip } from "@/lib/trips/load";
 import { addDays } from "@/lib/planner/time";
 
@@ -19,6 +20,7 @@ async function Stay({ params }: { params: PageProps<"/trips/[id]/stay">["params"
   const { trip } = await loadTrip(id);
   const p = trip.preferences;
   const stays = trip.plan?.stays ?? [];
+  const legs = tripLegs(p);
 
   return (
     <>
@@ -30,15 +32,17 @@ async function Stay({ params }: { params: PageProps<"/trips/[id]/stay">["params"
         {stays.map((s, i) => {
           const firstDay = s.days[0];
           const lastDay = s.days[s.days.length - 1];
+          const leg = legs.findLast((l) => l.firstDay <= firstDay) ?? legs[0];
           const links = hotelLinks(
             {
-              country: p.country,
-              city: p.city,
+              country: leg.country,
+              city: leg.city,
               area: s.areaName,
+              center: s.center,
               checkIn: addDays(p.startDate, firstDay - 1),
               nights: lastDay - firstDay + 1,
               adults: p.adults + p.elders,
-              children: p.infants,
+              infants: p.infants,
             },
             process.env as AffiliateIds,
           );
@@ -57,7 +61,7 @@ async function Stay({ params }: { params: PageProps<"/trips/[id]/stay">["params"
               </div>
               <p className="mt-2 text-sm">{s.blurb}</p>
               <p className="mt-1 text-xs text-mute">About {s.avgTravelMin} min on average to your stops.</p>
-              {p.country === "CN" && (
+              {leg.country === "CN" && (
                 <p className="mt-2 rounded-xl bg-lime-soft p-2 text-xs text-lime-text">
                   In mainland China, foreign passport holders can only stay at hotels licensed for foreign guests. Trip.com shows this on each hotel.
                 </p>
@@ -75,6 +79,11 @@ async function Stay({ params }: { params: PageProps<"/trips/[id]/stay">["params"
                   </a>
                 ))}
               </div>
+              {links.some((l) => l.wholeCity) && !s.booked && (
+                <p className="mt-2 text-xs text-mute">
+                  Agoda opens all of {leg.city}. Look for {s.areaName} there.
+                </p>
+              )}
             </section>
           );
         })}

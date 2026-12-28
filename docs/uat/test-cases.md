@@ -39,7 +39,7 @@ Each case is a goal for the tester, the acceptance criteria that decide Pass or 
 ## Plan screens and booking
 | ID | Goal given to the tester | Acceptance criteria | Priority |
 |---|---|---|---|
-| UAT-20 | Find where to stay for your trip and open a booking link. | The stay card names an area and why; the link opens the partner with the right city and dates. | must |
+| UAT-20 | Find where to stay for your trip and open a booking link. | The stay card names an area and why; Booking.com opens hotels around that area and Agoda opens the right city, both with the trip's dates, guests and about one room per two adults. In a trip with several cities, each card opens its own city. | must |
 | UAT-21 | See today's stops on the map and open one in your maps app. | The map shows the day's stops in order; the stop opens in Google Maps, Amap or NAVER, as fits the country. | should |
 | UAT-22 | Turn on airplane mode and open your plan. | The opened plan shows offline with an offline pill; plans never opened show the offline page. | should |
 | UAT-23 | Look at a meal stop and a leg where the plan takes a taxi. | Places to eat show rating, reviews and price (other stops don't); a meal names up to 3 dishes, each opening an image search. A taxi leg offers public transport plus walking when the city's transport isn't poor; a ride under 30 min of walking offers walking. The plan's own mode is never repeated. | should |
