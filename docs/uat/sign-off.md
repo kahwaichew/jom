@@ -31,4 +31,4 @@
 - [x] **Closed for the portfolio**: UAT round 1 is complete as a record of the process. Jom is **not** accepted for a public launch until the remaining must cases are tested.
 - [ ] **No go**: run another round after the fixes listed above.
 
-Signed: ____________ (Chew, product owner) · Date: ____________
+Signed: Chew (product owner), approved in writing on 28 Dec 2026 · Date: 28 Dec 2026 (Singapore time)
