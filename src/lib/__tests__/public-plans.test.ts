@@ -47,6 +47,17 @@ describe("what a public plan leaves out", () => {
     expect(p.days.flatMap((d) => d.stops).some((s) => s.place.name.includes("Hotel"))).toBe(false);
   });
 
+  it("shows the steps inside a long visit, without personal ones", () => {
+    const t = structuredClone(daNang);
+    const beach = t.plan!.days[0].stops[2];
+    beach.inside = [
+      { start: "17:00", name: "Sunset walk", kind: "see", note: "Easy with a stroller." },
+      { start: "17:45", name: "Drinks at Seashore Hotel", kind: "eat", note: "" },
+    ];
+    t.preferences.bookedStays = [{ name: "Seashore Hotel", checkIn: "2027-11-02", checkOut: "2027-11-03" }];
+    expect(pub(t).days[0].stops.find((s) => s.start === beach.start)!.inside).toEqual([{ start: "17:00", name: "Sunset walk", kind: "see", note: "" }]);
+  });
+
   it("drops the travel time after a hotel check-in", () => {
     const t = structuredClone(daNang);
     const stops = t.plan!.days[0].stops;

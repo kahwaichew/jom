@@ -5,7 +5,9 @@ import type { PlannerPlace } from "@/lib/llm/trip-planner";
 import { centroid, haversineM } from "@/lib/maps/geo";
 import type { MapProvider } from "@/lib/maps/types";
 import type { Spot } from "@/lib/spots/types";
-import { dishesOf, hhmm, lookUp, lookupKey, round, searchFood } from "./ai-plan";
+import { dishesOf, round, searchFood } from "./ai-plan";
+import { hhmm, insideOf } from "./day-shape";
+import { lookUp, lookupKey } from "./look-up";
 import { bookedInPlan, matchStay, placeProvider, stayDays, stayNights, stayPlace } from "./booked-stays";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -213,6 +215,7 @@ export async function editWithClaude(
     travelMode: s.travelMode,
     note: s.note,
     dishes: s.dishes,
+    inside: s.inside,
     kept: s.kept || undefined,
     saved: s.origin === "saved" || undefined,
     visitMin: poolInfo.get(s.place.providerPlaceId)?.visitMin,
@@ -296,6 +299,8 @@ export async function editWithClaude(
         origin: existing?.stop.origin ?? (request.kind === "add_place" && place.providerPlaceId === request.place.providerPlaceId ? "saved" : "suggested"),
         note: s.note,
         dishes: dishesOf(s) ?? (s.kind === "meal" ? existing?.stop.dishes : undefined),
+        // Dropped by mistake: the old steps still hold only if the visit kept its times.
+        inside: insideOf(s) ?? (existing?.stop.start === hhmm(s.start) && existing.stop.end === hhmm(s.end) ? existing.stop.inside : undefined),
         travelMin: Math.max(0, Math.round(s.travelMin)),
         travelMode: s.travelMode,
         hoursChecked: s.kind === "visit" ? (existing?.stop.hoursChecked ?? Boolean(candidate?.hours ?? hit?.hours ?? place.opens)) : undefined,
@@ -321,7 +326,7 @@ export async function editWithClaude(
   });
 
   const signature = (p: Pick<Plan, "days">) =>
-    JSON.stringify(p.days.filter((d) => scope.includes(d.day)).map((d) => d.stops.map((s) => [s.place.providerPlaceId, s.start, s.end])));
+    JSON.stringify(p.days.filter((d) => scope.includes(d.day)).map((d) => d.stops.map((s) => [s.place.providerPlaceId, s.start, s.end, s.inside ?? []])));
   if (!newStay && signature({ days }) === signature(plan)) {
     throw new EditError(output.summary || "Claude found nothing to change for that request.");
   }

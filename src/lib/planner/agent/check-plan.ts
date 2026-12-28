@@ -2,7 +2,9 @@ import type { Budget, LatLng, Ticket } from "@/lib/domain/schemas";
 import type { PlannerPlace, TripPlannerOutput } from "@/lib/llm/trip-planner";
 import { haversineM, roughMinutes } from "@/lib/maps/geo";
 import { matchStay } from "../booked-stays";
+import { hasDinner, lacksSteps } from "../day-shape";
 import { hoursOn } from "../hours";
+import { lookupKey, type NamedHit } from "../look-up";
 import { toMin } from "../time";
 import { type TransitLevel, transitLevel } from "../transport";
 
@@ -15,7 +17,9 @@ import { type TransitLevel, transitLevel } from "../transport";
  * - fix: a hard fact the plan contradicts, which a traveller would hit on the
  *   day. A place closed that day, two stops at the same time, travel faster than
  *   any car could go, a stop during a booked train, a night with nowhere to
- *   sleep. The agent must resolve these before the plan is accepted.
+ *   sleep. Or a part of the plan that is not there: a restaurant the map can't
+ *   find (it would be dropped), a day with no dinner and no reason given, a
+ *   visit of hours with nothing said about it. The agent must resolve these before the plan is accepted.
  * - hint: a rule of thumb (public transport, prices, pace, how late a day ends,
  *   station buffers). Jom's rules of thumb can be wrong, so hints never block,
  *   never cost a turn on their own, and Claude is free to ignore them.
@@ -37,6 +41,9 @@ export type Issue = {
     | "impossible_travel"
     | "ticket_clash"
     | "night_uncovered"
+    | "not_on_map"
+    | "no_dinner"
+    | "no_steps"
     // hint: rules of thumb
     | "other_city"
     | "saved_missing"
@@ -59,6 +66,8 @@ export type CheckContext = {
   days: { day: number; date: string; weekday: string; city: string; plan?: { getAround?: string } }[];
   /** Every place the agent may use by id, including ones it found with search_places. */
   places: Map<string, PlannerPlace>;
+  /** Places Claude named itself that the map was asked about, by lookupKey. Null: not found. Missing: not asked. */
+  named?: Map<string, NamedHit | null>;
   /** Country of each trip city, for the transport hint. */
   countryOf: (city: string) => string;
   savedIds: string[];
@@ -149,6 +158,9 @@ function checkDay(day: DraftDay, info: CheckContext["days"][number], ctx: CheckC
 
     if (s.kind !== "stay") checkPlace(s, label, info, ctx, used, issues, start, end);
     if (s.kind === "visit") visits++;
+    if (lacksSteps(s)) {
+      issues.push({ severity: "fix", code: "no_steps", day: d, placeId: s.placeId || undefined, message: `${label} takes ${Math.round((end - start) / 6) / 10} hours, and inside has no steps between ${s.start} and ${s.end}.` });
+    }
 
     const at = locate(s, ctx);
     if (at && prevAt) checkTravel(s, label, d, prevAt, at, prevName, level, info.city, ctx, issues);
@@ -158,6 +170,9 @@ function checkDay(day: DraftDay, info: CheckContext["days"][number], ctx: CheckC
   }
 
   checkTickets(day, info, ctx.tickets, issues);
+  if (!hasDinner(day.stops) && !day.noDinner.trim()) {
+    issues.push({ severity: "fix", code: "no_dinner", day: d, message: `Day ${d} has no dinner (no meal from 16:30 on), and noDinner gives no reason.` });
+  }
 
   // Rules of thumb about the shape of the day.
   const last = day.stops.at(-1);
@@ -184,7 +199,13 @@ function checkPlace(
   end: number,
 ) {
   const d = info.day;
-  if (!s.placeId) return; // A place Claude named itself: looked up on the map afterwards.
+  if (!s.placeId) {
+    // A place Claude named itself. One the map does not have can't be shown, so it would be dropped.
+    if (ctx.named?.get(lookupKey(s.name, info.city)) === null) {
+      issues.push({ severity: "fix", code: "not_on_map", day: d, message: `The map has no place found by the name of ${label}, so it will be left out of the plan.` });
+    }
+    return;
+  }
   const place = ctx.places.get(s.placeId);
   if (!place) {
     issues.push({

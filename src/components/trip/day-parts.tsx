@@ -1,6 +1,6 @@
 "use client";
 
-import { BedDouble, Bus, Car, CarTaxiFront, ExternalLink, Footprints, LogIn, LogOut, Pin, Star } from "lucide-react";
+import { BedDouble, Bus, Car, CarTaxiFront, ExternalLink, Footprints, LogIn, LogOut, Pin, Star, Utensils } from "lucide-react";
 import type { PlanStop } from "@/lib/domain/schemas";
 import { openInMapUrl } from "@/lib/maps/open-in-app";
 import { providerIdForCountry } from "@/lib/maps/registry-rules";
@@ -145,6 +145,7 @@ export function StopCard({
         {isRestaurant(stop) && <PlaceFacts place={stop.place} />}
         {stop.note && <p className="mt-1 text-sm">{stop.note}</p>}
         {stop.kind === "meal" && stop.dishes && stop.dishes.length > 0 && <Dishes dishes={stop.dishes} place={stop.place.name} country={country} />}
+        {stop.inside && stop.inside.length > 0 && <Inside steps={stop.inside} place={stop.place.name} />}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           {stop.kind === "stay" ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-forest px-2 py-0.5 font-bold text-lime">
@@ -172,6 +173,26 @@ export function StopCard({
         </div>
       </div>
     </article>
+  );
+}
+
+/** What to do inside a long visit, in order, as Claude planned it. */
+function Inside({ steps, place }: { steps: NonNullable<PlanStop["inside"]>; place: string }) {
+  return (
+    <ol aria-label={`What to do at ${place}`} className="mt-2 space-y-1.5 border-l-2 border-line pl-3 text-sm">
+      {steps.map((s, i) => (
+        <li key={i} className="flex gap-2.5">
+          <span className="w-10 shrink-0 text-xs font-bold leading-5 tabular-nums text-mute">{s.start}</span>
+          <span className="min-w-0">
+            <span className="font-bold">
+              {s.kind === "eat" && <Utensils className="mr-1 inline size-3.5 align-[-2px] text-coral-text" aria-label="Eat:" role="img" />}
+              {s.name}
+            </span>
+            {s.note && <span className="block text-xs leading-snug text-mute">{s.note}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

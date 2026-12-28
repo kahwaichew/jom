@@ -222,6 +222,15 @@ export type Place = z.infer<typeof Place>;
 export const StopOrigin = z.enum(["saved", "suggested"]);
 export type StopOrigin = z.infer<typeof StopOrigin>;
 
+/** One step inside a long visit (a theme park, a hilltop resort): what to do there, in order. Written by Claude, not checked on the map. */
+export const InsideStep = z.object({
+  start: z.string(), // "HH:MM"
+  name: z.string(),
+  kind: z.enum(["see", "eat"]),
+  note: z.string().default(""),
+});
+export type InsideStep = z.infer<typeof InsideStep>;
+
 export const PlanStop = z.object({
   id: z.string(),
   day: z.number().int().min(1),
@@ -236,6 +245,8 @@ export const PlanStop = z.object({
   note: z.string().default(""),
   /** Meals: dishes the place is known for, as Claude named them. */
   dishes: z.array(z.string()).max(5).optional(),
+  /** Long visits: what to do inside, in order. */
+  inside: z.array(InsideStep).max(8).optional(),
   /** Minutes of travel from the previous stop (for the first stop: from the night's stay), and how. */
   travelMin: z.number().int().nonnegative().optional(),
   travelMode: TravelMode.optional(),

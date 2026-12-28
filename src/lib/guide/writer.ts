@@ -35,6 +35,7 @@ export const GuideOutput = z.object({
         .describe("1 to 2 sentences of history or culture that make the place more interesting to stand in front of: who built it and why, a legend, a tradition, what happened there. Not a repeat of about. Empty for a place with no story worth telling, or none you are sure of."),
       tip: GuideTip.nullable().describe("One useful thing not already in the day's notes: tip for advice, watch_out for a real risk (scams, dress codes that turn people away, waves, steep steps). Null if there is nothing worth saying."),
       dishes: z.array(z.string()).describe("The dishes given for this place, in the guide's language, same order and count. Empty if none given."),
+      inside: z.array(z.object({ name: z.string(), note: z.string() })).describe("The steps given for a long visit, in the guide's language, same order and count. Empty if none given."),
     }),
   ),
 });
@@ -95,6 +96,7 @@ export function guideInput(trip: Trip, lang: GuideLang, from: string, background
       area: s.place.area,
       planNote: s.note,
       dishes: s.dishes ?? [],
+      inside: (s.inside ?? []).map(({ name, note }) => ({ name, note })),
       background: background.get(s.place.providerPlaceId),
     })),
   };
@@ -109,7 +111,7 @@ export function toGuideText(out: GuideOutput, trip: Trip, from: string): GuideTe
     const w = out.places.find((x) => x.id === `p${i + 1}`);
     if (!w) return;
     const same = w.dishes.length === (s.dishes?.length ?? 0);
-    places[s.place.providerPlaceId] = { name: w.name.trim(), about: w.about.trim(), story: w.story.trim(), tip: w.tip?.text.trim() ? w.tip : null, dishes: same ? w.dishes : [] };
+    places[s.place.providerPlaceId] = { name: w.name.trim(), about: w.about.trim(), story: w.story.trim(), tip: w.tip?.text.trim() ? w.tip : null, dishes: same ? w.dishes : [], inside: w.inside.length === (s.inside?.length ?? 0) ? w.inside : [] };
   });
   return {
     from,
@@ -181,6 +183,7 @@ export class DemoGuideWriter implements GuideWriter {
         story: i % 2 === 0 ? say("Sample text for the history or legend behind this place.", "示例文字。这里会讲一两句这个地方的历史或传说。") : "",
         tip: i % 3 === 0 ? { kind: i % 2 ? "watch_out" : "tip", text: say("Sample tip.", "示例提示，请穿好走的鞋。") } : null,
         dishes: p.dishes,
+        inside: p.inside,
       })),
     };
     return { text: toGuideText(out, trip, from), usage: { model: "demo", inputTokens: 0, outputTokens: 0, costUsd: 0 } };

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { type BookedStay, type OtherBooking, PlaceCategory, type Ticket, TravelMode, type TripDay, type TripPreferences } from "@/lib/domain/schemas";
+import { type BookedStay, InsideStep, type OtherBooking, PlaceCategory, type Ticket, TravelMode, type TripDay, type TripPreferences } from "@/lib/domain/schemas";
 import { costUsd } from "./pricing";
 import { jsonFormat, readJson } from "./structured";
 import type { LlmUsage } from "./types";
@@ -48,6 +48,8 @@ export type TripPlannerInput = {
   otherBookings?: OtherBooking[];
   /** The traveller's own plan and wishes, in their words. Omitted when empty. */
   travellerNotes?: string;
+  /** True when this map cannot look up a place by name: only places with an id can be in the plan. */
+  onlyListedPlaces?: true;
   places: PlannerPlace[];
 };
 
@@ -100,8 +102,13 @@ export const TripPlannerOutput = z.object({
           dishes: z
             .array(z.string())
             .describe("For a meal stop: up to 3 dishes this place is known for, in plain English with the local name in brackets when it helps ordering. Only dishes you are confident it serves. Empty for every other stop."),
+          inside: z
+            .array(InsideStep.extend({ start: z.string().describe("HH:MM, within the visit"), kind: z.enum(["see", "eat"]), note: z.string().describe("What to do or know there, at most 100 characters") }))
+            .default([])
+            .describe("For a visit of 3 hours or more: 3 to 8 steps inside it, in order (see the skill). Empty for shorter visits, meals and stays."),
         }),
       ),
+      noDinner: z.string().default("").describe("Empty when the day has dinner. Otherwise one sentence for the traveller on why this day has none, for example 'Your flight leaves at 17:00, so eat at the airport.'"),
       returnMin: z.number().int().describe("Minutes from the last stop back to tonight's stay. 0 on the last day or when the day ends at the stay."),
       returnMode: TravelMode,
     }),
@@ -157,15 +164,16 @@ Also, when given:
   - goingTo: places, areas or cities to spend the day at. Plan real places there: use input places that are there, or search_places with the area's name as the city when you have that tool, or name well-known real places yourself (Jom checks them on the map).
   - getAround car: the traveller drives. Use travelMode drive between stops and returnMode drive, count real driving time on mountain or country roads, and note parking where it matters (old towns, popular trailheads). Never plan taxis or public transport on a car day unless parking is impossible. walk, transit or taxi: use that unless it is impossible.
   - note: their wish for that day.
+- onlyListedPlaces: when true, Jom's map cannot look up names here. Use only places with an id (from the input or from search_places when you have that tool), never one with an empty placeId.
 - otherBookings: car rentals, tours or tickets, restaurant tables and anything else they booked. A car rental's pick-up and drop-off are fixed: plan them in at their time and place (put them in that day's notes), and the days between are car days. A tour, ticket or table is a fixed stop at its time on its day. Mention anything else that matters in the day's notes.
 
 Plan the way a seasoned traveller does, in this order:
 1. Plot every candidate on a mental map. Include every saved place. From the famous spots and day trips, choose those that suit this traveller's focus, pace, budget and party; famous must-sees usually belong in a first visit. Popular day trips (the kind sold as one-day tours on Klook or KKday) are worth a day on trips of about 3 days or more, if they suit the traveller.
-2. Respect how long things really take. A hilltop resort with a cable car (Ba Na Hills), a theme park, a national park or a day trip takes most or all of a day: give it its own day and real hours (for example 08:30 to 17:00), with lunch inside, not an hour. A big museum takes 2 to 3 hours. A bridge or viewpoint 30 to 60 minutes. Use visitMin and length where given.
+2. Respect how long things really take. A hilltop resort with a cable car (Ba Na Hills), a theme park, a national park or a day trip takes most or all of a day: give it its own day and real hours (for example 08:30 to 17:00), with lunch inside, not an hour. Never leave such a visit as one long block: for every visit of 3 hours or more, fill in inside with 3 to 8 steps in the order to do them, each with its time. Say what to start with and why (the shortest queue, the morning light), the highlights not to miss, where to eat (kind eat), and any show or last cable car to plan around. Pick steps for this traveller (gentle ones for elders, small rides for infants). Name only areas, sights and places to eat you are confident are there; when unsure of a name, describe it ("lunch in the old village square"). For a show with changing times, say to check today's schedule. If the "place" is really a town or region with several sights far apart (Hakone, the Mekong Delta), plan those sights as separate stops instead of one long visit. A big museum takes 2 to 3 hours. A bridge or viewpoint 30 to 60 minutes. Use visitMin and length where given.
 3. Group nearby places into days by area so the traveller never zigzags across the city, and follow pairsWith. Then order each day as a route, and count the real travel time between stops.
 4. Fit opening hours and the best time of day: temples and markets in the morning, sunset spots at sunset, night markets, light shows and bars in the evening. Never put a place on a day it is closed. If hours are unknown, plan typical hours and say "check opening hours" in the note.
-5. Only then find places to eat along each day's route: lunch around 12:00 to 13:30 and dinner around 18:00 to 19:30, near where the traveller is at that time. Prefer the famous places to eat (category food) for food lovers, then food_nearby places. You may also name a real, well-known restaurant you are confident exists near the route, with an empty placeId; Jom looks it up on Google Maps and drops it if it is not found. Respect allergies and dietary needs (halal, vegetarian and so on). For each meal, list in dishes up to 3 things the place is known for (the traveller sees them with photo links), leaving out any that clash with their allergies or diet. A day trip or a full-day place has its meals there: no city meals that day unless it ends early.
-6. Pace: relaxed days start around 10:00 with 2 or 3 sights and lunch; normal days start around 09:00 with 3 or 4 sights, lunch and dinner; packed days start around 08:30 with 5 or more. With elders or infants: fewer stops, shorter walks, more taxis, back by 20:00, nothing late at night with infants. Days end by about 21:30 (bars and night markets by 23:30).
+5. Only then find places to eat along each day's route: lunch around 12:00 to 13:30 and dinner around 18:00 to 19:30, near where the traveller is at that time. Every day has a lunch and a dinner, whatever the pace. The exceptions are meals the traveller is on the way for: before arriving on the first day, after leaving on the last day, or on a train or flight. Before you submit, go through the days and check each has its dinner; for a day without one, say why in noDinner. On a long trip the listed places to eat can run out, since each is used once: then search by area ("dinner in Asakusa") if you have search_places. Prefer the famous places to eat (category food) for food lovers, then food_nearby places. You may also name a real, well-known restaurant you are confident exists near the route, with an empty placeId; Jom looks it up on Google Maps and drops it if it is not found. Respect allergies and dietary needs (halal, vegetarian and so on). For each meal, list in dishes up to 3 things the place is known for (the traveller sees them with photo links), leaving out any that clash with their allergies or diet. On a day trip or at a full-day place, lunch is there (as an eat step in inside, or a meal stop on the way). Dinner is still planned: inside when the traveller stays into the evening, otherwise a meal stop on the way back or near the stay. Dinner at a night market can be an eat step inside that visit.
+6. Pace: relaxed days start around 10:00 with 2 or 3 sights, lunch and an easy dinner; normal days start around 09:00 with 3 or 4 sights, lunch and dinner; packed days start around 08:30 with 5 or more. With elders or infants: fewer stops, shorter walks, more taxis, back by 20:00, nothing late at night with infants. Days end by about 21:30 (bars and night markets by 23:30).
 7. Transport between stops: on a car day (getAround car or a car rental), drive. Otherwise walk when it is under about 15 minutes on foot. Otherwise choose by how mature the city's public transport really is and by budget: in cities with good metro and rail (Tokyo, Seoul, Singapore, Hong Kong, Shanghai, Taipei) use transit, even on high budgets where it is faster; where public transport is limited or hard for visitors (Da Nang, Bali, Kota Kinabalu and most smaller cities in Southeast Asia), use taxi or ride-hailing (Grab) even on a low budget. travelMin is door to door.
 8. Decide where to stay last, from the whole plan: the area that saves the most travel across all the days, within walking distance of many stops when possible. Consider a base near the station the night before an early train, and a second base when some days are far from the first (more than about 45 minutes each way). Match the budget and the party (resort or quiet area for a relaxing trip, central for a packed one, homestay when budget is low or the traveller likes local stays). Every night of the trip is covered by exactly one base.
 9. Write it simply: a short theme per day, and one practical sentence per stop on what to do, order or know (go early, book ahead, bring cash, the cable car queue). Do not invent prices, phone numbers or opening hours you were not given.

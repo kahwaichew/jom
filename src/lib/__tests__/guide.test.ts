@@ -61,6 +61,19 @@ describe("what Claude is asked and what is kept", () => {
     expect(text.places["g-bep"].dishes).toEqual([]);
   });
 
+  it("prints the steps inside a long visit in the guide's language, or the plan's words when they don't match", () => {
+    const t = clone();
+    t.plan!.days[0].stops[1].inside = [{ start: "15:00", name: "Lady Buddha", kind: "see", note: "Go early." }, { start: "16:00", name: "Garden cafe", kind: "eat", note: "" }];
+    const guide = (inside: { name: string; note: string }[]) =>
+      buildGuide(t, "zh-Hans", toGuideText({ ...zhOutput, places: zhOutput.places.map((p) => (p.id === "p1" ? { ...p, inside } : p)) }, t, ""), none).days[0].places[0].inside;
+    expect(guideInput(t, "zh-Hans", "").places[0].inside).toEqual([{ name: "Lady Buddha", note: "Go early." }, { name: "Garden cafe", note: "" }]);
+    expect(guide([{ name: "观音像", note: "早点去。" }, { name: "花园咖啡馆", note: "" }])).toEqual([
+      { time: "15:00", name: "观音像", note: "早点去。", eat: false },
+      { time: "16:00", name: "花园咖啡馆", note: "", eat: true },
+    ]);
+    expect(guide([{ name: "只有一个", note: "" }]).map((x) => x.name)).toEqual(["Lady Buddha", "Garden cafe"]);
+  });
+
   it("reads Claude's answer through the shared parser and logs its cost", async () => {
     const finalMessage = async () => ({ content: [{ type: "text", text: JSON.stringify(zhOutput) }], stop_reason: "end_turn", usage: { input_tokens: 3000, output_tokens: 4000 } });
     const stream = vi.fn(() => ({ finalMessage }));

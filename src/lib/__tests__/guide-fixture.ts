@@ -62,7 +62,7 @@ export const daNang = Trip.parse({
 });
 
 const STORIES: Record<string, string> = { p1: "相传当地渔民曾在海边发现一尊佛像，便建庙供奉，祈求风平浪静。" };
-const zhPlace = (id: string, name: string, about: string, tip: GuideOutput["places"][number]["tip"] = null, dishes: string[] = []) => ({ id, name, about, story: STORIES[id] ?? "", tip, dishes });
+const zhPlace = (id: string, name: string, about: string, tip: GuideOutput["places"][number]["tip"] = null, dishes: string[] = [], inside: { name: string; note: string }[] = []) => ({ id, name, about, story: STORIES[id] ?? "", tip, dishes, inside });
 export const zhOutput: GuideOutput = {
   title: "越南岘港之旅",
   prep: [

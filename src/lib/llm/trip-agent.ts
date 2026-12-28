@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { type Issue } from "@/lib/planner/agent/check-plan";
+import { lookUp, lookupKey } from "@/lib/planner/look-up";
 import { runInline } from "@/lib/planner/agent/run-step";
 import {
   AGENT_TOOLS,
@@ -37,7 +38,7 @@ export type AgentLimits = {
   maxChecks: number;
   /** Stop starting new turns once a plan has cost this much (US$). */
   maxCostUsd: number;
-  /** Once Claude has worked this long in total and there is a draft, use it instead of starting another fix. */
+  /** Once Claude has worked this long in total, start no more fixes after the first one. */
   maxMs: number;
   /** Longest one turn may take before there is a draft. Under 300 s, where the server would kill the step. */
   turnMs: number;
@@ -66,7 +67,7 @@ export const AGENT_SKILL = `${PLANNING_SKILL}
 How you work in Jom: you have tools, and you deliver the plan only through them.
 1. Read the inputs and plan in your head. Use a tool only for what the inputs do not already tell you: get_opening_hours for places you intend to use whose hours are missing, get_travel_times for legs you are unsure of (batch them), search_places when nothing in the input fits a need (a halal lunch near day 2's route, a night market). Call several tools in the same turn when you can. Keep lookups few: each round makes the traveller wait.
 2. Call submit_plan with the whole plan. Do not write the plan as text.
-3. Jom checks it against hard facts and replies. mustResolve lists facts your plan contradicts (a place Google Maps lists as closed that day, overlapping times, travel faster than possible, a stop during a booked train). How to resolve each one is your decision as the planner. Send only the days that change with revise_days (each in full), plus stays if they change. Repeat until the plan is accepted.
+3. Jom checks it against hard facts and replies. mustResolve lists facts your plan contradicts (a place Google Maps lists as closed that day, overlapping times, travel faster than possible, a stop during a booked train) or parts that are missing from it (a restaurant the map does not have, a day with no dinner and no reason, a long visit with no steps inside). How to resolve each one is your decision as the planner. Send only the days that change with revise_days (each in full), plus stays if they change. Repeat until the plan is accepted.
 4. hints are Jom's rules of thumb (public transport, prices, pace, buffers). They can be wrong. Follow one only if you agree with it; otherwise keep your plan.`;
 
 /** Left at the end of an in-process run for placing the plan on the map and saving it. */
@@ -113,6 +114,8 @@ export class AgentTripPlanner implements TripPlanner {
     let draft: TripPlannerOutput | null = null;
     let issues: Issue[] = [];
     let nudged = false;
+    /** The turn the first draft came in. */
+    let draftTurn = 0;
     let effort = this.effort;
 
     const finish = (stop: AgentTrace["stop"]) => {
@@ -176,6 +179,19 @@ export class AgentTripPlanner implements TripPlanner {
         if (p) p.hours = hours;
       }
 
+      // Places Claude named itself: ask the map now, while Claude can still replace one it does not have.
+      const toCheck = calls.flatMap((c) => {
+        const read = c.name === "submit_plan" ? readSubmit(c) : c.name === "revise_days" ? readRevise(c, draft) : null;
+        return read && "plan" in read ? unknownNames(read.plan, world) : [];
+      });
+      if (toCheck.length > 0) {
+        const hits = new Map(await runStep(`agent-names-${turn}`, async () => [...(await lookUp(toCheck, world.provider)).entries()]));
+        for (const n of toCheck) {
+          const key = lookupKey(n.name, n.leg.city);
+          world.check.named?.set(key, hits.get(key) ?? null);
+        }
+      }
+
       // 3. Plan tools: pure code, in call order.
       let checked = false;
       const results: Anthropic.ToolResultBlockParam[] = calls.map((call) => {
@@ -190,6 +206,7 @@ export class AgentTripPlanner implements TripPlanner {
             if ("error" in read) out = read.error;
             else {
               draft = read.plan;
+              draftTurn ||= turn;
               issues = check(draft, world);
               trace.fixesPerCheck.push(issues.filter((i) => i.severity === "fix").length);
               checked = true;
@@ -204,7 +221,8 @@ export class AgentTripPlanner implements TripPlanner {
       // 4. Stop when the plan passes, or a limit is reached.
       if (checked && !issues.some((i) => i.severity === "fix")) return finish("accepted");
       if (draft && trace.fixesPerCheck.length >= limits.maxChecks) return finish("check_limit");
-      if (draft && trace.claudeMs >= limits.maxMs) return finish("time_limit");
+      // Writing a long trip can use up the time by itself, so the first draft always gets one fix.
+      if (draft && trace.claudeMs >= limits.maxMs && turn > draftTurn) return finish("time_limit");
       const outOfTurns = turn >= limits.maxTurns;
       const outOfMoney = usage.costUsd >= limits.maxCostUsd;
       if (outOfTurns || outOfMoney) {
@@ -263,6 +281,17 @@ export class AgentTripPlanner implements TripPlanner {
       }
     }
   }
+}
+
+/** Stops of a plan with no known id, whose names the map has not been asked about yet. */
+function unknownNames(plan: TripPlannerOutput, world: PlannerRun["world"]) {
+  return plan.days.flatMap((d) => {
+    const city = world.check.days.find((x) => x.day === d.day)?.city;
+    if (!city) return [];
+    return d.stops
+      .filter((s) => s.kind !== "stay" && !s.placeId && !world.check.named?.has(lookupKey(s.name, city)))
+      .map((s) => ({ name: s.name, leg: { city, country: world.check.countryOf(city) } }));
+  });
 }
 
 /** Problems the agent could not fix in time become notes on their day, so the traveller knows to check. */
