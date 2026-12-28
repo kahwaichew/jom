@@ -102,6 +102,9 @@ describe("pool store and job", () => {
     const now = Date.parse("2026-12-13T12:00:00Z");
     const searchOnly = pool({ updatedAt: new Date(now - 2 * 3600_000).toISOString(), spots: [{ kind: "spot", place: place("s", "Square"), why: "", source: "search" }] });
     expect(needsBuild(searchOnly, now)).toBe(false);
+    // Nearly empty: ten minutes is enough to wait.
+    expect(needsBuild({ ...searchOnly, updatedAt: new Date(now - 11 * 60_000).toISOString() }, now, { aiAvailable: true })).toBe(true);
+    expect(needsBuild({ ...searchOnly, updatedAt: new Date(now - 60_000).toISOString() }, now, { aiAvailable: true })).toBe(false);
     expect(needsBuild(searchOnly, now, { aiAvailable: true })).toBe(true);
     // An AI pool from before visit lengths and best times is rebuilt straight away.
     const oldAi = { ...searchOnly, spots: [{ ...searchOnly.spots[0], source: "ai" as const }] };

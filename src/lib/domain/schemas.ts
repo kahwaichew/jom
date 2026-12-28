@@ -250,6 +250,8 @@ export const PlanStop = z.object({
   /** Minutes of travel from the previous stop (for the first stop: from the night's stay), and how. */
   travelMin: z.number().int().nonnegative().optional(),
   travelMode: TravelMode.optional(),
+  /** Length of that leg by road, when the map gave it. */
+  roadKm: z.number().nonnegative().optional(),
   /** False when Jom had no real opening hours and used typical ones: "check before you go". */
   hoursChecked: z.boolean().optional(),
   /** Pinned by the traveller: AI edits never change it. */
@@ -283,6 +285,8 @@ export const Plan = z.object({
       notes: z.array(z.string()).default([]),
       /** Minutes from the last stop back to the night's stay, and how. Missing when unknown. */
       returnMin: z.number().int().nonnegative().optional(),
+      /** Length of the way back by road, when the map gave it. */
+      returnKm: z.number().nonnegative().optional(),
       returnMode: TravelMode.optional(),
     }),
   ),

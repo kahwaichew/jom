@@ -5,6 +5,7 @@ import type {
   FoundPlace,
   MapProvider,
   RouteMode,
+  RoadTime,
   RouteResult,
   SearchPlacesInput,
 } from "../types";
@@ -231,7 +232,14 @@ type GooglePlace = {
  */
 export class GoogleProvider implements MapProvider {
   readonly id = "google" as const;
-  constructor(private readonly apiKey: string) {}
+  /** Real road times cost money and need the Routes API on the key: off unless JOM_GOOGLE_ROUTES=1. */
+  readonly driveTimes?: MapProvider["driveTimes"];
+  constructor(
+    private readonly apiKey: string,
+    { roads = false } = {},
+  ) {
+    if (roads) this.driveTimes = (pairs) => this.roadTimes(pairs);
+  }
 
   async searchPlaces(input: SearchPlacesInput): Promise<Place[]> {
     const body: Record<string, unknown> = {
@@ -303,6 +311,25 @@ export class GoogleProvider implements MapProvider {
       mode:
         mode === "drive" ? "drive" : est.mode === "walk" ? "walk" : "transit",
     };
+  }
+
+  /** One Compute Routes request per leg, without live traffic (the cheapest kind). */
+  private async roadTimes(pairs: { from: LatLng; to: LatLng }[]): Promise<(RoadTime | null)[]> {
+    const point = (p: LatLng) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+    const one = async ({ from, to }: { from: LatLng; to: LatLng }): Promise<RoadTime | null> => {
+      const res = await mapFetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": this.apiKey, "X-Goog-FieldMask": "routes.duration,routes.distanceMeters" },
+        body: JSON.stringify({ origin: point(from), destination: point(to), travelMode: "DRIVE", routingPreference: "TRAFFIC_UNAWARE" }),
+      });
+      if (!res.ok) throw new Error(`Google Routes failed: ${res.status}`);
+      const route = ((await res.json()) as { routes?: { duration?: string; distanceMeters?: number }[] }).routes?.[0];
+      const seconds = Number.parseFloat(route?.duration ?? "");
+      return seconds > 0 ? { minutes: Math.ceil(seconds / 60), km: Math.round((route?.distanceMeters ?? 0) / 100) / 10 } : null;
+    };
+    const out: (RoadTime | null)[] = [];
+    for (let i = 0; i < pairs.length; i += 10) out.push(...(await Promise.all(pairs.slice(i, i + 10).map(one))));
+    return out;
   }
 
   async geocode(text: string, country: string): Promise<LatLng | null> {

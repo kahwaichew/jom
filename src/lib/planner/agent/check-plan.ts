@@ -5,6 +5,8 @@ import { matchStay } from "../booked-stays";
 import { hasDinner, lacksSteps } from "../day-shape";
 import { hoursOn } from "../hours";
 import { lookupKey, type NamedHit } from "../look-up";
+import { dietConflicts } from "../diet";
+import { type Pair, rideBetween, roadKey, type Roads } from "../road-times";
 import { toMin } from "../time";
 import { type TransitLevel, transitLevel } from "../transport";
 
@@ -45,6 +47,8 @@ export type Issue = {
     | "no_dinner"
     | "no_steps"
     | "open_hours"
+    | "only_food"
+    | "diet"
     // hint: rules of thumb
     | "other_city"
     | "saved_missing"
@@ -69,6 +73,9 @@ export type CheckContext = {
   places: Map<string, PlannerPlace>;
   /** Places Claude named itself that the map was asked about, by lookupKey. Null: not found. Missing: not asked. */
   named?: Map<string, NamedHit | null>;
+  /** Driving times from the map, for the legs it was asked about. */
+  roads?: Roads;
+  dietary?: string[];
   /** Country of each trip city, for the transport hint. */
   countryOf: (city: string) => string;
   savedIds: string[];
@@ -89,6 +96,8 @@ const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const OVERLAP_SLACK = 10;
 /** Opening hours are checked with a little give either side. */
 const HOURS_SLACK = 15;
+/** With this many minutes free in a day, one with only meals is missing its sights. */
+const ONLY_FOOD_MIN = 240;
 /**
  * The fastest anyone can cover a straight-line distance, door to door, in km/h.
  * Real roads are longer than a straight line, so anything faster is impossible,
@@ -112,7 +121,7 @@ export function checkPlan(plan: TripPlannerOutput, ctx: CheckContext): Issue[] {
       issues.push({ severity: "fix", code: "missing_day", day: day.day, message: `Day ${day.day} is not a day of this trip (it has ${ctx.days.length}).` });
       continue;
     }
-    checkDay(day, info, ctx, used, issues);
+    checkDay(day, info, plan, ctx, used, issues);
   }
 
   const nights = ctx.days.slice(0, -1).map((d) => d.day);
@@ -128,11 +137,10 @@ export function checkPlan(plan: TripPlannerOutput, ctx: CheckContext): Issue[] {
   return issues;
 }
 
-function checkDay(day: DraftDay, info: CheckContext["days"][number], ctx: CheckContext, used: Map<string, number>, issues: Issue[]) {
+function checkDay(day: DraftDay, info: CheckContext["days"][number], plan: TripPlannerOutput, ctx: CheckContext, used: Map<string, number>, issues: Issue[]) {
   const d = day.day;
   const level = transitLevel(info.city, ctx.countryOf(info.city));
   let prevEnd: number | null = null;
-  let prevAt: LatLng | null = null;
   let prevName = "";
   let visits = 0;
 
@@ -163,16 +171,22 @@ function checkDay(day: DraftDay, info: CheckContext["days"][number], ctx: CheckC
       issues.push({ severity: "fix", code: "no_steps", day: d, placeId: s.placeId || undefined, message: `${label} takes ${Math.round((end - start) / 6) / 10} hours, and inside has no steps between ${s.start} and ${s.end}.` });
     }
 
-    const at = locate(s, ctx);
-    if (at && prevAt) checkTravel(s, label, d, prevAt, at, prevName, level, info.city, ctx, issues);
     prevEnd = end;
-    prevAt = at ?? prevAt;
     prevName = s.name;
   }
 
+  for (const leg of travelLegs(day, plan, ctx)) checkTravel(leg, d, level, info.city, ctx, issues);
   checkTickets(day, info, ctx.tickets, issues);
   if (!hasDinner(day.stops) && !day.noDinner.trim()) {
     issues.push({ severity: "fix", code: "no_dinner", day: d, message: `Day ${d} has no dinner (no meal from 16:30 on), and noDinner gives no reason.` });
+  }
+
+  // Hours the traveller is in the city, with every stop a place to eat.
+  const free = longestOpenTime({ ...day, stops: [] }, info, ctx);
+  const isFood = (s: DraftStop) => s.kind === "meal" || ["food", "cafe"].includes((s.placeId && ctx.places.get(s.placeId)?.category) || s.category);
+  const out = day.stops.filter((s) => s.kind !== "stay");
+  if (out.length > 0 && out.every((s) => isFood(s) && !s.inside.some((i) => i.kind === "see")) && free && free.to - free.from >= ONLY_FOOD_MIN && !(day.freeTime ?? "").trim()) {
+    issues.push({ severity: "fix", code: "only_food", day: d, message: `Every stop on day ${d} is a place to eat (${out.map((s) => s.name).join(", ")}): it has no sight, and freeTime gives no reason.` });
   }
 
   const open = longestOpenTime(day, info, ctx);
@@ -206,6 +220,12 @@ function checkPlace(
   end: number,
 ) {
   const d = info.day;
+  if (s.kind === "meal") {
+    const localName = ctx.places.get(s.placeId)?.localName;
+    for (const why of dietConflicts({ name: s.name, localName, dishes: s.dishes }, ctx.dietary ?? [])) {
+      issues.push({ severity: "fix", code: "diet", day: d, placeId: s.placeId || undefined, message: `${label} ${why}.` });
+    }
+  }
   if (!s.placeId) {
     // A place Claude named itself. One the map does not have can't be shown, so it would be dropped.
     if (ctx.named?.get(lookupKey(s.name, info.city)) === null) {
@@ -251,36 +271,74 @@ function checkPlace(
   }
 }
 
+type Leg = Pair & { label: string; fromName: string; placeId?: string; travelMin: number; travelMode: DraftStop["travelMode"] };
+
+/**
+ * A day's trips between places on the map: from last night's booked hotel, stop
+ * to stop, and back to tonight's. A trip on a booked train or flight is left out.
+ */
+export function travelLegs(day: DraftDay, plan: TripPlannerOutput, ctx: CheckContext): Leg[] {
+  const info = ctx.days.find((x) => x.day === day.day);
+  if (!info) return [];
+  const hotelOn = (night: number) => {
+    const stay = plan.stays.find((s) => s.booked && s.days.includes(night));
+    const h = stay && matchStay(stay.areaName, ctx.hotels);
+    return h?.lat !== undefined && h.lng !== undefined ? { name: h.name, lat: h.lat, lng: h.lng } : null;
+  };
+  const legs: Leg[] = [];
+  let from: (LatLng & { name: string }) | null = hotelOn(day.day - 1);
+  let left = 0;
+  for (const s of day.stops) {
+    const to = locate(s, info.city, ctx);
+    const timed = HHMM.test(s.start) && HHMM.test(s.end);
+    if (timed && rideBetween(ctx.tickets, info.date, left, toMin(s.start))) from = null;
+    if (from && to) legs.push({ from, to, fromName: from.name, label: `${s.name} (day ${day.day})`, placeId: s.placeId || undefined, travelMin: s.travelMin, travelMode: s.travelMode });
+    if (to) from = { ...to, name: s.name };
+    if (timed) left = toMin(s.end);
+  }
+  const home = day.day < ctx.days.length ? hotelOn(day.day) : null;
+  if (from && home && day.stops.length > 0 && !rideBetween(ctx.tickets, info.date, left, 24 * 60)) {
+    legs.push({ from, to: home, fromName: from.name, label: `The way back to ${home.name} (day ${day.day}, returnMin)`, travelMin: day.returnMin, travelMode: day.returnMode });
+  }
+  return legs;
+}
+
 function checkTravel(
-  s: DraftStop,
-  label: string,
+  s: Leg,
   d: number,
-  from: LatLng,
-  to: LatLng,
-  fromName: string,
   level: TransitLevel,
   city: string,
   ctx: CheckContext,
   issues: Issue[],
 ) {
-  const km = haversineM(from, to) / 1000;
+  const { label, fromName } = s;
+  const km = haversineM(s.from, s.to) / 1000;
   if (km < 0.3) return;
+  const road = s.travelMode === "walk" ? null : ctx.roads?.get(roadKey(s));
   // Impossible: faster than the top door-to-door speed over a straight line.
   const kmh = s.travelMode === "walk" ? MAX_KMH.walk : km > 30 ? MAX_KMH.highway : MAX_KMH.town;
   const fastest = Math.ceil((km / kmh) * 60);
+  const byRoad = (r: { km: number; minutes: number }) => `${label}: the map's driving route from ${fromName} is ${r.km} km and takes about ${r.minutes} min; ${s.travelMin} min by ${s.travelMode} is planned.`;
+  if (road && s.travelMode !== "transit" && s.travelMin + Math.max(5, road.minutes * 0.15) < road.minutes) {
+    issues.push({ severity: "fix", code: "impossible_travel", day: d, placeId: s.placeId, message: byRoad(road) });
+    return;
+  }
   if (s.travelMin < fastest) {
     issues.push({
       severity: "fix",
       code: "impossible_travel",
       day: d,
-      placeId: s.placeId || undefined,
+      placeId: s.placeId,
       message: `${label}: ${fromName} is ${km.toFixed(1)} km away in a straight line, which takes at least ${fastest} min ${s.travelMode === "walk" ? "on foot" : "even by car with no traffic"}; ${s.travelMin} min is planned.`,
     });
     return;
   }
   // Possible but optimistic, against Jom's rough city estimate.
   const rough = roughMinutes(km, s.travelMode, ctx.slow);
-  if (km > 1 && s.travelMin < rough * 0.5) {
+  if (road) {
+    // Trains can beat the road, buses can't: worth saying, not worth blocking.
+    if (s.travelMode === "transit" && s.travelMin < road.minutes * 0.8) issues.push({ severity: "hint", code: "travel_estimate", day: d, message: byRoad(road) });
+  } else if (km > 1 && s.travelMin < rough * 0.5) {
     issues.push({ severity: "hint", code: "travel_estimate", day: d, message: `${label}: ${s.travelMin} min by ${s.travelMode} for ${km.toFixed(1)} km is quick; Jom's rough estimate is about ${rough} min.` });
   }
   if (ctx.days[d - 1]?.plan?.getAround === "car" && s.travelMode !== "drive" && s.travelMode !== "walk") {
@@ -357,14 +415,14 @@ function longestOpenTime(day: DraftDay, info: CheckContext["days"][number], ctx:
   return best;
 }
 
-/** Where a stop is: a known place, or a booked hotel. */
-function locate(s: DraftStop, ctx: CheckContext): LatLng | null {
+/** Where a stop is: a known place, one the map found by name, or a booked hotel. */
+function locate(s: DraftStop, city: string, ctx: CheckContext): LatLng | null {
   if (s.kind === "stay") {
     const h = matchStay(s.name, ctx.hotels);
     return h?.lat !== undefined && h.lng !== undefined ? { lat: h.lat, lng: h.lng } : null;
   }
   const p = s.placeId ? ctx.places.get(s.placeId) : undefined;
-  return p ? { lat: p.lat, lng: p.lng } : null;
+  return p ? { lat: p.lat, lng: p.lng } : (ctx.named?.get(lookupKey(s.name, city))?.place.location ?? null);
 }
 
 const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;

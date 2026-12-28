@@ -48,7 +48,7 @@ export function TravelLeg({
   country,
   city,
 }: {
-  stop: Pick<PlanStop, "travelMin" | "travelMode">;
+  stop: Pick<PlanStop, "travelMin" | "travelMode" | "roadKm">;
   label?: string;
   from?: { location: PlanStop["place"]["location"]; name: string; placeId?: string };
   to?: { location: PlanStop["place"]["location"]; name: string; placeId?: string };
@@ -58,7 +58,7 @@ export function TravelLeg({
   const mode = stop.travelMode ?? "transit";
   const { Icon, how } = MODE[mode];
   const picked = from && to && country ? directionsUrl(from, to, mode, country) : undefined;
-  const others = from && to && country ? otherWays(from, to, stop.travelMode, country, city ?? "") : [];
+  const others = from && to && country ? otherWays(from, to, stop.travelMode, country, city ?? "", stop.roadKm) : [];
   return (
     <div className="ml-[22px] border-l-2 border-dashed border-line py-1.5 pl-4 text-xs text-mute">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

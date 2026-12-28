@@ -17,6 +17,8 @@ export type SearchPlacesInput = {
 };
 
 export type RouteMode = "walk" | "transit" | "drive";
+/** A drive along real roads. */
+export type RoadTime = { minutes: number; km: number };
 export type RouteResult = { minutes: number; meters: number; mode: RouteMode };
 
 /**
@@ -39,6 +41,8 @@ export interface MapProvider {
     city: string,
     country: string,
   ): Promise<FoundPlace | null>;
+  /** Driving time and distance along real roads for each pair; null where the map has no route. Optional: without it Jom estimates from distance. */
+  driveTimes?(pairs: { from: LatLng; to: LatLng }[]): Promise<(RoadTime | null)[]>;
   /** Finds a hotel or homestay by name, the exact branch. Optional: others use geocode. */
   findStay?(name: string, city: string, country: string): Promise<LatLng | null>;
 }

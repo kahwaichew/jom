@@ -36,6 +36,8 @@ P = pass, A = pass with assist, F = fail, B = blocked, – = not run. A result f
 | UAT-28 | – | – | – | – | | | | Added from D16 (long visits need detail). T4's Dec 28 reply doesn't say whether a new plan was checked: retest. |
 | UAT-29 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
 | UAT-34 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
+| UAT-35 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
+| UAT-36 | – | – | – | – | | | | Added Dec 28 from the product owner's Yunnan test. Not run yet. |
 | UAT-30 | – | – | – | – | | | | |
 | UAT-31 | – | – | – | – | | | | |
 | UAT-40 | – | – | – | – | | | | |

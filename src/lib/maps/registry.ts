@@ -39,7 +39,7 @@ function makeProvider(id: ProviderId, env: Env): MapProvider | null {
   switch (id) {
     case "google":
       return env.GOOGLE_MAPS_API_KEY
-        ? new GoogleProvider(env.GOOGLE_MAPS_API_KEY)
+        ? new GoogleProvider(env.GOOGLE_MAPS_API_KEY, { roads: env.JOM_GOOGLE_ROUTES === "1" })
         : null;
     case "amap":
       return env.AMAP_WEB_SERVICE_KEY

@@ -78,6 +78,7 @@ Remove it with `delete from public.quota_overrides where user_id = (select id fr
 | Key | Unlocks | Where |
 |---|---|---|
 | `GOOGLE_MAPS_API_KEY` | Every country except mainland China and South Korea | Google Cloud > APIs & Services: enable **Places API (New)**, create an API key, restrict it to that API, and set a billing budget alert. Server-side only. |
+| `JOM_GOOGLE_ROUTES` | Optional | `1` uses real road times outside China and Korea. Enable the **Routes API** and allow it on the Google key first. Costs money past the free limit (ADR 0040). |
 | `AMAP_WEB_SERVICE_KEY` | Mainland China | Amap open platform (lbs.amap.com), a "Web Service" key. Needs a verified Amap developer account. |
 | `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET` | South Korea (optional: without them Korea uses Google) | NAVER Cloud **API HUB** Application (tick local search, 지역). The old NAVER Developers Search API stopped issuing keys on 31 Jul 2026. |
 
